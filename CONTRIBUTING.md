@@ -43,7 +43,7 @@ Building firmware also needs:
 cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
 ```
 
-Every pull request links the same page in a comment, with the results below.
+`tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. Every pull request links that page in a comment, with the results below.
 
 To see what a change does to the mesh, compare your working tree with `develop` or another commit:
 

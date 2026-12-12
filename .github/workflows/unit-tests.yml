@@ -44,7 +44,11 @@ jobs:
         run: cargo test --locked
 
       - name: Write the simulated mesh page
-        run: cargo test --locked -p mcrs-repeater --test mesh -- --ignored write_viewer
+        run: |
+          if ! tools/compare-official.sh play; then
+            echo "::warning::Could not play the official firmware, see the log"
+            cargo test --locked -p mcrs-repeater --test mesh -- --ignored write_viewer
+          fi
 
       - name: Upload the simulated mesh page
         id: mesh
