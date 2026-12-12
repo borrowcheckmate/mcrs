@@ -4,12 +4,14 @@ use crate::{
     all_linked, group_text, hops,
     sim::{
         Firmware, Mesh,
-        official::{files_after, new_prefs},
+        official::{files_after, new_prefs, write_nrf_file},
     },
 };
 use mcrs_protocol::{ControlMessage, Payload};
 use mcrs_repeater::app::{
-    config::AppConfig, discovery::discover_neighbours_request, official::OfficialFiles,
+    config::AppConfig,
+    discovery::discover_neighbours_request,
+    official::{OfficialFiles, littlefs1},
 };
 
 const MIXES: [&[Firmware]; 2] = [&[Firmware::Official], &[Firmware::Ours, Firmware::Official]];
@@ -202,6 +204,46 @@ fn an_unshared_location_stays_private() {
         lost.iter().any(|lost| lost.contains("location")),
         "{lost:?}"
     );
+}
+
+/// `official-nrf.img` is for the tests that run without the official code.
+#[test]
+fn its_nrf_files_are_found() {
+    let regions: Vec<_> = (0..20)
+        .map(|index| format!("region put nl-{index}"))
+        .collect();
+    let mut commands = vec!["set name Dak", "region default nl-3", "region denyf *"];
+    commands.splice(1..1, regions.iter().map(String::as_str));
+    commands.push("region save");
+    let files = files_after([7; 32], &commands, &FILES[..3]);
+    let names = ["_main.id", "prefs.json", "regions2"];
+    let mut disk = vec![0; 7 * 4096];
+    for _ in 0..3 {
+        for (name, file) in names.iter().zip(&files) {
+            write_nrf_file(&mut disk, name, file);
+        }
+    }
+    for (name, file) in names.iter().zip(&files) {
+        assert_eq!(&littlefs1::read(&disk, name).unwrap(), file, "{name}");
+    }
+    let image = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/official-nrf.img");
+    let used = disk.iter().rposition(|byte| *byte != 0xff).unwrap() + 1;
+    if std::env::var_os("UPDATE_IMAGE").is_some() {
+        std::fs::write(image, &disk[..used]).unwrap();
+    }
+    assert!(std::fs::read(image).unwrap() == disk[..used]);
+
+    // Sizes around the ends of blocks, and more files than fit in one block.
+    for round in 0..3 {
+        for size in (0..40).chain(100..260).chain([1000, 4096, 9000]) {
+            let file: Vec<_> = (0..size).map(|at| (at * 7 + round) as u8).collect();
+            let name = format!("file{}", size % 11);
+            write_nrf_file(&mut disk, &name, &file);
+            assert_eq!(littlefs1::read(&disk, &name).unwrap(), file, "{size}");
+        }
+    }
+    assert_eq!(littlefs1::read(&disk, "_main.id").unwrap(), files[0]);
+    assert!(littlefs1::read(&disk, "missing").is_err());
 }
 
 /// It converts its old file to the new one, so both have to mean the same.

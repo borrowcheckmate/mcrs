@@ -58,7 +58,7 @@ It runs the same meshes 200 times on both and prints a table. Pull requests get 
 - **Collisions:** receptions lost because transmissions overlapped.
 - **Airtime:** total time the repeaters spent sending.
 
-To compare with the official MeshCore repeater, run the script below or the Compare With Official Firmware workflow. It downloads a pinned version and builds it unchanged, so it needs git and a C++ compiler:
+To compare with the official MeshCore repeater, run the script below or the Compare With Official Firmware workflow. It downloads a pinned version and builds it unchanged, so it needs git, curl and a C++ compiler:
 
 ```sh
 tools/compare-official.sh

@@ -14,7 +14,7 @@ fn clamp_advert_interval(minutes: u32) -> u32 {
     }
 }
 
-const APP_CONFIG_KEY: &str = "app.conf";
+pub(super) const APP_CONFIG_KEY: &str = "app.conf";
 const APP_CONFIG_TEXT_VERSION: u8 = 1;
 const APP_CONFIG_MAX_LEN: usize = 4096;
 const MAX_REMOTE_PASSWORD_LEN: usize = 64;

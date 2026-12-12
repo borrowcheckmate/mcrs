@@ -51,7 +51,7 @@ Other modules in `app/`:
 
 Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both. Without a profile, a repeater that has no stored settings also gets the regions in `profiles/new-repeater.conf`.
 
-`official.rs` turns the files of the official repeater into our settings. No board calls it yet.
+`official.rs` turns the files of the official repeater into our settings. On nRF boards both firmwares keep their files in the same flash pages. At the first start, `official/keep.rs` converts the old files, puts the result in a spare area, formats the pages and saves it there. After a power cut it goes on from the spare area. `official/littlefs1.rs` reads the old filesystem. ESP32 boards don't do this yet.
 
 ## platform
 

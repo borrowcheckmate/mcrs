@@ -9,11 +9,17 @@ MEMORY
   */
   /* Boards with S140 6.1.1 override the default origin at link time. */
   FLASH (rx)     : ORIGIN = DEFINED(__application_origin) ? __application_origin : 0x27000,
-                   LENGTH = 0xED000 - (DEFINED(__application_origin) ? __application_origin : 0x27000)
+                   LENGTH = 0xEB000 - (DEFINED(__application_origin) ? __application_origin : 0x27000)
 
   /*
-     Nothing is linked into the next two regions. With no attributes, the linker never
+     Nothing is linked into the next three regions. With no attributes, the linker never
      picks them for a section by itself
+
+     Holds the settings of the official firmware while the pages after it are formatted
+  */
+  SPARE          : ORIGIN = 0xEB000, LENGTH = 0xED000 - 0xEB000
+
+  /*
 
      The filesystem in src/littlefs.rs, which gets its bounds from here. The bootloader
      keeps these pages through firmware updates
@@ -34,9 +40,10 @@ MEMORY
   RAM (rwx) :  ORIGIN = 0x20006000, LENGTH = 0x20040000 - 0x20006000
 }
 
+__spare_start = ORIGIN(SPARE);
 __littlefs_start = ORIGIN(LITTLEFS);
 __littlefs_end = ORIGIN(LITTLEFS) + LENGTH(LITTLEFS);
 
 /* The linker doesn't check that memory regions stay apart */
-ASSERT(ORIGIN(FLASH) + LENGTH(FLASH) <= ORIGIN(LITTLEFS), "FLASH overlaps LITTLEFS");
+ASSERT(ORIGIN(FLASH) + LENGTH(FLASH) <= ORIGIN(SPARE), "FLASH overlaps SPARE");
 ASSERT(ORIGIN(LITTLEFS) + LENGTH(LITTLEFS) <= ORIGIN(BOOTLOADER), "LITTLEFS overlaps BOOTLOADER");
