@@ -2467,6 +2467,27 @@ mod tests {
     }
 
     #[test]
+    fn every_profile_is_valid() {
+        extern crate std;
+        let profiles = concat!(env!("CARGO_MANIFEST_DIR"), "/../profiles");
+        let mut count = 0;
+        for file in std::fs::read_dir(profiles).unwrap() {
+            let path = file.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let config = StoredAppConfig::with_defaults_text(PrivateKey::Seed([1; 32]), &text)
+                .unwrap_or_else(|| panic!("{}", path.display()));
+            if path.ends_with("netherlands.conf") {
+                let config = AppConfig::from_stored(config, "profile");
+                assert_eq!(config.radio().radio_string(), "869.618,62.500,7,5");
+                let default = config.regions().default_region().unwrap();
+                assert_eq!(default.display_name(), "nl");
+            }
+            count += 1;
+        }
+        assert!(count >= 3);
+    }
+
+    #[test]
     fn embedded_defaults_and_selected_profile_are_valid() {
         #[cfg(mcrs_profile)]
         let profile = include_str!(env!("MCRS_PROFILE_PATH"));
