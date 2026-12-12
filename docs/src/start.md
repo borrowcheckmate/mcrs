@@ -1,0 +1,27 @@
+# Start here
+
+MCRS is a firmware for MeshCore repeaters: radios that pass messages on, so that they reach further. It works together with the official MeshCore firmware and apps.
+
+![One message spreading through twelve simulated repeaters](mesh.svg)
+
+## Boards
+
+| Board | State |
+| --- | --- |
+| Heltec V3 | Tested |
+| Heltec V4 | V4.3 tested, other revisions not |
+| Heltec WSL3 | Not tested |
+| Heltec T096 | Tested |
+| RAK4631 | Tested |
+| Seeed Solar P1 | Tested |
+| Seeed XIAO nRF52840 | Tested |
+
+"Tested" is what the original project, [neilalexander/mcrs](https://github.com/neilalexander/mcrs), reports. The changes of this fork have only run in simulation so far.
+
+## Before you begin
+
+- Connect the antenna before the board gets power. Sending without one can damage the radio.
+- The defaults are 869.618 MHz, bandwidth 62.5 kHz, spreading factor 8 and coding rate 4/8, at 14 dBm and a 10% duty cycle. Check what your local mesh uses and what is allowed where you live.
+- Replacing the official firmware? Read [Switch from the official firmware](switch.md) first, or you lose the identity of your repeater.
+
+Then go to [Install and update](install.md).

@@ -1,7 +1,7 @@
 # MCRS
 
 <p align="center">
-  <img src=".github/mesh.svg" width="640" alt="Animation of one message spreading through twelve simulated repeaters">
+  <img src="docs/src/mesh.svg" width="640" alt="Animation of one message spreading through twelve simulated repeaters">
 </p>
 <p align="center"><em>One message crossing twelve repeaters, recorded from the real repeater code in our <a href="#simulated-mesh">simulated mesh</a>.</em></p>
 
@@ -26,6 +26,8 @@ firmware:
   every access is bounds-checked. Rust is memory-safe by default and prevents situations
   where one memory region can overflow into another, avoiding silent memory corruption.
 
+New here? Start with the [documentation](docs/src/start.md).
+
 ## About this fork
 
 This is a fork of [neilalexander/mcrs](https://github.com/neilalexander/mcrs), where most of
@@ -49,9 +51,10 @@ for the layout.
 
 ### Simulated mesh
 
+<!-- ANCHOR: simulated-mesh -->
 Testing a mesh normally takes a lot of radios and patience. Here, complete repeaters run
 together on a simulated radio channel: minutes of traffic take milliseconds, and every run
-can be repeated exactly and [played back in a browser](CONTRIBUTING.md#simulated-mesh). Each
+can be repeated exactly and [played back in a browser](https://github.com/borrowcheckmate/mcrs/blob/develop/CONTRIBUTING.md#simulated-mesh). Each
 pull request shows what it does to the mesh, before and after.
 
 It also runs the official MeshCore repeater, built from its own unmodified code. These are
@@ -80,6 +83,7 @@ averages of 200 runs, against version 1.19.0:
 The simulation has no noise or differences in signal strength, and how the official firmware
 notices a busy channel is modelled. Read the numbers as a comparison, not as a prediction for
 a real mesh. Run it yourself with `tools/compare-official.sh`.
+<!-- ANCHOR_END: simulated-mesh -->
 
 ### Firmware size
 

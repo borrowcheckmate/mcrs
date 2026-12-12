@@ -130,6 +130,25 @@ Telnet has the same privilege level as the serial console and requires no additi
 
 ## Additional options
 
+### Radio and adverts
+
+| Command | Default | Accepted values | What it does |
+| --- | --- | --- | --- |
+| `set freq <MHz>` | `869.618` | Frequency in MHz | Changes only the frequency. Applies after a reboot. |
+| `set radio.rxgain <state>` | `true` | `true`, `false` | More sensitive reception, for a little more power. Applies after a reboot. |
+| `set radio.fem.rxgain <state>` | `on` | `on`, `off` | Receive amplifier, on boards that have one. Applies after a reboot. |
+| `set radio.fem.txgain <state>` | `on` | `on`, `off` | Transmit amplifier, on boards that have one. Applies after a reboot. |
+| `set repeat <state>` | `on` | `on`, `off` | Whether it passes on messages of others. |
+| `set advert.interval <minutes>` | `240` | Whole minutes, `0` = never; `1`–`59` becomes `60` | How often it announces itself to who hears it directly. |
+| `set flood.advert.interval <hours>` | `0` | Whole hours, `0` = never | How often it announces itself to the whole mesh. |
+
+### Device
+
+| Command | Default | Accepted values | What it does |
+| --- | --- | --- | --- |
+| `set sensor.interval <minutes>` | `10` | Whole minutes, `0` = never | How often it reads its sensors. |
+| `set usb.console <state>` | `on` | `on`, `off` | Commands over USB. Applies after a reboot. Before turning it off, make sure you can log in another way: USB is how you recover a forgotten password. |
+
 ### Forwarding limits
 
 | Command | Default | Accepted values | What it does |

@@ -1,0 +1,8 @@
+[book]
+title = "MCRS"
+description = "A MeshCore repeater firmware in Rust"
+language = "en"
+
+[output.html]
+git-repository-url = "https://github.com/borrowcheckmate/mcrs"
+edit-url-template = "https://github.com/borrowcheckmate/mcrs/edit/develop/docs/{path}"

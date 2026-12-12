@@ -1,0 +1,40 @@
+name: Documentation
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install mdBook
+        run: |
+          curl -fsSLo mdbook.tar.gz https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz
+          echo "3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7  mdbook.tar.gz" | sha256sum --check
+          tar -xzf mdbook.tar.gz -C "$RUNNER_TEMP"
+
+      - name: Build
+        shell: bash # Fails when mdbook does, not only tee.
+        run: |
+          "$RUNNER_TEMP/mdbook" build docs --dest-dir "$RUNNER_TEMP/book" 2>&1 | tee build.log
+          ! grep -E 'WARN|ERROR' build.log
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/book

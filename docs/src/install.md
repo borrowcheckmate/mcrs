@@ -1,0 +1,52 @@
+# Install and update
+
+> Installing can erase what is on the board, including the private key. If it already is a repeater, [make a backup](switch.md) first.
+
+## Get the firmware
+
+This fork has no releases yet. Until then:
+
+1. Open the newest successful run of [Build Images](https://github.com/borrowcheckmate/mcrs/actions/workflows/build-images.yml?query=branch%3Adevelop+is%3Asuccess). You have to be signed in to GitHub.
+2. Download the artifact for your board and unpack it.
+
+| File | Use |
+| --- | --- |
+| `…-merged.bin` | First install on a Heltec V3, V4 or WSL3 |
+| `…-upgrade.bin` | Update one of those over Wi-Fi |
+| `….uf2` | Install or update an nRF board over USB: RAK4631, Solar P1, XIAO nRF52840, T096 |
+| `…-dfu-ota.zip` | Update an nRF board over Bluetooth |
+
+Use only the file for your own board.
+
+## Heltec V3, V4 and WSL3
+
+With [espflash](https://github.com/esp-rs/espflash) installed and the board connected over USB:
+
+```sh
+espflash write-bin 0x0 mcrs-heltec-v3-<version>-merged.bin
+```
+
+This image fills the whole memory, so **it erases all settings, also those of MCRS itself**. To update and keep them, use the `-upgrade.bin` image:
+
+1. Run `ota start`. The repeater serves a page on your Wi-Fi network. Without Wi-Fi settings it makes its own network, with address `192.168.4.1`.
+2. Open that address in a browser and upload the `-upgrade.bin` file.
+
+## nRF boards
+
+1. Connect the board over USB and press its reset button twice, quickly. It shows up as a USB drive.
+2. Copy the `.uf2` file to that drive. The board restarts by itself.
+
+To update over Bluetooth, run `ota start` and send the `.zip` file with the nRF Device Firmware Update app. This needs the [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX). The repeater stops working until the update is done, so have a way to reach the board in case it fails.
+
+Updating from one MCRS version to another keeps the settings.
+
+## First settings
+
+Open a serial terminal on the USB port, or log in from the MeshCore app with the password `meshcore`. Then set at least a password and a name:
+
+```text
+set password <password>
+set name <name>
+```
+
+Check the radio settings with `get radio`, and see [Settings](settings.md) for the rest.
