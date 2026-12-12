@@ -1,0 +1,58 @@
+name: Check Firmware
+
+# Compiles every board without optimising, linking or packaging an image.
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.chip }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        chip: [esp32, nrf52840]
+    defaults:
+      run:
+        working-directory: platform/${{ matrix.chip }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust for Xtensa
+        if: matrix.chip == 'esp32'
+        uses: esp-rs/xtensa-toolchain@v1.7.0
+        with:
+          version: "1.95.0.0" # Keep in step with build-images.yml.
+          buildtargets: esp32s3
+          default: false
+          ldproxy: false
+          override: false
+
+      - name: Install Rust for nRF
+        if: matrix.chip == 'nrf52840'
+        run: rustup target add thumbv7em-none-eabi
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo
+            platform/${{ matrix.chip }}/target
+          key: check-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles(format('platform/{0}/Cargo.lock', matrix.chip)) }}
+          restore-keys: check-${{ runner.os }}-${{ matrix.chip }}-
+
+      - name: Check all boards
+        run: cargo check --locked --bins
