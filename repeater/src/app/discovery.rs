@@ -3,7 +3,7 @@ use crate::{
     platform::{Platform, Storage},
 };
 use alloc::{string::String, vec::Vec};
-use defmt::{error, info};
+use defmt::{error, info, warn};
 use mcrs_protocol::{
     AdvertAppData, AdvertNodeType, AdvertPayload, ControlMessage, ControlPayload, HashSize,
     MAX_ADVERT_DATA_SIZE, Packet, Path, Payload, RoutePath, RouteType,
@@ -190,6 +190,14 @@ async fn handle_discover_request<P: Platform, S: Storage>(
         return None;
     }
 
+    if !context
+        .discover_limiter
+        .allow(context.platform.now_millis())
+    {
+        warn!("Discover neighbours: rate limit reached, not responding");
+        return None;
+    }
+
     let public_key = context.public_key().await;
     let prefix_len = if prefix_only { 8 } else { public_key.len() };
     let payload = ControlPayload::discover_response(
@@ -242,7 +250,21 @@ fn is_zero_hop(packet: &Packet) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::crypto::tests::{TestPlatform, ready},
+        *,
+    };
+
+    #[test]
+    fn discovery_replies_are_rate_limited() {
+        let config = AppConfig::generated_defaults([1; 32]);
+        let context = AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let request = Packet::decode(&discover_neighbours_request(7).unwrap()).unwrap();
+        for attempt in 0..6 {
+            let reply = ready(handle_control_packet(&request, &context, 0, 0, 100));
+            assert_eq!(reply.is_some(), attempt < 4);
+        }
+    }
 
     #[test]
     fn response_delay_spans_ten_airtimes() {

@@ -608,7 +608,18 @@ async fn handle_anonymous_subrequest<P: Platform, S: Storage>(
     request_timestamp: u32,
     context: &AppContext<P, S>,
 ) -> Option<Vec<u8>> {
-    match body.first().copied()? {
+    let request_type = body.first().copied()?;
+    if matches!(
+        request_type,
+        ANON_REQ_TYPE_BASIC | ANON_REQ_TYPE_REGIONS | ANON_REQ_TYPE_OWNER
+    ) && !context
+        .anonymous_limiter
+        .allow(context.platform.now_millis())
+    {
+        warn!("Anonymous request: rate limit reached, not responding");
+        return None;
+    }
+    match request_type {
         ANON_REQ_TYPE_BASIC => Some(
             context
                 .with_config(|config| {
@@ -2580,6 +2591,21 @@ mod tests {
                     "{command}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn anonymous_requests_are_rate_limited_but_logins_are_not_counted() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let request =
+            |body: &[u8]| ready(super::handle_anonymous_subrequest(body, 10, &context)).is_some();
+        for _ in 0..6 {
+            assert!(!request(b"password"));
+        }
+        for attempt in 0..6 {
+            assert_eq!(request(&[super::ANON_REQ_TYPE_BASIC]), attempt < 4);
         }
     }
 
