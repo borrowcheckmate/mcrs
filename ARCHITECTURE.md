@@ -61,7 +61,7 @@ Settings live in `profiles/defaults.conf`. A profile chosen at build time overri
 
 ## Simulated mesh
 
-`repeater/tests/mesh.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `tools/mesh-viewer.html` is the template that plays them back.
+In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `main.rs` holds the tests. `viewer.rs` writes the runs into `tools/mesh-viewer.html`, which plays them back.
 
 ## CI
 

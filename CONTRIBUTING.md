@@ -37,7 +37,7 @@ Building firmware also needs:
 
 ## Simulated mesh
 
-`repeater/tests/mesh.rs` runs complete repeaters on a simulated radio channel and clock. To watch the runs, write `target/mesh.html` and open it in a browser:
+`repeater/tests/mesh/` runs complete repeaters on a simulated radio channel and clock. To watch the runs, write `target/mesh.html` and open it in a browser:
 
 ```sh
 cargo test -p mcrs-repeater --test mesh -- --ignored
