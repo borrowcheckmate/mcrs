@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<!-- Template for the simulated mesh. Write target/mesh.html with:
+     cargo test -p mcrs-repeater --test mesh -- --ignored -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulated mesh</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --muted: light-dark(#666666, #9c9c9c);
+  --grid: light-dark(#e7e7e7, #303030);
+  --axis: light-dark(#c2c2c2, #474747);
+  --send: light-dark(#257de0, #338ced);
+  --Received: #0aac23;
+  --Collision: #dc3c3d;
+  --Sending: #fbb315;
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1100px; padding: 20px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+p { margin: 0; color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+button, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 12px; }
+button { min-width: 76px; }
+#time { flex: 1; min-width: 160px; accent-color: var(--send); }
+#clock { font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
+.card { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 12px; margin-top: 12px; }
+svg { display: block; width: 100%; }
+text { fill: var(--ink); font: 12px system-ui, sans-serif; }
+text.muted { fill: var(--muted); }
+#map { height: min(52vh, 460px); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); margin-top: 8px; }
+.legend b { display: inline-block; width: 18px; line-height: 18px; border-radius: 50%; text-align: center; font-size: 12px; }
+.scroll { overflow-x: auto; }
+#lanes { min-width: 640px; cursor: pointer; }
+.packet:hover rect, .packet:focus rect { stroke: var(--ink); stroke-width: 2; }
+.packet { outline: none; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 10px; white-space: pre-line; max-width: 260px; box-shadow: 0 2px 8px #0003; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th, td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+summary { cursor: pointer; }
+</style>
+<h1>Simulated mesh</h1>
+<div class="bar">
+  <select id="scene" aria-label="Scenario"></select>
+  <p id="note"></p>
+</div>
+<div class="bar">
+  <button id="play">Play</button>
+  <select id="speed" aria-label="Speed">
+    <option value="0.25">¼ speed</option><option value="0.5">½ speed</option>
+    <option value="1" selected>Real time</option><option value="3">3× speed</option><option value="10">10× speed</option>
+  </select>
+  <input id="time" type="range" min="0" step="10" value="0" aria-label="Time">
+  <span id="clock"></span>
+</div>
+<div class="card">
+  <svg id="map" role="img" aria-label="Map of the nodes"></svg>
+  <div class="legend">
+    <span><b style="color:var(--send)">●</b> Sending</span>
+    <span><b style="background:var(--Received);color:#fff">✓</b> Received</span>
+    <span><b style="background:var(--Collision);color:#fff">✕</b> Lost: packets collided</span>
+    <span><b style="background:var(--Sending);color:#0b0b0b">!</b> Missed: was sending itself</span>
+  </div>
+</div>
+<div class="card"><p>Each bar is one transmission. A marker means at least one node in range lost it.</p><div class="scroll"><svg id="lanes"></svg></div></div>
+<details class="card"><summary>All transmissions</summary>
+  <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Packet</th><th>Received</th><th>Collided</th><th>Missed while sending</th></tr></thead><tbody id="rows"></tbody></table></div>
+</details>
+<div id="tip" hidden></div>
+<script>
+const scenes = [/*SCENES*/];
+const $ = id => document.getElementById(id);
+const ICON = { Received: "✓", Collision: "✕", Sending: "!" };
+const WORD = { Received: "Received", Collision: "Collided", Sending: "Missed while sending" };
+const SHOW_MS = 700; // How long an outcome stays on the map.
+let scene, length, now = 0, playing = false, last;
+
+function el(parent, tag, attributes = {}, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  return parent.appendChild(node);
+}
+const label = node => node === scene.positions.length - 1 ? "Phone" : "R" + node;
+const seconds = ms => (ms / 1000).toFixed(1) + " s";
+const kind = packet => packet.kind.replace(/(.)([A-Z])/g, "$1 $2");
+const title = packet => `${kind(packet)} #${packet.message + 1}, ${packet.hops} hop${packet.hops === 1 ? "" : "s"}`;
+const names = (packet, outcome) => packet.outcomes.filter(o => o[1] === outcome).map(o => label(o[0])).join(", ");
+
+function badge(parent, x, y, outcome, size) {
+  el(parent, "circle", { cx: x, cy: y, r: size, fill: `var(--${outcome})`, stroke: "var(--surface)", "stroke-width": 2 });
+  el(parent, "text", { x, y, "text-anchor": "middle", "dominant-baseline": "central",
+    style: `font-weight:700;font-size:${size * 1.4}px;fill:${outcome === "Sending" ? "#0b0b0b" : "#fff"}` }, ICON[outcome]);
+}
+
+function drawMap() {
+  const map = $("map"), xs = scene.positions.map(p => p[0]), ys = scene.positions.map(p => p[1]);
+  const width = map.clientWidth, height = map.clientHeight, pad = 44;
+  const spanX = Math.max(...xs) - Math.min(...xs) || 1, spanY = Math.max(...ys) - Math.min(...ys) || 1;
+  const scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
+  const place = node => [
+    width / 2 + (xs[node] - Math.min(...xs) - spanX / 2) * scale,
+    height / 2 + (ys[node] - Math.min(...ys) - spanY / 2) * scale];
+  map.replaceChildren();
+  for (const [a, b] of scene.links) {
+    const [x1, y1] = place(a), [x2, y2] = place(b);
+    el(map, "line", { x1, y1, x2, y2, stroke: "var(--grid)", "stroke-width": 1 });
+  }
+  const live = scene.packets.filter(p => p.start <= now && now < p.end);
+  const done = scene.packets.filter(p => p.end <= now && now < p.end + SHOW_MS);
+  for (const packet of live) {
+    const [cx, cy] = place(packet.from);
+    for (let ring = 0; ring < 3; ring++) {
+      const part = ((now - packet.start) / 600 + ring / 3) % 1;
+      el(map, "circle", { cx, cy, r: 14 + part * (scene.range * scale - 14), fill: "none", stroke: "var(--send)", "stroke-width": 2, opacity: (1 - part) * 0.7 });
+    }
+  }
+  for (const packet of done) for (const [node, outcome] of packet.outcomes) {
+    const [x1, y1] = place(packet.from), [x2, y2] = place(node);
+    el(map, "line", { x1, y1, x2, y2, stroke: `var(--${outcome})`, "stroke-width": 2, "stroke-dasharray": outcome === "Received" ? "none" : "5 5" });
+  }
+  scene.positions.forEach((_, node) => {
+    const [x, y] = place(node), sending = live.some(p => p.from === node), phone = node === scene.positions.length - 1;
+    el(map, "circle", { cx: x, cy: y, r: phone ? 20 : 15, fill: sending ? "var(--send)" : "var(--surface)", stroke: sending ? "var(--send)" : "var(--muted)", "stroke-width": 2 });
+    el(map, "text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", style: `font-size:11px;font-weight:600${sending ? ";fill:#fff" : ""}` }, label(node));
+  });
+  for (const packet of done) for (const [node, outcome] of packet.outcomes) {
+    const [x, y] = place(node);
+    badge(map, x + 15, y - 15, outcome, 9);
+  }
+}
+
+const LEFT = 52, ROW = 24;
+let laneWidth, head;
+const laneX = ms => LEFT + ms / length * (laneWidth - LEFT - 12);
+
+function drawLanes() {
+  const lanes = $("lanes"), count = scene.positions.length, bottom = count * ROW + 6;
+  lanes.replaceChildren();
+  lanes.style.height = bottom + 22 + "px";
+  laneWidth = lanes.clientWidth;
+  const step = [1, 2, 5, 10, 20].find(s => length / 1000 / s <= 12) || 30;
+  for (let t = 0; t * 1000 <= length; t += step) {
+    el(lanes, "line", { x1: laneX(t * 1000), x2: laneX(t * 1000), y1: 0, y2: bottom, stroke: "var(--grid)" });
+    el(lanes, "text", { x: laneX(t * 1000), y: bottom + 15, "text-anchor": "middle", class: "muted" }, t + " s");
+  }
+  for (let node = 0; node < count; node++)
+    el(lanes, "text", { x: 0, y: node * ROW + ROW / 2 + 3, "dominant-baseline": "central" }, label(node));
+  for (const packet of scene.packets) {
+    const x = laneX(packet.start), y = packet.from * ROW + 6, width = Math.max(4, laneX(packet.end) - x);
+    const lost = packet.outcomes.filter(o => o[1] !== "Received").length;
+    const text = `${title(packet)}\n${label(packet.from)} at ${seconds(packet.start)}, ${packet.end - packet.start} ms on air`
+      + Object.keys(WORD).map(o => names(packet, o) && `\n${ICON[o]} ${WORD[o]}: ${names(packet, o)}`).join("");
+    const group = el(lanes, "g", { class: "packet", tabindex: 0, role: "button", "aria-label": text });
+    el(group, "rect", { x: x - 6, y: y - 3, width: width + 12, height: ROW, fill: "transparent", style: "stroke:none" });
+    el(group, "rect", { x, y, width, height: ROW - 8, rx: 4, fill: "var(--send)" });
+    if (lost) badge(group, x + width + 9, y + (ROW - 8) / 2, packet.outcomes.some(o => o[1] === "Collision") ? "Collision" : "Sending", 7);
+    const show = () => {
+      const tip = $("tip"), box = group.getBoundingClientRect();
+      tip.textContent = text;
+      tip.hidden = false;
+      tip.style.left = Math.max(8, Math.min(box.left, innerWidth - tip.offsetWidth - 12)) + "px";
+      tip.style.top = Math.max(8, box.top - tip.offsetHeight - 8) + "px";
+    };
+    group.onpointerenter = group.onfocus = show;
+    group.onpointerleave = group.onblur = () => $("tip").hidden = true;
+    group.onclick = event => { event.stopPropagation(); seek(packet.start); };
+    group.onkeydown = event => { if (event.key === "Enter") seek(packet.start); };
+  }
+  head = el(lanes, "line", { y1: 0, y2: bottom, stroke: "var(--ink)", "stroke-width": 2, "pointer-events": "none" });
+}
+
+function draw() {
+  $("time").value = now;
+  $("clock").textContent = seconds(now);
+  head.setAttribute("x1", laneX(now));
+  head.setAttribute("x2", laneX(now));
+  drawMap();
+}
+function seek(ms) { now = Math.max(0, Math.min(length, ms)); draw(); }
+function setPlaying(value) {
+  if (value && now >= length) now = 0;
+  playing = value;
+  $("play").textContent = value ? "Pause" : "Play";
+  last = undefined;
+  if (value) requestAnimationFrame(frame);
+}
+function frame(stamp) {
+  if (!playing) return;
+  seek(now + (stamp - (last ?? stamp)) * Number($("speed").value));
+  last = stamp;
+  if (now >= length) setPlaying(false); else requestAnimationFrame(frame);
+}
+function load(index) {
+  scene = scenes[index];
+  length = Math.max(...scene.packets.map(p => p.end)) + 1500;
+  now = 0;
+  $("note").textContent = scene.note;
+  $("time").max = length;
+  $("rows").replaceChildren(...scene.packets.map(packet => {
+    const row = document.createElement("tr");
+    for (const text of [seconds(packet.start), label(packet.from), title(packet), ...Object.keys(WORD).map(o => names(packet, o) || "–")])
+      row.insertCell().textContent = text;
+    return row;
+  }));
+  drawLanes();
+  draw();
+}
+
+scenes.forEach((s, index) => $("scene").add(new Option(s.name, index)));
+$("scene").onchange = event => { setPlaying(false); load(event.target.value); };
+$("play").onclick = () => setPlaying(!playing);
+$("time").oninput = event => seek(Number(event.target.value));
+$("lanes").onclick = event => seek((event.clientX - $("lanes").getBoundingClientRect().left - LEFT) / (laneWidth - LEFT - 12) * length);
+addEventListener("resize", () => { drawLanes(); draw(); });
+load(0);
+</script>
+</html>
