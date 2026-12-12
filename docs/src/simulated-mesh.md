@@ -78,11 +78,13 @@ the repeaters.
 | 5 | 25 junk messages | 58.7% | 64.2% |
 | 5 | 25 replays of 500 messages | 61.0% | 99.1% |
 | 5 | 25 replays of 6 hours | 61.0% | 66.9% |
-| 5 | 25 adverts of one node | 83.7% | 86.4% |
+| 5 | 25 adverts of one node | 83.7% | 98.4% |
+| 5 | 25 adverts of new nodes | 83.0% | 92.6% |
 | 5 | 100 junk messages | 49.3% | 50.1% |
 | 5 | 100 replays of 500 messages | 48.3% | 93.5% |
 | 5 | 100 replays of 6 hours | 47.1% | 57.3% |
-| 5 | 100 adverts of one node | 71.5% | 72.8% |
+| 5 | 100 adverts of one node | 71.5% | 86.8% |
+| 5 | 100 adverts of new nodes | 72.7% | 81.0% |
 
 * **Neither firmware protects against junk.** One transmitter that keeps to the duty cycle,
   about 25 packets a minute, costs this fork a third of the messages.
@@ -92,8 +94,10 @@ the repeaters.
   lost to 500 replayed messages is lost to the spammer's own transmissions.
 * **A longer recording still gets through.** A repeater forgets the oldest packet first, and
   each replay that it repeats pushes out another. 6 hours here is about 2000 messages.
-* Adverts of ever new nodes do about the same as adverts of one node. Nothing limits either.
-* Under junk and adverts this fork does a little better, probably because its packets are
+* **This fork limits adverts.** Of one node it repeats 3, then one an hour, and only newer ones
+  than the last. All nodes that it doesn't remember share a limit of 360 an hour, after the first
+  240. During a flood of adverts from new nodes, honest nodes it doesn't remember are held back too.
+* Under junk this fork does a little better, probably because its packets are
   shorter. At 100 a minute little is left of that.
 * Both keep 95% up to 19 messages a minute, of the rates tested. Collisions lose messages
   before the duty cycle does, which in theory allows 32 a minute here and 26 on the official one.

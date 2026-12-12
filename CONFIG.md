@@ -2,7 +2,7 @@
 
 MCRS uses a different configuration format to the official MeshCore repeater firmware, therefore if you are converting an existing repeater to MCRS, the configuration will not be migrated. You will have to set up the repeater again as below.
 
-When MCRS is first installed, the repeater will have a default name `Repeater-XXXXXX`. It sends a zero-hop advert every four hours; scheduled flood adverts are disabled by default. To send a zero-hop advert, hold the `PRG` button until the display shows `Zero-hop advert sent`.
+When MCRS is first installed, the repeater will have a default name `Repeater-XXXXXX`. It sends a zero-hop advert every four hours and a flood advert every 47 hours. To send a zero-hop advert, hold the `PRG` button until the display shows `Zero-hop advert sent`.
 
 To perform initial configuration, either:
 
@@ -226,6 +226,8 @@ The firmware has some opinionated defaults when compared to the official repeate
 * Zero-hop adverts are sent every 4 hours to populate neighbour lists.
   It is useful to know about repeaters nearby and to be able to see neighbours
   in repeater telemetry, but we avoid sending information about them too often.
+* Of one node, a repeater passes on 3 flood adverts, then one an hour. Adverts that are not newer than
+  its last one are dropped. A node whose clock went back may have to wait a day. This can't be changed.
 * The default flood max for flood adverts, both scoped and unscoped, is 3 hops. This is configurable
   but the default should prevent the spread of flood adverts from going too far.
 * The default flood max for unscoped traffic is 5 hops.
