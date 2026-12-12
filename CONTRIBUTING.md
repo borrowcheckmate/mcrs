@@ -64,7 +64,7 @@ To compare with the official MeshCore repeater, run the script below or the Comp
 tools/compare-official.sh
 ```
 
-Update the table in the README when the results change. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
+Update the tables in `docs/src/simulated-mesh.md`, and the numbers in the README, when the results change. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
 
 ### Documentation
 
@@ -78,7 +78,29 @@ Aim to keep new files under 500 lines. When one grows a distinct concern, make i
 
 ## Firmware size
 
+Pull requests fail when the firmware grows past our limit, which is about 90% of the space
+on the board. Sizes are for v0.3.2; the summary of each
+[Check Firmware](https://github.com/borrowcheckmate/mcrs/actions/workflows/check-firmware.yml)
+run has the current ones.
+
+| Boards | Firmware | Our limit | Space on the board |
+| --- | --- | --- | --- |
+| Heltec v3, v4, WSL3 | 1648 KiB | 1850 KiB | 2048 KiB |
+| RAK4631, Heltec T096 | 625 KiB | 715 KiB | 788 KiB |
+| Solar P1, XIAO nRF52840 | 624 KiB | 715 KiB | 784 KiB |
+
 The limits are `max_kib` in `.github/workflows/check-firmware.yml`. Make room before raising one, and explain a raise in the PR.
+
+## Fuzzing
+
+Fuzzing uses `cargo-fuzz`, which requires nightly Rust:
+
+```sh
+rustup toolchain install nightly
+cargo install cargo-fuzz
+cargo +nightly fuzz run protocol_packet
+cargo +nightly fuzz run protocol_payloads
+```
 
 ## Upstream
 
