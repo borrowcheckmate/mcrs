@@ -10,6 +10,7 @@ pub mod identity;
 pub mod mqtt;
 
 mod neighbours;
+pub mod official;
 pub mod periodic;
 mod protocol_log;
 pub mod radio_metrics;

@@ -1,6 +1,7 @@
 use super::{
     LoopDetection,
     identity::{self, Identity, PrivateKey},
+    official::OfficialFiles,
     regions::{RegionError, RegionMap},
 };
 use alloc::{format, string::String, vec::Vec};
@@ -266,6 +267,38 @@ impl AppConfig {
         let defaults = StoredAppConfig::default_with_identity_seed([0; 32]);
         Self::read_boot_config(storage, &defaults)
             .map_or(defaults.console_enabled, |stored| stored.console_enabled)
+    }
+
+    /// The defaults with the identity and settings of the official firmware,
+    /// and what could not be taken over. `None` if the identity can't be read.
+    pub fn import_official(files: &OfficialFiles) -> Option<(Self, Vec<String>)> {
+        let (public_key, private_key) = super::official::identity(files.identity)?;
+        let private_key = PrivateKey::from_hex(&private_key)?;
+        if Identity::from_private_key(private_key).public_key()[..] != *public_key {
+            return None;
+        }
+        let mut config = StoredAppConfig::default_with_private_key(private_key);
+        let super::official::Converted { settings, mut lost } = super::official::convert(files);
+        // The lists come last, and can be longer than fits.
+        let mut len = None;
+        for (key, value) in settings {
+            let mut line = key.clone();
+            line.push('=');
+            write_escaped_value(&mut line, &value);
+            if key.starts_with("region.") || key.starts_with("acl.") {
+                let len = len.get_or_insert_with(|| encode_config_text(&config).len());
+                *len += line.len() + 1;
+                if *len > APP_CONFIG_MAX_LEN {
+                    lost.push(key);
+                    continue;
+                }
+            }
+            match decode_config_text(line.as_bytes(), &config) {
+                Some(next) => config = next,
+                None => lost.push(key),
+            }
+        }
+        Some((Self::from_stored(config, "official firmware"), lost))
     }
 
     fn read_boot_config<S: crate::platform::Storage>(

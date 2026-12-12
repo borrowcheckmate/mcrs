@@ -25,6 +25,9 @@ unsafe extern "C" {
     fn official_new(seed: *const u8, random: u32) -> *mut Node;
     fn official_delete(node: *mut Node);
     fn official_command(node: *mut Node, line: *const c_char);
+    fn official_start_with_old_prefs(bytes: *const u8, len: usize);
+    fn official_save_identity(node: *mut Node);
+    fn official_file(path: *const c_char, bytes: *mut u8, size: usize) -> usize;
     fn official_receive(node: *mut Node, bytes: *const u8, len: usize);
     fn official_sent(node: *mut Node);
     fn official_loop(
@@ -43,6 +46,43 @@ impl Drop for Official {
     fn drop(&mut self) {
         unsafe { official_delete(self.0) }
     }
+}
+
+/// The files it has written after these commands.
+pub fn files_after(seed: [u8; 32], commands: &[&str], paths: &[&str]) -> Vec<Vec<u8>> {
+    let node = Official(unsafe { official_new(seed.as_ptr(), 1) });
+    unsafe { official_save_identity(node.0) };
+    for command in commands {
+        let command = CString::new(*command).unwrap();
+        unsafe { official_command(node.0, command.as_ptr()) };
+    }
+    // It writes contacts a few seconds later.
+    let mut packet = [0; 255];
+    unsafe {
+        official_loop(
+            node.0,
+            60_000,
+            false,
+            packet.as_mut_ptr(),
+            &mut 0,
+            &mut false,
+        )
+    };
+    paths.iter().map(|path| file(path)).collect()
+}
+
+/// What it makes of settings in its old format.
+pub fn new_prefs(old: &[u8]) -> Vec<u8> {
+    unsafe { official_start_with_old_prefs(old.as_ptr(), old.len()) };
+    file("/prefs.json")
+}
+
+fn file(path: &str) -> Vec<u8> {
+    let path = CString::new(path).unwrap();
+    let mut bytes = vec![0; 16384];
+    let len = unsafe { official_file(path.as_ptr(), bytes.as_mut_ptr(), bytes.len()) };
+    bytes.truncate(len);
+    bytes
 }
 
 pub async fn run(world: Rc<World>, node: usize, seed: u32, console: SimConsole) {

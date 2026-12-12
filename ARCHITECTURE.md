@@ -51,6 +51,8 @@ Other modules in `app/`:
 
 Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both.
 
+`official.rs` turns the files of the official repeater into our settings. No board calls it yet.
+
 ## platform
 
 `platform/esp32` and `platform/nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both keep settings in LittleFS.

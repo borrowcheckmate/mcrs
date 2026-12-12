@@ -88,6 +88,7 @@ struct Node {
 extern "C" {
 
 Node *official_new(const uint8_t *seed, uint32_t random) {
+  fs::disk.clear();
   now_ms = 0; // its constructor reads the clock, which still has the last run's time
   // The parentheses zero its memory, as for the global it is on a board. It
   // doesn't set all of its settings itself.
@@ -110,6 +111,25 @@ void official_command(Node *node, const char *line) {
   char command[160], reply[160];
   snprintf(command, sizeof(command), "%s", line);
   node->mesh.handleCommand(0, command, reply);
+}
+
+// Starts with settings from an old version, which it then stores the new way.
+void official_start_with_old_prefs(const uint8_t *bytes, size_t len) {
+  fs::disk.clear();
+  fs::disk["/com_prefs"].assign((const char *)bytes, len);
+  Node *node = new Node();
+  node->mesh.begin(&LittleFS);
+  delete node;
+}
+
+void official_save_identity(Node *node) {
+  IdentityStore(LittleFS, "/identity").save("_main", node->mesh.self_id);
+}
+
+// Copies a file it has written. Returns its length, 0 if there is none.
+size_t official_file(const char *path, uint8_t *bytes, size_t size) {
+  File file = LittleFS.open(path);
+  return file ? file.readBytes(bytes, size) : 0;
 }
 
 void official_receive(Node *node, const uint8_t *bytes, size_t len) {
