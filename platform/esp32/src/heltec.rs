@@ -281,14 +281,10 @@ async fn run_ota_station_mode<'a>(
                     OTA_HTTP_PORT
                 );
             } else {
-                context
-                    .platform
-                    .set_wifi_status(Some((ssid.clone(), None)));
+                context.platform.set_wifi_status(Some((ssid.clone(), None)));
                 info!("Wi-Fi: station connected");
             }
-            let configured_ip = stack
-                .config_v4()
-                .map(|config| config.address.address());
+            let configured_ip = stack.config_v4().map(|config| config.address.address());
             {
                 let mut server = pin!(serve_ota(stack, context));
                 let mut ntp = pin!(ntp_loop(stack, context));

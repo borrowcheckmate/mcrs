@@ -1,3 +1,4 @@
+mod coredump;
 mod flash;
 
 use super::{old::options, *};
@@ -25,23 +26,24 @@ const ESP_IMAGE: &[u8] = include_bytes!("../../../tests/official-esp.img");
 enum Kind {
     Nrf,
     Esp,
+    /// An ESP32 board with the official partition table.
+    Dump,
 }
 
 impl Kind {
     fn blank(self) -> Flash {
         Flash::new(match self {
             Kind::Nrf => (PAGES + 2) * PAGE,
-            Kind::Esp => OFFICIAL + OFFICIAL_LEN,
+            Kind::Esp | Kind::Dump => OFFICIAL + OFFICIAL_LEN,
         })
     }
 
     fn store(self, flash: &Flash) -> SettingsStore<Flash> {
+        let official = Some((OFFICIAL as u32, OFFICIAL_LEN as u32));
         match self {
             Kind::Nrf => SettingsStore::nrf(flash.clone(), SPARE, 0, PAGES),
-            Kind::Esp => {
-                let official = (OFFICIAL as u32, OFFICIAL_LEN as u32);
-                SettingsStore::esp(flash.clone(), PARTITION, BLOCKS, Some(official))
-            }
+            Kind::Esp => SettingsStore::esp(flash.clone(), PARTITION, Some(BLOCKS), official),
+            Kind::Dump => SettingsStore::esp(flash.clone(), PARTITION, None, official),
         }
     }
 
@@ -97,7 +99,7 @@ fn only_the_settings_file_is_kept() {
 
 #[test]
 fn a_power_cut_during_a_save_leaves_the_old_or_the_new_settings() {
-    for kind in [Kind::Nrf, Kind::Esp] {
+    for kind in [Kind::Nrf, Kind::Esp, Kind::Dump] {
         // With empty slots, and with all of them in use.
         for saves in [0, 1, 2, 4, 5] {
             let flash = kind.blank();
@@ -128,7 +130,7 @@ fn a_power_cut_during_a_save_leaves_the_old_or_the_new_settings() {
 
 #[test]
 fn a_flash_that_does_not_write_is_an_error() {
-    for kind in [Kind::Nrf, Kind::Esp] {
+    for kind in [Kind::Nrf, Kind::Esp, Kind::Dump] {
         let flash = kind.blank();
         let mut store = kind.open(&flash);
         save(&mut store, b"node.name=Old").unwrap();
@@ -185,7 +187,7 @@ fn takes_over(kind: Kind, before: &Flash, expected: &[u8]) {
             // The private key is not left behind.
             Kind::Nrf => assert!(flash.is_erased(SPARE as usize, slots::SLOT_LEN as usize)),
             // The official firmware still finds its files.
-            Kind::Esp => assert_eq!(
+            Kind::Esp | Kind::Dump => assert_eq!(
                 flash.range(OFFICIAL, OFFICIAL_LEN),
                 before.range(OFFICIAL, OFFICIAL_LEN)
             ),
@@ -224,7 +226,7 @@ impl Old {
     fn device(kind: Kind, flash: &Flash) -> flash::Blocks {
         match kind {
             Kind::Nrf => flash.device(0, PAGES),
-            Kind::Esp => flash.device(PARTITION, BLOCKS),
+            Kind::Esp | Kind::Dump => flash.device(PARTITION, BLOCKS),
         }
     }
 
@@ -301,7 +303,7 @@ fn our_own_settings_on_esp32_are_not_replaced_by_the_official_ones() {
 fn starts_when_the_official_files_can_not_be_read() {
     let flash = Kind::Esp.blank();
     let beyond = (OFFICIAL + OFFICIAL_LEN) as u32;
-    let mut store = SettingsStore::esp(flash, PARTITION, BLOCKS, Some((beyond, 4096)));
+    let mut store = SettingsStore::esp(flash, PARTITION, Some(BLOCKS), Some((beyond, 4096)));
     store.open().unwrap();
     assert_eq!(read(&mut store), Err(Error::NotFound));
     save(&mut store, b"node.name=New").unwrap();

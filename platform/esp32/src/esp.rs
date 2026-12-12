@@ -11,8 +11,9 @@ use embedded_hal::delay::DelayNs as BlockingDelayNs;
 use embedded_hal_async::delay::DelayNs;
 use esp_backtrace as _;
 use esp_bootloader_esp_idf::{
+    ota::OtaImageState,
     ota_updater::OtaUpdater,
-    partitions::{AppPartitionSubType, PartitionType},
+    partitions::{AppPartitionSubType, DataPartitionSubType, PartitionType},
 };
 use esp_hal::{
     clock::CpuClock,
@@ -23,7 +24,10 @@ use esp_hal::{
 use esp_println::println;
 use mcrs_repeater::{
     VERSION,
-    app::store::SettingsStore,
+    app::store::{
+        SettingsStore,
+        partitions::{self, Kind, Partition},
+    },
     platform::{CONSOLE_LOG_PREFIX, Storage as _},
 };
 
@@ -94,45 +98,41 @@ fn init_storage_mode(
     let table =
         esp_bootloader_esp_idf::partitions::read_partition_table(&mut flash, &mut partition_table)
             .ok();
-    // Only outside our own partitions, where nothing of ours is.
-    let official = official_files().filter(|&(start, len)| {
-        table.as_ref().is_some_and(|table| {
-            table.iter().all(|partition| {
-                start + len <= partition.offset() || start >= partition.offset() + partition.len()
-            })
+    let partitions: alloc::vec::Vec<Partition> = table
+        .iter()
+        .flat_map(|table| table.iter())
+        .map(|partition| Partition {
+            label: partition.label_as_str(),
+            kind: match partition.partition_type() {
+                PartitionType::Data(DataPartitionSubType::Spiffs) => Kind::Spiffs,
+                PartitionType::Data(DataPartitionSubType::Coredump) => Kind::Coredump,
+                _ => Kind::Other,
+            },
+            offset: partition.offset(),
+            len: partition.len(),
+            read_only: partition.is_read_only(),
         })
+        .collect();
+    let official = partitions::official(&partitions, official_files());
+    let inner = partitions::settings(
+        &partitions,
+        layout.partition_label,
+        layout.partition_size as u32,
+    )
+    .and_then(|settings| {
+        let mut store = SettingsStore::esp(RomFlash, settings.start, settings.old_blocks, official);
+        // Read-only storage never opens, so nothing is written.
+        if !read_only && let Err(error) = store.open() {
+            error!("storage initialization failed: {}", Debug2Format(&error));
+            return None;
+        }
+        info!("storage: settings at offset=0x{:x}", settings.start);
+        Some(store)
     });
-    let inner = table
-        .and_then(|table| {
-            table
-                .iter()
-                .find(|partition| partition.label_as_str() == layout.partition_label)
-        })
-        .and_then(|partition| {
-            if partition.is_read_only() || partition.len() < layout.partition_size as u32 {
-                None
-            } else {
-                let mut store = SettingsStore::esp(
-                    RomFlash,
-                    partition.offset(),
-                    partition.len() as usize / FLASH_SECTOR_SIZE,
-                    official,
-                );
-                // Read-only storage never opens, so nothing is written.
-                if !read_only && let Err(error) = store.open() {
-                    error!("storage initialization failed: {}", Debug2Format(&error));
-                    return None;
-                }
-                Some(store)
-            }
-        });
 
     match inner {
         Some(storage) => {
-            info!(
-                "storage ready: partition={} max_file_size={}",
-                layout.partition_label, layout.max_file_size
-            );
+            info!("storage ready: max_file_size={}", layout.max_file_size);
             EspStorage {
                 inner: Some(storage),
             }
@@ -147,8 +147,9 @@ fn init_storage_mode(
     }
 }
 
-/// Where the official firmware keeps its files: the SPIFFS partition of
-/// Arduino's `default_8MB.csv` and `default_16MB.csv`, as start and length.
+/// Where the official firmware keeps its files when our table has replaced its
+/// own: the SPIFFS partition of Arduino's `default_8MB.csv` and
+/// `default_16MB.csv`, as start and length.
 ///
 /// The flash size comes from the bootloader's image header. The ROM reads no
 /// further than that size.
@@ -162,6 +163,27 @@ fn official_files() -> Option<(u32, u32)> {
         3 => Some((0x67_0000, 0x18_0000)),
         4 => Some((0xc9_0000, 0x36_0000)),
         _ => None,
+    }
+}
+
+/// The official firmware's bootloader, which stays when its update page
+/// installs us, goes back to the previous app at the second start unless the
+/// new one is marked as working. So only call this once it does, or for a
+/// restart on purpose.
+pub(crate) fn mark_app_valid() {
+    let mut flash = RomFlash;
+    let mut partition_table = [0u8; esp_bootloader_esp_idf::partitions::PARTITION_TABLE_MAX_LEN];
+    let Ok(mut updater) = OtaUpdater::new(&mut flash, &mut partition_table) else {
+        return;
+    };
+    // The bootloader sets this state when it starts a new app. `New` is an
+    // update that still has to start.
+    if matches!(
+        updater.current_ota_state(),
+        Ok(OtaImageState::PendingVerify)
+    ) && updater.set_current_ota_state(OtaImageState::Valid).is_err()
+    {
+        error!("OTA: can't mark this firmware as working");
     }
 }
 
@@ -247,6 +269,11 @@ pub fn finish_ota_update(mut update: OtaUpdate) -> Result<(), OtaError> {
         );
         return Err(OtaError::Storage);
     }
+    // The entry keeps the state of an earlier update, which after a rollback
+    // would stop the bootloader from starting this one.
+    updater
+        .set_current_ota_state(OtaImageState::New)
+        .map_err(|_| OtaError::Storage)?;
     info!(
         "OTA: activated {} and verified selection, reboot to apply",
         app_partition_name(selected)
@@ -758,6 +785,7 @@ pub fn set_wall_clock(unix_seconds: u32) {
 /// Enters deep sleep after the board has shut down its external peripherals.
 /// The RTC timer boots the firmware again; this function never returns.
 pub fn deep_sleep(duration: Duration) -> ! {
+    mark_app_valid();
     refresh_retained_wall_clock(now_seconds());
     let timer = TimerWakeupSource::new(duration);
     // The existing platform-owned RTC handle is the sole LPWR owner. Take it
@@ -773,6 +801,7 @@ pub fn deep_sleep(duration: Duration) -> ! {
 }
 
 pub fn reboot() -> ! {
+    mark_app_valid();
     let seconds = now_seconds();
     refresh_retained_wall_clock(seconds);
     println!("{CONSOLE_LOG_PREFIX}Rebooting");

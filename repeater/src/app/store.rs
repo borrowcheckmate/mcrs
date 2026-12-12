@@ -2,6 +2,7 @@
 //! of room. A save writes another slot than the one with the newest settings,
 //! so those survive a power cut and a failed write.
 mod old;
+pub mod partitions;
 mod slots;
 #[cfg(test)]
 mod tests;
@@ -24,11 +25,11 @@ enum Area {
         start: u32,
         blocks: usize,
     },
-    /// The partition that had LittleFS, and where the official firmware has
-    /// its files, as start and length.
+    /// The partition with the slots, its sectors if it can have LittleFS, and
+    /// where the official firmware has its files, as start and length.
     Esp {
         start: u32,
-        blocks: usize,
+        old_blocks: Option<usize>,
         official: Option<(u32, u32)>,
     },
 }
@@ -56,15 +57,22 @@ impl<F: NorFlash> SettingsStore<F> {
         )
     }
 
-    /// For an ESP32 partition of `blocks` sectors at `start`. `official` is the
-    /// start and length of the official firmware's files, which are only read.
-    pub fn esp(flash: F, start: u32, blocks: usize, official: Option<(u32, u32)>) -> Self {
+    /// For an ESP32 partition at `start`, see [`partitions`]. `old_blocks` is
+    /// its number of sectors, if an earlier version can have kept settings
+    /// there. `official` is the start and length of the official firmware's
+    /// files, which are only read.
+    pub fn esp(
+        flash: F,
+        start: u32,
+        old_blocks: Option<usize>,
+        official: Option<(u32, u32)>,
+    ) -> Self {
         // LittleFS has its superblock in the first two sectors, which also held
         // the settings of the format before it.
         let slots = (1..=4).map(|slot| start + slot * SLOT_LEN).collect();
         let area = Area::Esp {
             start,
-            blocks,
+            old_blocks,
             official,
         };
         Self::new(flash, area, slots)

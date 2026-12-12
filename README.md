@@ -145,7 +145,7 @@ MCRS supports the following features:
 * Hardware shortcut for sending zero-hop adverts by pressing-and-holding the `PRG`/`USER` button.
 * All Heltec v3/v4/WSL3 images include MQTT support. Configure up to three brokers for packet reporting over Wi-Fi.
 
-Note: The storage format is different to the official MeshCore firmware. nRF boards take over the old identity and settings at the first start, which is not tested on a real board yet. Other boards come up with a fresh configuration and need to be reconfigured. Make [a backup](docs/src/switch.md) first. The default admin password is `meshcore`.
+Note: The storage format is different to the official MeshCore firmware. The old identity and settings are taken over at the first start, which is not tested on a real board yet. Make [a backup](docs/src/switch.md) first. The default admin password is `meshcore`.
 
 Note: This fork defaults to the settings of the Dutch mesh: 869.618MHz at 62.5KHz BW, SF7, CR5, with the regions `eu`, `bx` and `nl`. For another mesh, choose a preset from `profiles/` when building, such as `uk.conf`, or change the settings afterwards.
 

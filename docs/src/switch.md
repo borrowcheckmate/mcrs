@@ -3,17 +3,15 @@
 Your repeater has a private key, which is its identity. Without that key it comes back as a new node.
 
 - **nRF boards** (RAK4631, Solar P1, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS.
-- **Heltec V3, V4 and WSL3** do the same, when you install the `-merged.bin` file over USB **without erasing the flash first**. Do not choose "erase" in a flash tool.
+- **Heltec V3, V4 and WSL3** do the same, in one of two ways. Install the `-merged.bin` file over USB **without erasing the flash first**: do not choose "erase" in a flash tool. Or, without opening the case, [use the update page of the official firmware](switch.md#through-the-official-update-page).
 
 This has only been tested in simulation, not on a real board.
 
-If MCRS ran on a Heltec board before, its settings from then are still there, and MCRS uses those instead of the official ones. To take over the official ones, remove them first:
+If MCRS was installed over USB on a Heltec board before, its settings from then are still there, and MCRS uses those instead of the official ones. To take over the official ones, remove them first:
 
 ```sh
 espflash erase-region 0x620000 0x40000
 ```
-
-Do not install MCRS on a Heltec board through the update page of the official firmware. That leaves no room for settings: MCRS would start with a new identity every time.
 
 Not everything can be taken over. The list below shows what is kept and what is not. After switching, check the settings with `export config`.
 
@@ -65,6 +63,24 @@ When files are damaged or missing:
 A power cut during the switch does not lose the settings. On nRF boards the official files are kept until MCRS has saved them. On Heltec boards MCRS only reads them, and they stay on the board.
 
 MCRS writes the list of what was not kept to its debug log, not to the console. Check the result with `export config` and your backup.
+
+## Through the official update page
+
+For Heltec V3, V4 and WSL3. **This has never been tried on a real board.** Do it only if you can still reach the board with a USB cable when it fails.
+
+1. Make a backup, [by hand](switch.md#by-hand) or [with the migration page](switch.md#with-the-migration-page).
+2. [Get the `-upgrade.bin` file](install.md#get-the-firmware) for your board. Not the `-merged.bin` file, and not the file of another board.
+3. Send `start ota` to the repeater. Join the Wi-Fi network `MeshCore-OTA` and open `http://192.168.4.1/update`.
+4. Choose **Firmware**, never "Filesystem": that erases your key and settings. Upload the file.
+5. Leave the power on for at least six minutes. MCRS then confirms that it works. If it crashes or loses power before that, the board goes back to the official firmware, and you can try again.
+6. Check that the public key is the one of your backup, and check the settings with `export config`.
+
+If the repeater does not come back, connect it over USB and install the `-merged.bin` file without erasing, or the official firmware.
+
+This way the partitions of the official firmware stay. MCRS keeps its settings in the one for crash dumps, and later updates through [its own update page](install.md#heltec-v3-v4-and-wsl3) keep them. Two things to know:
+
+- If you later install the `-merged.bin` file, the settings you made in MCRS are lost. MCRS takes over the official ones again.
+- If you go back to the official firmware and then use this page again, MCRS finds its old settings and uses those. To prevent that, remove them over USB first: `espflash erase-region 0x7F0000 0x10000` on a V3 or WSL3, `espflash erase-region 0xFF0000 0x10000` on a V4.
 
 ## With the migration page
 
