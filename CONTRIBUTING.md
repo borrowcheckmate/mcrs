@@ -64,7 +64,11 @@ To compare with the official MeshCore repeater, run the script below or the Comp
 tools/compare-official.sh
 ```
 
-Update the table in the README when the results change. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `.github/mesh.svg`.
+Update the table in the README when the results change. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
+
+### Documentation
+
+The pages are in `docs/src/`; the settings page is `CONFIG.md`. With [mdBook](https://rust-lang.github.io/mdBook/) installed, `mdbook serve docs --open` shows them while you write. A test fails when a setting is not in `CONFIG.md` or a link between pages is broken.
 
 The simulation does not model noise, varying signal strength, the capture effect, storage or the hardware watchdog, and it counts every collision as a loss. Use it to compare changes, not to predict a real mesh. Changes to radio, sleep, storage or updates also need a test on a board; say in the PR which board you used, or that it is untested on hardware.
 
