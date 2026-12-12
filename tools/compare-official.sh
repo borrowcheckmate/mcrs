@@ -40,10 +40,10 @@ rm -f "$work"/objects/* "$work"/ed25519/*
         "$work"/littlefs1/*.c "$shim/littlefs1.c"
     c++ -c -O2 -w -fPIC -std=c++17 -I"$work/include" -I"$crypto" \
         "$crypto"/{AES128,AESCommon,BigNumberUtil,BlockCipher,Crypto,Curve25519,Ed25519,Hash,SHA256,SHA512}.cpp
-    # The radio settings are those of its platformio.ini and default build. The
-    # platform only decides which files and chip features it looks for.
+    # Our radio settings, which both need to share a mesh. The rest is its own
+    # default build. The platform only decides which files and chip features it looks for.
     c++ -c -O2 -w -fPIC -std=c++17 -DRP2040_PLATFORM -DMAX_NEIGHBOURS=50 \
-        -DLORA_FREQ=869.618 -DLORA_BW=62.5 -DLORA_SF=8 -DLORA_CR=5 \
+        -DLORA_FREQ=869.618 -DLORA_BW=62.5 -DLORA_SF=7 -DLORA_CR=5 \
         -I"$work/include" -I"$shim" -I"$core" -I"$work/meshcore/examples/simple_repeater" \
         -I"$work/meshcore/lib/ed25519" -I"$crypto" \
         "$core"/{Dispatcher,Identity,Mesh,Packet,Utils}.cpp \

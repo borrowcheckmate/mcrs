@@ -328,8 +328,11 @@ impl AppConfig {
                 (stored, "storage")
             }
             None => {
-                let _ = write_config_file(storage, &default_stored);
-                (default_stored, default_identity_label)
+                let new = default_stored
+                    .apply_profile_text(super::NEW_REPEATER_CONFIG)
+                    .unwrap_or(default_stored);
+                let _ = write_config_file(storage, &new);
+                (new, default_identity_label)
             }
         };
 
@@ -2364,6 +2367,82 @@ mod tests {
         StoredAppConfig::with_defaults_text(PrivateKey::Seed([7; 32]), text).unwrap()
     }
 
+    #[test]
+    fn every_profile_is_valid() {
+        extern crate std;
+        let profiles = concat!(env!("CARGO_MANIFEST_DIR"), "/../profiles");
+        for file in std::fs::read_dir(profiles).unwrap() {
+            let path = file.unwrap().path();
+            // Has MQTT settings, which not every build knows. Other tests use it.
+            if path.ends_with("defaults.conf") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            StoredAppConfig::with_defaults_text(PrivateKey::Seed([1; 32]), &text)
+                .unwrap_or_else(|| panic!("{}", path.display()));
+        }
+    }
+
+    #[cfg(not(mcrs_profile))]
+    #[test]
+    fn only_a_new_repeater_gets_the_dutch_regions() {
+        struct Disk(Option<Vec<u8>>);
+        impl crate::platform::Storage for Disk {
+            fn read(
+                &mut self,
+                _: &str,
+                buffer: &mut [u8],
+            ) -> Result<usize, crate::platform::storage::Error> {
+                let file = self
+                    .0
+                    .as_ref()
+                    .ok_or(crate::platform::storage::Error::NotFound)?;
+                buffer[..file.len()].copy_from_slice(file);
+                Ok(file.len())
+            }
+            fn write_atomic(
+                &mut self,
+                _: &str,
+                data: &[u8],
+            ) -> Result<(), crate::platform::storage::Error> {
+                self.0 = Some(data.to_vec());
+                Ok(())
+            }
+        }
+        let start = |disk: &mut Disk| {
+            AppConfig::load_or_create(disk, AppConfig::generated_defaults([7; 32]))
+        };
+
+        let mut disk = Disk(None);
+        let mut config = start(&mut disk);
+        assert_eq!(
+            config.regions.default_region().unwrap().display_name(),
+            "nl"
+        );
+        assert!(
+            !config
+                .regions
+                .find_by_name_prefix("*")
+                .unwrap()
+                .allows_flood()
+        );
+        // They can be removed, and stay away.
+        config.set_default_region(None).unwrap();
+        config.remove_region("bx").unwrap();
+        config.save(&mut disk).unwrap();
+        let config = start(&mut disk);
+        assert!(config.regions.default_region().is_none());
+        assert!(config.regions.find_by_name_prefix("bx").is_none());
+        assert!(config.regions.find_by_name_prefix("eu").is_some());
+
+        let mut existing = Disk(Some(encode_config_text(&network_defaults(
+            "radio.spreading_factor=8\n",
+        ))));
+        let before = existing.0.clone();
+        start(&mut existing);
+        assert_eq!(existing.0, before);
+    }
+
     #[cfg(not(mcrs_profile))]
     #[test]
     fn reapply_profile_without_selected_profile_leaves_config_unchanged() {
@@ -2609,12 +2688,12 @@ mod tests {
     #[test]
     fn flood_advert_interval_defaults_and_round_trip() {
         let image = network_defaults("");
-        assert_eq!(image.flood_advert_interval_hours, 0);
+        assert_eq!(image.flood_advert_interval_hours, 47);
         assert_eq!(
             decode_config_text(b"version=1\n", &image)
                 .unwrap()
                 .flood_advert_interval_hours,
-            0
+            47
         );
         let device = decode_config_text(b"flood.advert.interval=1\n", &image).unwrap();
         let saved = encode_config_text(&device);
@@ -2965,7 +3044,7 @@ mod tests {
             fem_rx_gain: true,
             fem_tx_gain: true,
         };
-        let image = network_defaults("");
+        let image = network_defaults(include_str!("../../../profiles/uk.conf"));
         assert_eq!(image.radio, radio);
         // A 12.25-symbol preamble and 32 payload symbols of 4.096 ms each.
         assert_eq!(radio.packet_airtime_ms(10), 182);

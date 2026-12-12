@@ -9,7 +9,8 @@ use std::{
     task::Poll,
 };
 
-const SYMBOL_MS: f64 = 4.096;
+/// Of spreading factor 7 at 62.5 kHz, which `tools/compare-official.sh` sets.
+const SYMBOL_MS: f64 = 2.048;
 /// How much of a preamble a radio needs to notice a transmission, as in
 /// `SimRadio::channel_status`.
 const DETECT_MS: u64 = (4.0 * SYMBOL_MS) as u64;

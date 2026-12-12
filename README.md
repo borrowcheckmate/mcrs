@@ -62,23 +62,21 @@ averages of 200 runs, against version 1.19.0:
 
 | Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
 | --- | --- | --- | --- | --- | --- |
-| Village, 12 repeaters | Official | 99.8% | 4.0 s | 47.1 | 19.4 s |
-| | This fork, same settings | 99.9% | 3.5 s | 53.7 | 15.9 s |
-| | This fork, own defaults | 99.6% | 4.6 s | 53.0 | 23.5 s |
-| | Half of each | 99.6% | 4.4 s | 47.7 | 21.4 s |
-| Line, 4 repeaters | Official | 100% | 3.1 s | 0 | 1.6 s |
-| | This fork, same settings | 100% | 2.2 s | 0 | 1.2 s |
-| | This fork, own defaults | 100% | 2.5 s | 0 | 1.7 s |
-| | Half of each | 100% | 2.9 s | 0 | 1.7 s |
+| Village, 12 repeaters | Official | 99.8% | 2.3 s | 47.4 | 10.6 s |
+| | This fork, same settings | 99.9% | 2.3 s | 45.9 | 8.9 s |
+| | This fork, own defaults | 99.9% | 2.3 s | 45.6 | 8.9 s |
+| | Half of each | 99.9% | 2.3 s | 44.5 | 9.8 s |
+| Line, 4 repeaters | Official | 100% | 1.8 s | 0 | 0.9 s |
+| | This fork, same settings | 100% | 1.7 s | 0 | 0.7 s |
+| | This fork, own defaults | 100% | 1.7 s | 0 | 0.7 s |
+| | Half of each | 100% | 1.8 s | 0 | 0.8 s |
 
 * Both firmwares deliver practically everything, also when they share a mesh.
-* With the same settings, this fork is faster and uses less airtime. The official firmware
-  waits longer before it repeats a message, which costs time but avoids some collisions. It
-  also sends a longer preamble.
-* Our defaults use more airtime, mostly because of stronger error correction (coding rate
-  4/8 instead of 4/5). That can help weak signals, which the simulation leaves out.
+* All use the radio settings of the Dutch mesh. With spreading factor 8 a message takes
+  longer, and this fork was faster: 3.5 s against 4.0 s in the village.
+* This fork uses less airtime, as the official firmware sends a longer preamble.
 * Five repeaters that can't hear each other answer a discovery request about equally well
-  with both: around 45% of the replies arrive. With upstream v0.3.2 none did.
+  with both: 41 to 45% of the replies arrive. With upstream v0.3.2 none did.
 
 The simulation has no noise or differences in signal strength, and how the official firmware
 notices a busy channel is modelled. Read the numbers as a comparison, not as a prediction for
@@ -122,7 +120,7 @@ MCRS supports the following features:
 
 Note: The storage format is different to the official MeshCore firmware. nRF boards take over the old identity and settings at the first start, which is not tested on a real board yet. Other boards come up with a fresh configuration and need to be reconfigured. Make [a backup](docs/src/switch.md) first. The default admin password is `meshcore`.
 
-Note: MCRS currently defaults to the UK frequency 869.618MHz at 62.5KHz BW, SF8, CR8. Overriding this at build-time is still to be done.
+Note: This fork defaults to the settings of the Dutch mesh: 869.618MHz at 62.5KHz BW, SF7, CR5, with the regions `eu`, `bx` and `nl`. For another mesh, choose a preset from `profiles/` when building, such as `uk.conf`, or change the settings afterwards.
 
 Codex helped to write some, but not all, of this code. Special thanks to the https://coreprotocol.org team as their documentation made this possible. Fuzzing code is provided for the packet decoder.
 
@@ -181,8 +179,10 @@ cargo +nightly fuzz run protocol_payloads
 
 The firmware has some opinionated defaults when compared to the official repeater firmware:
 
-* Flood adverts are not sent automatically by default. Flooded adverts are extremely wasteful
-  and take up a lot of airtime across long distances, so should be avoided wherever possible.
+* Flood adverts are sent every 47 hours, as the Dutch mesh advises. Flooded adverts are extremely
+  wasteful and take up a lot of airtime across long distances, so don't send them more often.
+* A new repeater only passes on messages with a region it knows. Turn on the others with
+  `region allowf *`.
 * Zero-hop adverts are sent every 4 hours to populate neighbour lists, this is not currently
   configurable. It is useful to know about repeaters nearby and to be able to see neighbours
   in repeater telemetry, but we avoid sending information about them too often.

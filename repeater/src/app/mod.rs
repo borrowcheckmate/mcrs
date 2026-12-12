@@ -97,6 +97,12 @@ impl LoopDetection {
 const PROFILE_CONFIG: &str = include_str!(env!("MCRS_PROFILE_PATH"));
 #[cfg(not(mcrs_profile))]
 const PROFILE_CONFIG: &str = "";
+/// Goes on top of the defaults when a repeater has no settings yet. A profile
+/// brings its own regions.
+#[cfg(mcrs_profile)]
+const NEW_REPEATER_CONFIG: &str = "";
+#[cfg(not(mcrs_profile))]
+const NEW_REPEATER_CONFIG: &str = include_str!("../../../profiles/new-repeater.conf");
 
 const RECEIVE_BUFFER_LEN: usize = 255;
 const FORWARD_BUFFER_LEN: usize = 255;

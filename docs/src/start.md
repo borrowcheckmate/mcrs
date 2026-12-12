@@ -21,7 +21,7 @@ MCRS is a firmware for MeshCore repeaters: radios that pass messages on, so that
 ## Before you begin
 
 - Connect the antenna before the board gets power. Sending without one can damage the radio.
-- The defaults are 869.618 MHz, bandwidth 62.5 kHz, spreading factor 8 and coding rate 4/8, at 14 dBm and a 10% duty cycle. Check what your local mesh uses and what is allowed where you live.
+- The defaults fit the Dutch mesh: 869.618 MHz, bandwidth 62.5 kHz, spreading factor 7 and coding rate 4/5, at 14 dBm and a 10% duty cycle. Elsewhere, check what your local mesh uses and what is allowed where you live, and [change the settings](settings.md#another-country-or-mesh).
 - Replacing the official firmware? Read [Switch from the official firmware](switch.md) first, or you lose the identity of your repeater.
 
 Then go to [Install and update](install.md).
