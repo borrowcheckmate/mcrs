@@ -91,31 +91,41 @@ fn init_storage_mode(
 ) -> EspStorage {
     let mut flash = RomFlash;
     let mut partition_table = [0u8; esp_bootloader_esp_idf::partitions::PARTITION_TABLE_MAX_LEN];
-    let inner =
+    let table =
         esp_bootloader_esp_idf::partitions::read_partition_table(&mut flash, &mut partition_table)
-            .ok()
-            .and_then(|table| {
-                table
-                    .iter()
-                    .find(|partition| partition.label_as_str() == layout.partition_label)
+            .ok();
+    // Only outside our own partitions, where nothing of ours is.
+    let official = official_files().filter(|&(start, len)| {
+        table.as_ref().is_some_and(|table| {
+            table.iter().all(|partition| {
+                start + len <= partition.offset() || start >= partition.offset() + partition.len()
             })
-            .and_then(|partition| {
-                if partition.is_read_only() || partition.len() < layout.partition_size as u32 {
-                    None
-                } else {
-                    let mut store = SettingsStore::esp(
-                        RomFlash,
-                        partition.offset(),
-                        partition.len() as usize / FLASH_SECTOR_SIZE,
-                    );
-                    // Read-only storage never opens, so nothing is written.
-                    if !read_only && let Err(error) = store.open() {
-                        error!("storage initialization failed: {}", Debug2Format(&error));
-                        return None;
-                    }
-                    Some(store)
+        })
+    });
+    let inner = table
+        .and_then(|table| {
+            table
+                .iter()
+                .find(|partition| partition.label_as_str() == layout.partition_label)
+        })
+        .and_then(|partition| {
+            if partition.is_read_only() || partition.len() < layout.partition_size as u32 {
+                None
+            } else {
+                let mut store = SettingsStore::esp(
+                    RomFlash,
+                    partition.offset(),
+                    partition.len() as usize / FLASH_SECTOR_SIZE,
+                    official,
+                );
+                // Read-only storage never opens, so nothing is written.
+                if !read_only && let Err(error) = store.open() {
+                    error!("storage initialization failed: {}", Debug2Format(&error));
+                    return None;
                 }
-            });
+                Some(store)
+            }
+        });
 
     match inner {
         Some(storage) => {
@@ -134,6 +144,24 @@ fn init_storage_mode(
             );
             EspStorage { inner: None }
         }
+    }
+}
+
+/// Where the official firmware keeps its files: the SPIFFS partition of
+/// Arduino's `default_8MB.csv` and `default_16MB.csv`, as start and length.
+///
+/// The flash size comes from the bootloader's image header. The ROM reads no
+/// further than that size.
+fn official_files() -> Option<(u32, u32)> {
+    let mut header = [0; 4];
+    read_flash(0, &mut header).ok()?;
+    if header[0] != ESP_IMAGE_MAGIC {
+        return None;
+    }
+    match header[3] >> 4 {
+        3 => Some((0x67_0000, 0x18_0000)),
+        4 => Some((0xc9_0000, 0x36_0000)),
+        _ => None,
     }
 }
 

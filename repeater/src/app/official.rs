@@ -11,6 +11,7 @@ use core::fmt::Write;
 use super::{cli::parse_decimal_scaled, regions::is_name_char};
 
 pub mod littlefs1;
+pub mod spiffs;
 
 /// The contents of its files, empty when missing.
 #[derive(Clone, Copy, Default)]

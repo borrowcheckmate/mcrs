@@ -4,11 +4,11 @@ use super::{Area, SLOT_LEN, SettingsStore, slots};
 use crate::{
     app::{
         config::{APP_CONFIG_KEY, AppConfig},
-        official::{OfficialFiles, littlefs1},
+        official::{OfficialFiles, littlefs1, spiffs},
     },
     platform::storage::Error,
 };
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{format, string::String, vec, vec::Vec};
 use core::cell::RefCell;
 use defmt::{error, warn};
 use embedded_storage::nor_flash::NorFlash;
@@ -28,7 +28,14 @@ impl<F: NorFlash> SettingsStore<F> {
                 start,
                 blocks,
             } => nrf(&mut self.flash, spare, start, blocks),
-            Area::Esp { start, blocks } => esp(&mut self.flash, start, blocks, hidden),
+            Area::Esp {
+                start,
+                blocks,
+                official,
+            } => match esp(&mut self.flash, start, blocks, hidden)? {
+                Some(config) => Ok(Some(config)),
+                None => Ok(official.and_then(|area| official_esp(&mut self.flash, area))),
+            },
         }
     }
 }
@@ -80,7 +87,16 @@ fn nrf(
     }
     let mut pages = vec![0; OFFICIAL_LEN];
     flash.read(start, &mut pages).map_err(|_| Error::Io)?;
-    Ok(official_settings(&pages).map(String::into_bytes))
+    Ok(official_settings(|name| littlefs1::read(&pages, name)).map(String::into_bytes))
+}
+
+/// A failure to read them must not stop the repeater from starting.
+fn official_esp(flash: &mut impl NorFlash, (start, len): (u32, u32)) -> Option<Vec<u8>> {
+    official_settings(|name| {
+        let dir = if name == "_main.id" { "/identity" } else { "" };
+        spiffs::read(flash, start, len, &format!("{dir}/{name}"))
+    })
+    .map(String::into_bytes)
 }
 
 /// What earlier versions left in the spare area when a takeover lost power: a
@@ -99,8 +115,8 @@ fn converted(flash: &mut impl NorFlash, spare: u32) -> Result<Option<Vec<u8>>, E
     Ok((littlefs1::crc(&config) == check).then_some(config))
 }
 
-fn official_settings(pages: &[u8]) -> Option<String> {
-    let read = |name: &str| match littlefs1::read(pages, name) {
+fn official_settings(mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>) -> Option<String> {
+    let mut read = |name: &str| match file(name) {
         Ok(file) => file,
         Err(Error::NotFound) => Vec::new(),
         Err(_) => {
@@ -108,7 +124,11 @@ fn official_settings(pages: &[u8]) -> Option<String> {
             Vec::new()
         }
     };
-    let identity = littlefs1::read(pages, "_main.id").ok()?;
+    let identity = read("_main.id");
+    // Without it there is no official firmware.
+    if identity.is_empty() {
+        return None;
+    }
     let files = OfficialFiles {
         identity: &identity,
         prefs: &read("prefs.json"),

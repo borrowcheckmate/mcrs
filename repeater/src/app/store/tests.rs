@@ -1,7 +1,7 @@
 mod flash;
 
 use super::{old::options, *};
-use crate::app::official::littlefs1;
+use crate::app::official::{littlefs1, spiffs};
 use flash::{Flash, PAGE};
 use littlefs_rust::Filesystem;
 use std::string::String;
@@ -13,8 +13,13 @@ const SPARE: u32 = (PAGES * PAGE) as u32;
 /// As on the ESP32 boards, somewhere in the flash.
 const PARTITION: u32 = PAGE as u32;
 const BLOCKS: usize = 64;
-/// Written by the official code, see `its_nrf_files_are_found`.
-const IMAGE: &[u8] = include_bytes!("../../../tests/official-nrf.img");
+/// Where the official firmware has its files on them, after the partition.
+const OFFICIAL: usize = (1 + BLOCKS) * PAGE;
+const OFFICIAL_LEN: usize = 8 * PAGE;
+/// Written by the official code, see `its_nrf_files_are_found` and
+/// `its_esp32_files_are_found`.
+const NRF_IMAGE: &[u8] = include_bytes!("../../../tests/official-nrf.img");
+const ESP_IMAGE: &[u8] = include_bytes!("../../../tests/official-esp.img");
 
 #[derive(Clone, Copy, Debug)]
 enum Kind {
@@ -26,14 +31,17 @@ impl Kind {
     fn blank(self) -> Flash {
         Flash::new(match self {
             Kind::Nrf => (PAGES + 2) * PAGE,
-            Kind::Esp => (BLOCKS + 1) * PAGE,
+            Kind::Esp => OFFICIAL + OFFICIAL_LEN,
         })
     }
 
     fn store(self, flash: &Flash) -> SettingsStore<Flash> {
         match self {
             Kind::Nrf => SettingsStore::nrf(flash.clone(), SPARE, 0, PAGES),
-            Kind::Esp => SettingsStore::esp(flash.clone(), PARTITION, BLOCKS),
+            Kind::Esp => {
+                let official = (OFFICIAL as u32, OFFICIAL_LEN as u32);
+                SettingsStore::esp(flash.clone(), PARTITION, BLOCKS, Some(official))
+            }
         }
     }
 
@@ -173,9 +181,14 @@ fn takes_over(kind: Kind, before: &Flash, expected: &[u8]) {
         assert_eq!(read(&mut store).unwrap(), expected);
         // They are in a slot now.
         assert!(store.scan().unwrap().1.is_some());
-        if matches!(kind, Kind::Nrf) {
+        match kind {
             // The private key is not left behind.
-            assert!(flash.is_erased(SPARE as usize, slots::SLOT_LEN as usize));
+            Kind::Nrf => assert!(flash.is_erased(SPARE as usize, slots::SLOT_LEN as usize)),
+            // The official firmware still finds its files.
+            Kind::Esp => assert_eq!(
+                flash.range(OFFICIAL, OFFICIAL_LEN),
+                before.range(OFFICIAL, OFFICIAL_LEN)
+            ),
         }
     };
     // Recovery firmware and boot settings read without writing.
@@ -236,7 +249,7 @@ fn saved(kind: Kind, saves: usize, len: usize) -> Flash {
 #[test]
 fn takes_over_the_official_settings() {
     let flash = Kind::Nrf.blank();
-    flash.fill(0, IMAGE);
+    flash.fill(0, NRF_IMAGE);
     let expected = read(&mut Kind::Nrf.store(&flash)).unwrap();
     let config = text(expected.clone());
     for line in ["node.name=Dak", "region.default=nl-3", "region.nl-19=true"] {
@@ -245,6 +258,53 @@ fn takes_over_the_official_settings() {
     // Those of a new repeater are not added.
     assert!(!config.contains("region.bx="), "{config}");
     takes_over(Kind::Nrf, &flash, &expected);
+}
+
+#[test]
+fn takes_over_the_official_settings_on_esp32() {
+    let nrf = Kind::Nrf.blank();
+    nrf.fill(0, NRF_IMAGE);
+    let nrf = text(read(&mut Kind::Nrf.store(&nrf)).unwrap());
+    let key = |config: &str| {
+        let line = config.lines().find(|line| line.starts_with("identity."));
+        line.map(String::from).unwrap()
+    };
+
+    // Without and with a filesystem of ours that has no settings.
+    for flash in [Kind::Esp.blank(), Old::new(Kind::Esp).0] {
+        flash.fill(OFFICIAL, ESP_IMAGE);
+        let expected = read(&mut Kind::Esp.store(&flash)).unwrap();
+        let config = text(expected.clone());
+        for line in ["node.name=Dak", "region.default=nl-3", "region.nl-19=true"] {
+            assert!(config.lines().any(|found| found == line), "{config}");
+        }
+        // Both images were made with the same key.
+        assert_eq!(key(&config), key(&nrf));
+        takes_over(Kind::Esp, &flash, &expected);
+    }
+}
+
+#[test]
+fn our_own_settings_on_esp32_are_not_replaced_by_the_official_ones() {
+    let flash = saved(Kind::Esp, 1, 100);
+    flash.fill(OFFICIAL, ESP_IMAGE);
+    takes_over(Kind::Esp, &flash, &settings(0, 100));
+
+    let flash = Kind::Esp.blank();
+    save(&mut Kind::Esp.open(&flash), b"node.name=New").unwrap();
+    flash.fill(OFFICIAL, ESP_IMAGE);
+    assert_eq!(read(&mut Kind::Esp.open(&flash)).unwrap(), b"node.name=New");
+}
+
+/// Such as beyond the end of the chip.
+#[test]
+fn starts_when_the_official_files_can_not_be_read() {
+    let flash = Kind::Esp.blank();
+    let beyond = (OFFICIAL + OFFICIAL_LEN) as u32;
+    let mut store = SettingsStore::esp(flash, PARTITION, BLOCKS, Some((beyond, 4096)));
+    store.open().unwrap();
+    assert_eq!(read(&mut store), Err(Error::NotFound));
+    save(&mut store, b"node.name=New").unwrap();
 }
 
 #[test]
@@ -345,6 +405,7 @@ fn takes_over_the_format_before_littlefs() {
 #[test]
 fn a_damaged_old_filesystem_is_not_overwritten() {
     let flash = saved(Kind::Esp, 1, 100);
+    flash.fill(OFFICIAL, ESP_IMAGE);
     for block in 0..2 {
         // All but the magic.
         let at = PARTITION as usize + block * PAGE;
@@ -359,15 +420,50 @@ fn a_damaged_old_filesystem_is_not_overwritten() {
 }
 
 #[test]
-fn a_damaged_official_disk_does_not_panic() {
-    for at in 0..IMAGE.len() {
-        let mut image = IMAGE.to_vec();
+fn a_damaged_official_nrf_disk_does_not_panic() {
+    for at in 0..NRF_IMAGE.len() {
+        let mut image = NRF_IMAGE.to_vec();
         for value in [0, 0xff, image[at] ^ 1] {
             image[at] = value;
             for name in ["_main.id", "prefs.json", "missing"] {
                 let _ = littlefs1::read(&image, name);
                 let _ = littlefs1::read(&image[..at], name);
             }
+        }
+    }
+}
+
+#[test]
+fn a_damaged_official_esp32_partition_does_not_panic() {
+    let mut flash = Flash::new(OFFICIAL_LEN);
+    flash.fill(0, ESP_IMAGE);
+    let names = ["/identity/_main.id", "/regions2", "/missing"];
+    let read_all = || {
+        for name in names {
+            let _ = spiffs::read(&mut flash.clone(), 0, OFFICIAL_LEN as u32, name);
+        }
+    };
+    let image = flash.copy();
+    for at in 0..ESP_IMAGE.len() {
+        for value in [0, 0xff, image.byte(at) ^ 1] {
+            if value != image.byte(at) {
+                flash.set(at, value);
+                read_all();
+            }
+        }
+        flash.set(at, image.byte(at));
+    }
+    // Noise all over, and lengths that are not the partition's.
+    let mut noise = 1u32;
+    for round in 0..500 {
+        for _ in 0..200 {
+            noise = noise.wrapping_mul(0x0019_660d).wrapping_add(0x3c6e_f35f);
+            flash.set((noise >> 8) as usize % OFFICIAL_LEN, noise as u8);
+        }
+        let len = (round % 10 * PAGE) as u32;
+        let _ = spiffs::read(&mut flash, 0, len, names[0]);
+        for name in names {
+            let _ = spiffs::read(&mut flash, 0, OFFICIAL_LEN as u32, name);
         }
     }
 }

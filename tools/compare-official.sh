@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/.."
 shim=$PWD/repeater/tests/mesh/official
 work=$PWD/target/official-source
-mkdir -p "$work/include" "$work/ed25519" "$work/objects"
+mkdir -p "$work/include" "$work/ed25519" "$work/objects" "$work/spiffs-objects"
 
 fetch() { # directory, repository, commit
     [ "$(git -C "$work/$1" rev-parse HEAD 2>/dev/null)" = "$3" ] && return
@@ -19,6 +19,8 @@ fetch() { # directory, repository, commit
 # repeater-v1.19.0
 fetch meshcore https://github.com/meshcore-dev/MeshCore.git a2921870ce519bc05db29e1a8aa6d717ba19624c
 fetch arduinolibs https://github.com/rweather/arduinolibs.git 37a76b8f7516568e1c575b6dc9268da1ccaac6b6
+# The filesystem it uses on ESP32 boards, from the ESP-IDF 4.4.7 it is built with.
+fetch spiffs https://github.com/pellepl/spiffs.git 0dbb3f71c5f6fae3747a9d935372773762baf852
 # The filesystem it uses on nRF boards, from the version it is built with.
 nrf=https://raw.githubusercontent.com/meshcore-dev/Adafruit_nRF52_Arduino/d541301665b40959682252911e57b11df3ee651a
 mkdir -p "$work/littlefs1"
@@ -29,9 +31,17 @@ done
 for header in Arduino Stream FS LittleFS RTClib CayenneLPP; do
     echo "#include \"$shim/arduino.h\"" > "$work/include/$header.h"
 done
+# Its configuration includes these two headers of its own tests.
+printf '#include <stdint.h>\ntypedef int32_t s32_t;\ntypedef uint32_t u32_t;\ntypedef int16_t s16_t;\ntypedef uint16_t u16_t;\ntypedef int8_t s8_t;\ntypedef uint8_t u8_t;\n' > "$work/include/params_test.h"
+: > "$work/include/testrunner.h"
 core=$work/meshcore/src
 crypto=$work/arduinolibs/libraries/Crypto
-rm -f "$work"/objects/* "$work"/ed25519/*
+rm -f "$work"/objects/* "$work"/ed25519/* "$work"/spiffs-objects/*
+# As ESP-IDF configures it, where that differs from its own defaults. It writes
+# some unset bytes of its stack, which would differ between images.
+(cd "$work/spiffs-objects" && cc -c -O2 -w -fPIC -ftrivial-auto-var-init=zero -I"$work/include" -I"$work/spiffs/src" -I"$work/spiffs/src/default" \
+    -DSPIFFS_OBJ_META_LEN=4 -DSPIFFS_USE_MAGIC=1 -DSPIFFS_USE_MAGIC_LENGTH=1 -DSPIFFS_HAL_CALLBACK_EXTRA=1 \
+    "$work"/spiffs/src/*.c "$shim/spiffs.c")
 # Apart, as it has a sha512 and the other library a SHA512.
 (cd "$work/ed25519" && cc -c -O2 -w -fPIC "$work"/meshcore/lib/ed25519/*.c)
 (
@@ -51,7 +61,7 @@ rm -f "$work"/objects/* "$work"/ed25519/*
         "$work/meshcore/examples/simple_repeater/MyMesh.cpp" "$shim/shim.cpp"
 )
 rm -f "$work/libofficial.a"
-ar rcs "$work/libofficial.a" "$work"/ed25519/*.o "$work"/objects/*.o
+ar rcs "$work/libofficial.a" "$work"/ed25519/*.o "$work"/objects/*.o "$work"/spiffs-objects/*.o
 
 case $(uname) in Darwin) runtime=c++ ;; *) runtime=stdc++ ;; esac
 export RUSTFLAGS="--cfg official -L $work -l static=official -l $runtime"

@@ -24,8 +24,13 @@ enum Area {
         start: u32,
         blocks: usize,
     },
-    /// The partition that had LittleFS.
-    Esp { start: u32, blocks: usize },
+    /// The partition that had LittleFS, and where the official firmware has
+    /// its files, as start and length.
+    Esp {
+        start: u32,
+        blocks: usize,
+        official: Option<(u32, u32)>,
+    },
 }
 
 /// The settings file, in flash. Nothing is written until [`Self::open`].
@@ -51,12 +56,18 @@ impl<F: NorFlash> SettingsStore<F> {
         )
     }
 
-    /// For an ESP32 partition of `blocks` sectors at `start`.
-    pub fn esp(flash: F, start: u32, blocks: usize) -> Self {
+    /// For an ESP32 partition of `blocks` sectors at `start`. `official` is the
+    /// start and length of the official firmware's files, which are only read.
+    pub fn esp(flash: F, start: u32, blocks: usize, official: Option<(u32, u32)>) -> Self {
         // LittleFS has its superblock in the first two sectors, which also held
         // the settings of the format before it.
         let slots = (1..=4).map(|slot| start + slot * SLOT_LEN).collect();
-        Self::new(flash, Area::Esp { start, blocks }, slots)
+        let area = Area::Esp {
+            start,
+            blocks,
+            official,
+        };
+        Self::new(flash, area, slots)
     }
 
     fn new(flash: F, area: Area, slots: Vec<u32>) -> Self {

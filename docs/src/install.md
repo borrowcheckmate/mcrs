@@ -26,10 +26,18 @@ With [espflash](https://github.com/esp-rs/espflash) installed and the board conn
 espflash write-bin 0x0 mcrs-heltec-v3-<version>-merged.bin
 ```
 
-This image fills the whole memory, so **it erases all settings, also those of MCRS itself**. To update and keep them, use the `-upgrade.bin` image:
+This image only writes the first part of the memory, where the firmware goes. **Settings stay**: those of MCRS, or those of the official firmware, which MCRS then [takes over](switch.md). To update an MCRS repeater without USB, use the `-upgrade.bin` image:
 
 1. Run `ota start`. The repeater serves a page on your Wi-Fi network. Without Wi-Fi settings it makes its own network, with address `192.168.4.1`.
 2. Open that address in a browser and upload the `-upgrade.bin` file.
+
+### Erase everything
+
+This removes all settings and private keys, also those of the official firmware. [Make a backup](switch.md) first. Then run this, and install the `-merged.bin` image again:
+
+```sh
+espflash erase-flash
+```
 
 ## nRF boards
 

@@ -79,6 +79,10 @@ impl Flash {
             .all(|byte| *byte == 0xff)
     }
 
+    pub fn range(&self, at: usize, len: usize) -> Vec<u8> {
+        self.0.borrow().bytes[at..at + len].to_vec()
+    }
+
     pub fn same(&self, other: &Self) -> bool {
         self.0.borrow().bytes == other.0.borrow().bytes
     }
@@ -118,7 +122,9 @@ impl ReadNorFlash for Flash {
 
     fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), Error> {
         let at = offset as usize;
-        bytes.copy_from_slice(&self.0.borrow().bytes[at..at + bytes.len()]);
+        let state = self.0.borrow();
+        let found = state.bytes.get(at..at + bytes.len()).ok_or(Error::Io)?;
+        bytes.copy_from_slice(found);
         Ok(())
     }
 
