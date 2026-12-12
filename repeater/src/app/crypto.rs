@@ -382,7 +382,7 @@ pub(super) mod tests {
         }
     }
 
-    fn login_request(
+    pub(in crate::app) fn login_request(
         server: &Identity,
         sender: &Identity,
         route_type: RouteType,
