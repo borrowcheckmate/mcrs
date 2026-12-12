@@ -47,6 +47,10 @@ CI links the same page on the summary of every Unit Tests run.
 
 It does not model noise, varying signal strength, the capture effect, storage or the hardware watchdog, and it counts every collision as a loss. Use it to compare changes, not to predict a real mesh. Changes to radio, sleep, storage or updates also need a test on a board; say in the PR which board you used, or that it is untested on hardware.
 
+## File size
+
+Aim to keep new files under 500 lines. When one grows a distinct concern, make it a submodule. Upstream's larger files stay as they are, because splitting them makes merges harder; put new features in their own module instead.
+
 ## Firmware size
 
 The limits are `max_kib` in `.github/workflows/check-firmware.yml`. Make room before raising one, and explain a raise in the PR.

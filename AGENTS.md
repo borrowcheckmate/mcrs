@@ -10,11 +10,12 @@ Instructions for automated contributors. Humans follow the same rules via CONTRI
 6. Stay compatible with the MeshCore protocol. Check the official firmware before changing what goes on the air.
 7. The firmware is `no_std` and runs for months. Bound every queue, buffer and retry, and don't panic on input from the radio.
 8. Keep changes to upstream's files small. No reformatting, renaming or moving code along the way.
-9. Comment only the why that the code can't show. `///` docs on public items.
-10. No new dependencies without the checks in CONTRIBUTING.md → Dependencies.
-11. No loose notes or documents. Update the existing documents or the issue.
-12. No personal data: no real emails, names, home paths, tokens, private keys or repeater locations. Git identity must be a noreply address.
-13. PR descriptions: what, why, how tested. Nothing else.
-14. ARCHITECTURE.md describes the code as it is, never plans. Update it in the same commit that changes the structure. Plans live in issues.
-15. Branch from `develop` and open PRs into it. Never push to `main`, and never open a PR upstream without being asked.
-16. Use the `gh` CLI for everything on GitHub: issues, sub-issues, labels, PRs, reviews and CI runs.
+9. Aim to keep new files under 500 lines. When one grows a distinct concern, make it a submodule. Don't split upstream's files to get there.
+10. Comment only the why that the code can't show. `///` docs on public items.
+11. No new dependencies without the checks in CONTRIBUTING.md → Dependencies.
+12. No loose notes or documents. Update the existing documents or the issue.
+13. No personal data: no real emails, names, home paths, tokens, private keys or repeater locations. Git identity must be a noreply address.
+14. PR descriptions: what, why, how tested. Nothing else.
+15. ARCHITECTURE.md describes the code as it is, never plans. Update it in the same commit that changes the structure. Plans live in issues.
+16. Branch from `develop` and open PRs into it. Never push to `main`, and never open a PR upstream without being asked.
+17. Use the `gh` CLI for everything on GitHub: issues, sub-issues, labels, PRs, reviews and CI runs.
