@@ -1,22 +1,17 @@
 //! The simulated radio channel, clock and devices, and the repeaters on them.
-use crate::console::SimConsole;
+use crate::{console::SimConsole, group_text, in_region};
 use embedded_hal_async::delay::DelayNs;
 use mcrs_protocol::Packet;
 use mcrs_repeater::{
-    Platform, Repeater,
+    Platform,
     app::config::RadioConfig,
     memory::MemoryProfile,
-    platform::{
-        ChannelStatus, NoBattery, NoButton, NoDisplay, OtaStatus, Radio, ReceivedPacket, Storage,
-        led::NoLed,
-        sensors::{SensorReadings, Sensors},
-        storage,
-    },
+    platform::{ChannelStatus, OtaStatus, Radio, ReceivedPacket},
 };
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeSet, VecDeque},
-    future::{Future, pending, poll_fn},
+    future::{Future, poll_fn},
     pin::Pin,
     rc::Rc,
     sync::{
@@ -26,9 +21,15 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
+mod firmware;
 #[cfg(official)]
 #[path = "official/node.rs"]
 pub mod official;
+
+#[cfg(official)]
+use firmware::DUTCH_COMMANDS;
+pub use firmware::Firmware;
+use firmware::{DUTCH_REGIONS, NO_REGIONS, run_repeater};
 
 const SNR_QUARTERS: i16 = 20;
 const RSSI: i16 = -90;
@@ -324,21 +325,6 @@ impl Platform for SimPlatform {
     }
 }
 
-struct NoSensors;
-
-impl Sensors for NoSensors {
-    async fn sample(&mut self, _readings: &mut SensorReadings) {}
-}
-
-/// The firmware a simulated node runs.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Firmware {
-    Ours,
-    /// The official repeater with its default settings.
-    #[cfg(official)]
-    Official,
-}
-
 // Distinct and never zero for up to 63 nodes.
 fn random_seed(seed: u32, node: usize) -> u32 {
     (seed * 64 + node as u32 + 1).wrapping_mul(0x9e37_79b9)
@@ -349,45 +335,6 @@ fn identity_seed(seed: u32, node: usize) -> [u8; 32] {
     let mut identity = [node as u8 + 1; 32];
     identity[..4].copy_from_slice(&seed.to_le_bytes());
     identity
-}
-
-/// Saved settings without regions, as a new repeater starts with some and the
-/// messages in the tests have none.
-struct SimStorage;
-
-impl Storage for SimStorage {
-    fn read(&mut self, _: &str, buffer: &mut [u8]) -> Result<usize, storage::Error> {
-        let settings = b"region.*=true";
-        buffer[..settings.len()].copy_from_slice(settings);
-        Ok(settings.len())
-    }
-
-    fn write_atomic(&mut self, _: &str, _: &[u8]) -> Result<(), storage::Error> {
-        Ok(())
-    }
-}
-
-async fn run_repeater(world: Rc<World>, node: usize, seed: u32, mut console: SimConsole) {
-    let platform = SimPlatform {
-        world: world.clone(),
-        node,
-        seed,
-        random: Cell::new(random_seed(seed, node)),
-    };
-    let mut radio = SimRadio::new(world, node);
-    Repeater::new(
-        platform,
-        SimStorage,
-        &mut radio,
-        &mut console,
-        &mut NoDisplay,
-        &mut NoButton,
-        &mut NoBattery,
-        &mut NoSensors,
-        &mut NoLed,
-    )
-    .run(false, pending::<()>(), || {})
-    .await;
 }
 
 #[derive(Default)]
@@ -405,6 +352,8 @@ pub struct Mesh {
     consoles: Vec<SimConsole>,
     /// How many transmissions belong to startup.
     pub started: usize,
+    /// Whether messages have to be sent in the Dutch region.
+    dutch: bool,
 }
 
 impl Mesh {
@@ -431,9 +380,16 @@ impl Mesh {
                 |(node, (console, firmware))| -> Pin<Box<dyn Future<Output = ()>>> {
                     let (world, console) = (world.clone(), console.clone());
                     match firmware {
-                        Firmware::Ours => Box::pin(run_repeater(world, node, seed, console)),
+                        Firmware::Ours => {
+                            Box::pin(run_repeater(world, node, seed, console, NO_REGIONS))
+                        }
+                        Firmware::OursDutch => {
+                            Box::pin(run_repeater(world, node, seed, console, DUTCH_REGIONS))
+                        }
                         #[cfg(official)]
-                        Firmware::Official => Box::pin(official::run(world, node, seed, console)),
+                        Firmware::Official | Firmware::OfficialDutch => {
+                            Box::pin(official::run(world, node, seed, console))
+                        }
                     }
                 },
             )
@@ -443,7 +399,18 @@ impl Mesh {
             nodes,
             consoles,
             started: 0,
+            dutch: firmware.iter().any(|firmware| firmware.is_dutch()),
         };
+        #[cfg(official)]
+        for (node, _) in firmware
+            .iter()
+            .enumerate()
+            .filter(|(_, firmware)| **firmware == Firmware::OfficialDutch)
+        {
+            for command in DUTCH_COMMANDS.lines() {
+                mesh.type_line(node, command);
+            }
+        }
         mesh.run_ms(60_000);
         mesh.started = mesh.world.sent.borrow().len();
         mesh
@@ -482,6 +449,16 @@ impl Mesh {
 
     pub fn inject(&self, bytes: &[u8]) {
         self.world.transmit(self.nodes.len(), bytes, 400);
+    }
+
+    /// Injects a group message, sent the way the mesh's clients would.
+    pub fn send_text(&self, id: u8) {
+        let text = group_text(id);
+        self.inject(&if self.dutch {
+            in_region(&text, "nl")
+        } else {
+            text
+        });
     }
 
     pub fn sent_by(&self, node: usize) -> Vec<Packet> {

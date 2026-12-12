@@ -1,0 +1,14 @@
+set dutycycle 10
+set flood.max.unscoped 5
+set flood.max.advert 3
+set advert.interval 240
+set flood.advert.interval 47
+set path.hash.mode 1
+set loop.detect minimal
+set multi.acks 0
+region put eu
+region put bx
+region put nl
+region denyf *
+region default nl
+region save

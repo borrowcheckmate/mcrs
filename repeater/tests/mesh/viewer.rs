@@ -1,7 +1,7 @@
 //! Plays simulated runs back in a browser.
 use crate::{
     compare::{METRICS, averages},
-    group_text, hops,
+    hops,
     sim::{Firmware, Mesh},
 };
 use mcrs_protocol::Packet;
@@ -159,9 +159,9 @@ pub const SCENES: [Scene; 4] = [
         ],
         deliveries: 35,
         run: |mesh| {
-            mesh.inject(&group_text(1));
+            mesh.send_text(1);
             mesh.run_ms(20_000);
-            mesh.inject(&group_text(2));
+            mesh.send_text(2);
             mesh.run_ms(20_000);
             mesh.type_line(6, "advert");
             mesh.run_ms(30_000);
@@ -174,7 +174,7 @@ pub const SCENES: [Scene; 4] = [
         positions: &[(2.0, 0.6), (4.0, 0.0), (6.0, 0.6), (8.0, 0.0), (0.0, 0.0)],
         deliveries: 4,
         run: |mesh| {
-            mesh.inject(&group_text(1));
+            mesh.send_text(1);
             mesh.run_ms(60_000);
         },
     },
@@ -193,7 +193,7 @@ pub const SCENES: [Scene; 4] = [
         ],
         deliveries: 6,
         run: |mesh| {
-            mesh.inject(&group_text(1));
+            mesh.send_text(1);
             mesh.run_ms(60_000);
         },
     },

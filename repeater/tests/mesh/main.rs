@@ -13,9 +13,11 @@ mod viewer;
 
 use mcrs_protocol::{
     ControlMessage, GroupEncryptedPayload, Packet, Path, Payload, RoutePath, RouteType,
+    TransportCodes, derive_transport_code,
 };
 use mcrs_repeater::app::discovery::discover_neighbours_request;
-use sim::Mesh;
+use sha2::{Digest, Sha256};
+use sim::{Firmware, Mesh};
 
 fn group_text(id: u8) -> Vec<u8> {
     Packet {
@@ -30,6 +32,46 @@ fn group_text(id: u8) -> Vec<u8> {
     }
     .encode()
     .unwrap()
+}
+
+/// The flood with the transport code of a public region.
+fn in_region(bytes: &[u8], region: &str) -> Vec<u8> {
+    let mut packet = Packet::decode(bytes).unwrap();
+    let key = Sha256::digest(format!("#{region}"));
+    let code = derive_transport_code(
+        key[..16].try_into().unwrap(),
+        packet.payload.kind(),
+        &packet.payload.encode().unwrap(),
+    );
+    packet.route_type = RouteType::TransportFlood;
+    packet.transport_codes = Some(TransportCodes::new(code));
+    packet.encode().unwrap()
+}
+
+/// With the Dutch setup, a line repeats a message in `nl`, but not one without
+/// a region or in a region it doesn't have.
+fn only_its_regions_are_repeated(firmware: &[Firmware]) {
+    let firmware: Vec<_> = firmware.iter().copied().cycle().take(3).collect();
+    let mut mesh = Mesh::running(&firmware, &[(3, 0), (0, 1), (1, 2)], 1);
+    mesh.inject(&group_text(1));
+    mesh.run_ms(60_000);
+    mesh.inject(&in_region(&group_text(2), "de"));
+    mesh.run_ms(60_000);
+    for node in 0..3 {
+        assert_eq!(mesh.sent_by(node), [], "{firmware:?} node {node}");
+    }
+    mesh.send_text(3);
+    mesh.run_ms(60_000);
+    for node in 0..3 {
+        let sent = mesh.sent_by(node);
+        assert_eq!(sent.len(), 1, "{firmware:?} node {node}");
+        assert_eq!(hops(&sent[0]), node + 1);
+    }
+}
+
+#[test]
+fn regions_limit_what_is_repeated() {
+    only_its_regions_are_repeated(&[Firmware::OursDutch]);
 }
 
 fn hops(packet: &Packet) -> usize {

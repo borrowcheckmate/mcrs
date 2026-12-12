@@ -58,7 +58,9 @@ can be repeated exactly and [played back in a browser](https://github.com/borrow
 pull request shows what it does to the mesh, before and after.
 
 It also runs the official MeshCore repeater, built from its own unmodified code. These are
-averages of 200 runs, against version 1.19.0:
+averages of 200 runs, against version 1.19.0. All rows use the radio settings of the Dutch mesh.
+
+First, without regions:
 
 | Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
 | --- | --- | --- | --- | --- | --- |
@@ -71,9 +73,34 @@ averages of 200 runs, against version 1.19.0:
 | | This fork, own defaults | 100% | 1.7 s | 0 | 0.7 s |
 | | Half of each | 100% | 1.8 s | 0 | 0.8 s |
 
+* **Same settings** compared with **Official**: both may send 50% of the time, which is the
+  official default. Advert hop limit, advert intervals, loop detection, path hash size and
+  multi acks are equal too. The flood hop limit is 63 here and 64 there.
+* **Own defaults** and **Half of each** are not equal settings: each firmware keeps its own.
+  The official one may send 50% of the time, this fork 10%. Flood hop limits are 64 against 5,
+  and 8 against 3 for adverts.
+
+Second, both with the advice for the Dutch mesh: the same limits, and the regions `eu`, `bx`
+and `nl`. Messages are sent in region `nl`. A test checks that both repeat those, and not
+messages without a region.
+
+| Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
+| --- | --- | --- | --- | --- | --- |
+| Village, 12 repeaters | Official | 99.7% | 2.4 s | 47.9 | 11.1 s |
+| | This fork | 99.8% | 2.4 s | 46.9 | 9.3 s |
+| | Half of each | 100% | 2.4 s | 45.4 | 10.2 s |
+| Line, 4 repeaters | Official | 100% | 1.9 s | 0 | 0.9 s |
+| | This fork | 100% | 1.7 s | 0 | 0.7 s |
+| | Half of each | 100% | 1.8 s | 0 | 0.8 s |
+
+No settings can make these equal: how long each waits before repeating, the channel check
+before sending (the official one has it off), and the length of the preamble.
+
 * Both firmwares deliver practically everything, also when they share a mesh.
-* All use the radio settings of the Dutch mesh. With spreading factor 8 a message takes
-  longer, and this fork was faster: 3.5 s against 4.0 s in the village.
+* With six repeaters that all hear each other, this fork had more collisions: 10.1 against 5.9,
+  and 8.2 against 5.8 with the Dutch setup. Everything still arrived.
+* With spreading factor 8 and without regions, a message takes longer, and this fork was
+  faster: 3.5 s against 4.0 s in the village.
 * This fork uses less airtime, as the official firmware sends a longer preamble.
 * Five repeaters that can't hear each other answer a discovery request about equally well
   with both: 41 to 45% of the replies arrive. With upstream v0.3.2 none did.
