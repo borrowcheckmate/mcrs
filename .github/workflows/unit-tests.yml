@@ -2,7 +2,7 @@ name: Unit Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
@@ -40,6 +40,22 @@ jobs:
 
       - name: Run unit tests
         run: cargo test --locked
+
+      - name: Write the simulated mesh page
+        run: cargo test --locked -p mcrs-repeater --test mesh -- --ignored
+
+      - name: Upload the simulated mesh page
+        id: mesh
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/mesh.html
+          archive: false
+          if-no-files-found: error
+
+      - name: Link the simulated mesh page
+        env:
+          URL: ${{ steps.mesh.outputs.artifact-url }}
+        run: echo "[Play back the simulated mesh]($URL)" >> "$GITHUB_STEP_SUMMARY"
 
   mqtt:
     name: MQTT transport
