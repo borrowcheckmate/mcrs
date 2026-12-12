@@ -447,7 +447,7 @@ fn normalize_region_name(name: &str) -> Result<String, RegionError> {
     Ok(String::from(name))
 }
 
-fn is_name_char(byte: u8) -> bool {
+pub(super) fn is_name_char(byte: u8) -> bool {
     byte == b'-' || byte == b'$' || byte == b'#' || byte.is_ascii_digit() || byte >= b'A'
 }
 

@@ -1,6 +1,6 @@
 // Stands in for the Arduino core, board and libraries that the official
 // repeater includes, so that its code builds unchanged on a computer.
-// Nothing is stored: every file is missing.
+// Files are kept in memory, until the thread makes a new node.
 #pragma once
 #include <math.h>
 #include <stdarg.h>
@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <map>
+#include <string>
 
 template <typename A, typename B> auto min(A a, B b) { return a < b ? a : b; }
 template <typename A, typename B> auto max(A a, B b) { return a > b ? a : b; }
@@ -31,7 +33,17 @@ public:
   virtual size_t write(uint8_t) { return 1; }
   virtual size_t write(const uint8_t *, size_t size) { return size; }
   virtual void flush() {}
-  template <typename T> size_t print(T, int = DEC) { return 0; }
+  size_t print(const char *text) { return write((const uint8_t *)text, strlen(text)); }
+  size_t print(char c) { return write((const uint8_t *)&c, 1); }
+  size_t print(int value, int = DEC) { return print(std::to_string(value).c_str()); }
+  size_t print(unsigned value, int = DEC) { return print(std::to_string(value).c_str()); }
+  size_t print(long value, int = DEC) { return print(std::to_string(value).c_str()); }
+  size_t print(unsigned long value, int = DEC) { return print(std::to_string(value).c_str()); }
+  size_t print(double value, int decimals = 2) {
+    char text[64];
+    snprintf(text, sizeof(text), "%.*f", decimals, value);
+    return print(text);
+  }
   template <typename T> size_t println(T, int = DEC) { return 0; }
   size_t println() { return 0; }
   size_t printf(const char *, ...) { return 0; }
@@ -42,25 +54,43 @@ public:
   virtual int available() { return 0; }
   virtual int read() { return -1; }
   virtual int peek() { return -1; }
-  size_t readBytes(uint8_t *, size_t) { return 0; }
+  size_t readBytes(uint8_t *bytes, size_t size) {
+    size_t done = 0;
+    for (int c; done < size && (c = read()) >= 0; done++) bytes[done] = c;
+    return done;
+  }
 };
 inline Stream Serial;
 
 namespace fs {
+inline thread_local std::map<std::string, std::string> disk;
 class File : public Stream {
+  std::string *data = nullptr;
+  size_t at = 0;
+
 public:
-  using Stream::read;
-  int read(uint8_t *, size_t) { return 0; }
+  File(std::string *data = nullptr) : data(data) {}
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t *bytes, size_t size) override {
+    data->append((const char *)bytes, size);
+    return size;
+  }
+  int available() override { return data->size() - at; }
+  int read() override { return at < data->size() ? (uint8_t)(*data)[at++] : -1; }
+  int read(uint8_t *bytes, size_t size) { return readBytes(bytes, size); }
   void close() {}
-  operator bool() const { return false; }
+  operator bool() const { return data; }
 };
 class FS {
 public:
-  bool exists(const char *) { return false; }
-  bool remove(const char *) { return false; }
+  bool exists(const char *path) { return disk.count(path); }
+  bool remove(const char *path) { return disk.erase(path); }
   bool mkdir(const char *) { return false; }
   bool format() { return false; }
-  File open(const char *, const char * = "r", bool = false) { return {}; }
+  File open(const char *path, const char *mode = "r", bool = false) {
+    if (*mode == 'w') disk[path].clear();
+    return disk.count(path) ? File(&disk[path]) : File();
+  }
 };
 } // namespace fs
 using fs::File;

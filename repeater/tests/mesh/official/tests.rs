@@ -2,10 +2,15 @@
 //! with ours. `tools/compare-official.sh` runs these.
 use crate::{
     all_linked, group_text, hops,
-    sim::{Firmware, Mesh},
+    sim::{
+        Firmware, Mesh,
+        official::{files_after, new_prefs},
+    },
 };
 use mcrs_protocol::{ControlMessage, Payload};
-use mcrs_repeater::app::discovery::discover_neighbours_request;
+use mcrs_repeater::app::{
+    config::AppConfig, discovery::discover_neighbours_request, official::OfficialFiles,
+};
 
 const MIXES: [&[Firmware]; 2] = [&[Firmware::Official], &[Firmware::Ours, Firmware::Official]];
 
@@ -84,5 +89,173 @@ fn a_dense_mesh_repeats_once() {
         let sent: Vec<_> = (0..6).map(|node| mesh.sent_by(node).len()).collect();
         assert!(sent.iter().all(|&count| count <= 1), "{sent:?}");
         assert!(sent.iter().sum::<usize>() >= 5, "seed {seed}: {sent:?}");
+    }
+}
+
+const FILES: [&str; 4] = [
+    "/identity/_main.id",
+    "/prefs.json",
+    "/regions2",
+    "/s_contacts",
+];
+
+#[test]
+fn its_files_become_our_settings() {
+    let admin = "ab".repeat(32);
+    let reader = "cd".repeat(32);
+    let files = files_after(
+        [7; 32],
+        &[
+            "set name Dak \u{2192} \"Noord\"",
+            "password geheim=1",
+            "set owner.info Me|and \\you",
+            "set radio 869.525,250,11,6",
+            "set tx 20",
+            "set lat 52.123456",
+            "set lon -4.5",
+            "set repeat off",
+            "set dutycycle 25",
+            "set flood.max.unscoped 12",
+            "set path.hash.mode 1",
+            "set multi.acks 1",
+            "set loop.detect strict",
+            "set advert.interval 120",
+            "set flood.advert.interval 12",
+            "region put nl",
+            "region put be",
+            "region denyf be",
+            "region default nl",
+            "region denyf *",
+            "region save",
+            &format!("setperm {admin} 3"),
+            &format!("setperm {reader} 1"),
+        ],
+        &FILES,
+    );
+    let [identity, prefs, regions, contacts] = &files[..] else {
+        panic!()
+    };
+    let files = OfficialFiles {
+        identity,
+        prefs,
+        regions,
+        contacts,
+        ..Default::default()
+    };
+    let (config, lost) = AppConfig::import_official(&files).unwrap();
+    assert_eq!(
+        config.identity().public_key(),
+        AppConfig::generated_defaults([7; 32])
+            .identity()
+            .public_key()
+    );
+    let text = config.export_config(false);
+    for line in [
+        "node.name=Dak \u{2192} \"Noord\"",
+        "remote.password=geheim=1",
+        "owner.info=Me\\nand \\\\you",
+        "radio.frequency_hz=869525000",
+        "radio.bandwidth_hz=250000",
+        "radio.spreading_factor=11",
+        "radio.coding_rate=6",
+        "radio.tx_power_dbm=20",
+        "identity.lat=52.123456",
+        "identity.lon=-4.500000",
+        "repeat=off",
+        "radio.duty_cycle_percent=25",
+        "flood.max.unscoped=12",
+        "path.hash.mode=1",
+        "multi.acks=1",
+        "loop.detect=strict",
+        "advert.interval=120",
+        "flood.advert.interval=12",
+        "region.default=nl",
+        "region.nl=true",
+        "region.be=false",
+        "region.*=false",
+        &format!("acl.{admin}=admin"),
+    ] {
+        assert!(
+            text.lines().any(|found| found == line),
+            "{line} not in\n{text}"
+        );
+    }
+    assert!(!text.contains(&reader));
+    assert_eq!(lost, ["1 users who are not admins"]);
+}
+
+#[test]
+fn an_unshared_location_stays_private() {
+    let files = files_after(
+        [7; 32],
+        &["set lat 52.5", "set lon 4.5", "set advert.loc none"],
+        &FILES,
+    );
+    let files = OfficialFiles {
+        identity: &files[0],
+        prefs: &files[1],
+        ..Default::default()
+    };
+    let (config, lost) = AppConfig::import_official(&files).unwrap();
+    assert!(!config.export_config(false).contains("52.5"));
+    assert!(
+        lost.iter().any(|lost| lost.contains("location")),
+        "{lost:?}"
+    );
+}
+
+/// It converts its old file to the new one, so both have to mean the same.
+#[test]
+fn its_old_settings_are_read_the_same() {
+    let mut old = vec![0; 295];
+    let mut put = |at: usize, bytes: &[u8]| old[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0, &3f32.to_le_bytes());
+    put(4, b"Old one");
+    put(40, &(-33.868_820f64).to_le_bytes());
+    put(48, &151.209_29f64.to_le_bytes());
+    put(56, b"secret");
+    put(72, &915.8f32.to_le_bytes());
+    put(76, &[-3i8 as u8, 1, 90]);
+    put(88, b"guest");
+    put(112, &[10, 5, 0, 1]);
+    put(116, &31.25f32.to_le_bytes());
+    put(121, &[2, 3, 0, 40, 24]);
+    put(161, &[2]);
+    put(170, b"Line 1\nLine 2");
+    put(290, &[1, 64, 7, 1, 0]);
+
+    let identity = &files_after([7; 32], &[], &FILES)[0];
+    for len in [295, 290, 170, 124] {
+        let prefs = &new_prefs(&old[..len]);
+        assert!(!prefs.is_empty());
+        let import = |files| {
+            let (config, lost) = AppConfig::import_official(&files).unwrap();
+            (config.export_config(false), lost)
+        };
+        let from_old = import(OfficialFiles {
+            identity,
+            old_prefs: &old[..len],
+            ..Default::default()
+        });
+        let from_new = import(OfficialFiles {
+            identity,
+            prefs,
+            ..Default::default()
+        });
+        if len == 295 {
+            assert_eq!(from_old, from_new);
+            assert!(from_old.0.contains("radio.frequency_hz=915800000"));
+        }
+        // What an older file lacks is our default here and its default there.
+        for line in [
+            "node.name=Old one",
+            "remote.password=secret",
+            "radio.spreading_factor=10",
+        ] {
+            assert!(
+                from_old.0.lines().any(|found| found == line),
+                "{len}: {line}"
+            );
+        }
     }
 }

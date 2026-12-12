@@ -2109,7 +2109,7 @@ fn parse_radio_config(input: &str, mut current: RadioConfig) -> Option<RadioConf
     Some(current)
 }
 
-fn parse_decimal_scaled(input: &str, scale: u32) -> Option<u32> {
+pub(super) fn parse_decimal_scaled(input: &str, scale: u32) -> Option<u32> {
     let input = input.trim();
     if input.is_empty() {
         return None;

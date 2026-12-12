@@ -27,7 +27,7 @@ use std::{
 
 #[cfg(official)]
 #[path = "official/node.rs"]
-mod official;
+pub mod official;
 
 const SNR_QUARTERS: i16 = 20;
 const RSSI: i16 = -90;
