@@ -101,7 +101,6 @@ const RECEIVE_BUFFER_LEN: usize = 255;
 const FORWARD_BUFFER_LEN: usize = 255;
 const INBOUND_QUEUE_CAPACITY: usize = 8;
 const OUTBOUND_QUEUE_CAPACITY: usize = 16;
-const SEEN_PACKET_TTL_MS: u64 = 15_000;
 const FORWARD_DELAY_JITTER_MS: u32 = 120;
 const MULTI_ACK_SPACING_MS: u32 = 300;
 const OUTBOUND_MAX_ATTEMPTS: u8 = 5;
@@ -180,8 +179,10 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             sleep_requested: Signal::new(),
             periodic_changed: Signal::new(),
             lowvoltage_changed: Signal::new(),
+            // Only newer packets push one out, as in the official firmware. With a
+            // time limit, anyone could replay a recorded flood once it had passed.
             seen_packets: RefCell::new(SeenPacketCache::new_with_capacity(
-                SEEN_PACKET_TTL_MS,
+                u64::MAX,
                 memory.seen_packet_cache_len,
             )),
             pending_forwards: RefCell::new(Vec::with_capacity(
@@ -1926,6 +1927,21 @@ mod tests {
             prepare_direct_ack_forward(packet, &[0x11]),
             ForwardDecision::Drop(_)
         ));
+    }
+
+    #[test]
+    fn remembers_sent_packets_until_newer_ones_replace_them() {
+        let config = config::AppConfig::generated_defaults([1; 32]);
+        let context = AppContext::new(
+            crypto::tests::TestPlatform,
+            config,
+            crate::platform::NoStorage,
+        );
+        let mut seen = context.seen_packets.borrow_mut();
+        seen.touch([1; 8], 0);
+        assert!(seen.contains([1; 8], 24 * 60 * 60 * 1000));
+        seen.touch([2; 8], 24 * 60 * 60 * 1000); // The test platform has room for one.
+        assert!(!seen.contains([1; 8], 24 * 60 * 60 * 1000));
     }
 
     #[test]
