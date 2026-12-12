@@ -21,6 +21,43 @@ firmware:
   every access is bounds-checked. Rust is memory-safe by default and prevents situations
   where one memory region can overflow into another, avoiding silent memory corruption.
 
+## About this fork
+
+This is a fork of [neilalexander/mcrs](https://github.com/neilalexander/mcrs), where most of
+this firmware was written. It exists to develop faster, with changes tested on a simulated
+mesh before they reach a radio. General fixes are offered upstream, and upstream's changes
+are merged in here.
+
+Differences from upstream v0.3.2:
+
+* Flood adverts with an invalid signature are not repeated.
+* A repeater does not repeat its own floods or floods addressed to it.
+* Discovery replies are sent after a random delay, so that neighbours don't all answer at
+  once. Discovery and anonymous replies are rate limited.
+* Complete repeaters run together on a simulated radio channel in the tests, and every run
+  can be [played back in a browser](CONTRIBUTING.md#simulated-mesh).
+
+These changes are tested in simulation, but not yet on hardware.
+
+`main` follows upstream and `develop` is where this fork is developed. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [ARCHITECTURE.md](ARCHITECTURE.md)
+for the layout.
+
+### Firmware size
+
+Pull requests fail when the firmware grows past our limit, which is about 90% of the space
+on the board. Sizes are for v0.3.2; the summary of each
+[Check Firmware](https://github.com/borrowcheckmate/mcrs/actions/workflows/check-firmware.yml)
+run has the current ones.
+
+| Boards | Firmware | Our limit | Space on the board |
+| --- | --- | --- | --- |
+| Heltec v3, v4, WSL3 | 1648 KiB | 1850 KiB | 2048 KiB |
+| RAK4631, Heltec T096 | 625 KiB | 715 KiB | 796 KiB |
+| Solar P1, XIAO nRF52840 | 624 KiB | 715 KiB | 792 KiB |
+
+## Features
+
 MCRS supports the following features:
 
 * Remote management:

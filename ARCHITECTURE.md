@@ -1,0 +1,72 @@
+# Architecture
+
+The repeater's logic knows nothing about the board it runs on. A board file wires up the hardware and hands it to `Repeater`, so the same code runs on every board and in the tests.
+
+```
+board/            one file per board: pins, radio settings, USB
+platform/         one crate per chip, plus drivers for the radio and display
+repeater/         the repeater itself, independent of hardware
+protocol/         MeshCore packets: encoding and decoding
+```
+
+## protocol
+
+`mcrs-protocol` decodes and encodes packets, paths and payloads. It checks advert signatures, but has no I/O, clock or private keys. `fuzz/` fuzzes its decoder.
+
+## repeater
+
+`mcrs-repeater` is `no_std`. `platform/` holds the traits a board implements: `Platform` (clock, random numbers, reboot, updates), `Radio`, `Storage`, `StatusDisplay`, `Battery`, `Sensors` and `Led`. Most have a `No*` type for boards without that device.
+
+`Repeater::run` polls all tasks in one future on one thread. A task that blocks stops all of them, including the radio:
+
+| Task | Module in `app/` |
+| --- | --- |
+| Send, receive, channel checks, duty cycle | `mod.rs`, `radio_loop` |
+| Handle received packets | `mod.rs`, `handler_loop` |
+| Local console | `cli.rs` |
+| Scheduled adverts and sensor readings | `periodic.rs` |
+| Screen and button | `ui.rs` |
+| Battery and low-voltage sleep | `battery.rs` |
+
+`AppContext` in `app/mod.rs` is the state they share: configuration, queues, seen packets, neighbours and counters.
+
+Other modules in `app/`:
+
+| Module | Purpose |
+| --- | --- |
+| `config.rs` | Settings, their text format and validation |
+| `identity.rs`, `crypto.rs` | Keys, signatures and encrypted payloads |
+| `remote.rs`, `acl.rs` | Remote logins, sessions and roles |
+| `discovery.rs`, `neighbours.rs` | Adverts, discovery and the neighbour list |
+| `regions.rs` | Regions and their flood rules |
+| `mqtt.rs`, `mqtt/` | Packet reporting, with the `mqtt` feature |
+
+### A packet's way through
+
+1. `radio_loop` receives it and puts it in the inbound queue.
+2. `handler_loop` decodes it and answers it if it is for this node.
+3. The forwarding rules drop it or accept it: seen before, hop limits, regions, loops, own floods and advert signatures.
+4. An accepted packet goes into the outbound queue with a random delay.
+5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear.
+
+Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both.
+
+## platform
+
+`platform/esp32` and `platform/nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both keep settings in LittleFS.
+
+- `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots.
+- `nrf52840`: USB console, sleep and battery. Updates go through the bootloader, which firmware must not overwrite; `memory.x` sets the bounds.
+- `peripherals`: the SX1262 radio and SSD1306 display, for any chip.
+
+## Simulated mesh
+
+`repeater/tests/mesh.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `tools/mesh-viewer.html` is the template that plays them back.
+
+## CI
+
+| Workflow | Runs on | Does |
+| --- | --- | --- |
+| `unit-tests.yml` | PRs, `develop`, `main` | Tests, and the simulated mesh page |
+| `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
+| `build-images.yml` | `develop`, version tags | Builds firmware images for every board |
