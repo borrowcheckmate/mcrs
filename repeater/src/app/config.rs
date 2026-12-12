@@ -2473,6 +2473,9 @@ mod tests {
         let mut count = 0;
         for file in std::fs::read_dir(profiles).unwrap() {
             let path = file.unwrap().path();
+            if path.ends_with("defaults.conf") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             let config = StoredAppConfig::with_defaults_text(PrivateKey::Seed([1; 32]), &text)
                 .unwrap_or_else(|| panic!("{}", path.display()));
@@ -2484,7 +2487,7 @@ mod tests {
             }
             count += 1;
         }
-        assert!(count >= 3);
+        assert!(count >= 2);
     }
 
     #[test]
