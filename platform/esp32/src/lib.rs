@@ -154,9 +154,20 @@ pub fn init() -> (CommonPeripherals, BoardPeripherals) {
     (common, board)
 }
 
+/// Resets the board when the repeater hangs.
+pub struct Watchdog(Wdt<TIMG0<'static>>);
+
+impl Watchdog {
+    /// Call this only after checking that the repeater works.
+    pub fn feed(&mut self) {
+        self.0.feed();
+        esp::mark_app_valid();
+    }
+}
+
 /// Owns the board devices across normal operation and shutdown.
 pub struct Devices<F> {
-    pub watchdog: Wdt<TIMG0<'static>>,
+    pub watchdog: Watchdog,
     pub radio: HeltecRadio<F>,
     pub display: OledDisplay,
     pub button: Input<'static>,
@@ -181,7 +192,7 @@ impl<F: RadioFrontend> Devices<F> {
         };
         info!("Entering sleep");
         self.shutdown().await;
-        self.watchdog.disable();
+        self.watchdog.0.disable();
         deep_sleep(duration)
     }
 
@@ -320,7 +331,7 @@ impl<F: RadioFrontend> Devices<F> {
         let platform = EspPlatform::new(model, identity_seed);
         let storage = esp::init_storage(STORAGE_LAYOUT);
         let devices = Self {
-            watchdog,
+            watchdog: Watchdog(watchdog),
             radio: BoardRadio::new(
                 Sx1262::new(
                     BlockingExclusiveSpiDevice::new(spi, radio_cs, esp::spi_delay()),

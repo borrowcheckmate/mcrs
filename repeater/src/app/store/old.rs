@@ -30,12 +30,17 @@ impl<F: NorFlash> SettingsStore<F> {
             } => nrf(&mut self.flash, spare, start, blocks),
             Area::Esp {
                 start,
-                blocks,
+                old_blocks,
                 official,
-            } => match esp(&mut self.flash, start, blocks, hidden)? {
-                Some(config) => Ok(Some(config)),
-                None => Ok(official.and_then(|area| official_esp(&mut self.flash, area))),
-            },
+            } => {
+                // A core dump must not be seen as settings, or block saving.
+                if let Some(blocks) = old_blocks
+                    && let Some(config) = esp(&mut self.flash, start, blocks, hidden)?
+                {
+                    return Ok(Some(config));
+                }
+                Ok(official.and_then(|area| official_esp(&mut self.flash, area)))
+            }
         }
     }
 }

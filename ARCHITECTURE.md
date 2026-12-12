@@ -54,13 +54,15 @@ Settings live in `profiles/defaults.conf`. A profile chosen at build time overri
 
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
 
-Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads, at the first start when no slot is valid. `official.rs` turns the files of the official repeater into our settings, and `official/littlefs1.rs` and `official/spiffs.rs` read its filesystem. On nRF boards both firmwares use the same flash pages. The first slots overwrite the old files, so on nRF boards the settings go to a spare slot outside those pages first, which is erased afterwards. On ESP32 the first slot is one that the old filesystem doesn't need to read them. The official firmware keeps its files outside our partitions there, at a place that depends on the flash size; `platform/esp32` passes it on, they are only read, and our full image doesn't reach them.
+On ESP32, `store/partitions.rs` picks the place from the partition table. Our table has a partition for it. The official firmware's update page replaces only the app, so its table stays; then the slots go in its core dump partition, which neither our firmware nor a bootloader writes. Nothing older of ours is looked for there.
+
+Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads, at the first start when no slot is valid. `official.rs` turns the files of the official repeater into our settings, and `official/littlefs1.rs` and `official/spiffs.rs` read its filesystem. On nRF boards both firmwares use the same flash pages. The first slots overwrite the old files, so on nRF boards the settings go to a spare slot outside those pages first, which is erased afterwards. On ESP32 the first slot is one that the old filesystem doesn't need to read them. The official firmware's files are only read there. With its table they are in the SPIFFS partition. Our full image replaces that table but doesn't reach them, and `platform/esp32` then finds them by the flash size.
 
 ## platform
 
 `platform/esp32` and `platform/nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both give `store.rs` their flash.
 
-- `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots.
+- `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots. It marks itself as working after the first watchdog check, or before a restart on purpose. Until then the official bootloader goes back to the previous app if it crashes.
 - `nrf52840`: USB console, sleep and battery. Updates go through the bootloader, which firmware must not overwrite; `memory.x` sets the bounds.
 - `peripherals`: the SX1262 radio and SSD1306 display, for any chip.
 
