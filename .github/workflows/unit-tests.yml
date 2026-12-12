@@ -42,7 +42,7 @@ jobs:
         run: cargo test --locked
 
       - name: Write the simulated mesh page
-        run: cargo test --locked -p mcrs-repeater --test mesh -- --ignored
+        run: cargo test --locked -p mcrs-repeater --test mesh -- --ignored write_viewer
 
       - name: Upload the simulated mesh page
         id: mesh
@@ -56,6 +56,48 @@ jobs:
         env:
           URL: ${{ steps.mesh.outputs.artifact-url }}
         run: echo "[Play back the simulated mesh]($URL)" >> "$GITHUB_STEP_SUMMARY"
+
+  compare:
+    name: Simulated mesh, before and after
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # The merge of the pull request into its base, and that base.
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo
+            target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ github.job }}-
+
+      # Reports only. The base can't run the simulator if the pull request
+      # changes how the two connect.
+      - name: Compare with the base branch
+        run: |
+          {
+            echo "### Simulated mesh, before → after"
+            echo
+            if tools/compare-mesh.sh HEAD^1; then
+              echo
+              echo
+              echo "Averages of 200 runs. Bold differences are unlikely to be chance."
+              echo "The simulation leaves out noise and signal strength, so use it to compare, not to predict."
+            else
+              echo "No comparison: the simulator didn't run on both versions. See the log of this job."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   mqtt:
     name: MQTT transport

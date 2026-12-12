@@ -40,10 +40,23 @@ Building firmware also needs:
 `repeater/tests/mesh/` runs complete repeaters on a simulated radio channel and clock. To watch the runs, write `target/mesh.html` and open it in a browser:
 
 ```sh
-cargo test -p mcrs-repeater --test mesh -- --ignored
+cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
 ```
 
 CI links the same page on the summary of every Unit Tests run.
+
+To see what a change does to the mesh, compare your working tree with `develop` or another commit:
+
+```sh
+tools/compare-mesh.sh develop
+```
+
+It runs the same meshes 200 times on both and prints a table. Pull requests get the same table on the Unit Tests summary. Bold differences are unlikely to be chance:
+
+- **Delivered:** share of the repeaters that got each message, or of the replies that reached whoever asked.
+- **Time to cross:** from sending a message until the last delivery.
+- **Collisions:** receptions lost because transmissions overlapped.
+- **Airtime:** total time the repeaters spent sending.
 
 It does not model noise, varying signal strength, the capture effect, storage or the hardware watchdog, and it counts every collision as a loss. Use it to compare changes, not to predict a real mesh. Changes to radio, sleep, storage or updates also need a test on a board; say in the PR which board you used, or that it is untested on hardware.
 
