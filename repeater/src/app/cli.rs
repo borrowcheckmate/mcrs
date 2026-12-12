@@ -2057,6 +2057,8 @@ async fn handle_region_command<P: Platform, S: Storage>(
             }
         }
         "save" => String::from("OK"),
+        // Only a mark in the official region list, but setup tools send it.
+        "home" => String::from("OK - not used"),
         "load" => String::from("OK - use app.conf"),
         _ => String::from("Err - ??"),
     }
@@ -2614,6 +2616,47 @@ mod tests {
                     "{command}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn commands_pasted_from_region_tools_work() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        use crate::platform::storage::Error;
+        struct Saves;
+        impl crate::platform::Storage for Saves {
+            fn read(&mut self, _: &str, _: &mut [u8]) -> Result<usize, Error> {
+                Err(Error::NotFound)
+            }
+            fn write_atomic(&mut self, _: &str, _: &[u8]) -> Result<(), Error> {
+                Ok(())
+            }
+        }
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, Saves);
+        let mut cli = super::Cli::new();
+        let mut replies = 0;
+        for byte in b"region put eu\r\nregion put nl\r\nregion put nl-oost nl\r\n\
+            region put nl-ge nl\r\nregion put nl-zwo nl\r\nregion put nl-ge-elb nl-ge\r\n\
+            region allowf eu\r\nregion allowf nl\r\nregion allowf nl-oost\r\n\
+            region allowf nl-ge\r\nregion allowf nl-zwo\r\nregion allowf nl-ge-elb\r\n\
+            region denyf *\r\nregion default nl-ge\r\nregion home nl-ge-elb\r\n\
+            region save\r\n"
+        {
+            if let Some(reply) = ready(cli.accept_byte(*byte, &context)) {
+                assert!(!reply.text.starts_with("Err"), "{}", reply.text);
+                replies += 1;
+            }
+        }
+        assert_eq!(replies, 16);
+        let config = ready(context.with_config(|config| config.export_config(true)));
+        for line in [
+            "region.default=nl-ge",
+            "region.*=false",
+            "region.eu=true",
+            "region.nl-ge-elb=true",
+        ] {
+            assert!(config.lines().any(|found| found == line), "{config}");
         }
     }
 
