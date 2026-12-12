@@ -1,7 +1,11 @@
 //! Plays simulated runs back in a browser.
-use crate::{group_text, hops, sim::Mesh};
+use crate::{
+    group_text, hops,
+    sim::{Firmware, Mesh},
+};
 use mcrs_protocol::Packet;
 use mcrs_repeater::app::discovery::discover_neighbours_request;
+use std::fmt::Write;
 
 /// A run to play back in the viewer. The last position is the test's own
 /// transmitter, and nodes closer than `range` hear each other.
@@ -35,9 +39,16 @@ impl Scene {
         self.positions.len() - 1
     }
 
-    /// Plays the scene and returns the mesh and when the scene started.
-    pub fn play(&self, seed: u32) -> (Mesh, u64) {
-        let mut mesh = Mesh::new(self.transmitter(), &self.links(), seed);
+    /// Plays the scene and returns the mesh and when the scene started. The
+    /// choices of firmware are used in turn.
+    pub fn play(&self, firmware: &[Firmware], seed: u32) -> (Mesh, u64) {
+        let firmware: Vec<_> = firmware
+            .iter()
+            .copied()
+            .cycle()
+            .take(self.transmitter())
+            .collect();
+        let mut mesh = Mesh::running(&firmware, &self.links(), seed);
         let start = mesh.world.now.get();
         (self.run)(&mut mesh);
         (mesh, start)
@@ -45,7 +56,7 @@ impl Scene {
 
     fn to_json(&self) -> String {
         let nodes = self.positions.len();
-        let (mesh, start) = self.play(1);
+        let (mesh, start) = self.play(&[Firmware::Ours], 1);
         let sent = mesh.world.sent.borrow();
         let mut payloads = Vec::new();
         let packets: Vec<_> = (mesh.started..sent.len())
@@ -176,7 +187,107 @@ pub const SCENES: [Scene; 4] = [
     },
 ];
 
-/// Writes `target/mesh.html`, which plays the scenes back in a browser.
+impl Scene {
+    /// An animation of how the first message spreads, for the README.
+    fn to_svg(&self) -> String {
+        const SCALE: f64 = 70.0;
+        const HOLD_MS: u64 = 2_500;
+        let (mesh, start) = self.play(&[Firmware::Ours], 1);
+        let sent = mesh.world.sent.borrow();
+        let payload = |index: usize| Packet::decode(&sent[index].bytes).unwrap().payload.encode();
+        let first = payload(mesh.started).unwrap();
+        let packets: Vec<_> = (mesh.started..sent.len())
+            .filter(|&index| payload(index).unwrap() == first)
+            .collect();
+        let length = packets.iter().map(|&index| sent[index].end).max().unwrap() - start + HOLD_MS;
+        let percent = |time: u64| 100.0 * (time - start) as f64 / length as f64;
+        let at = |node: usize| {
+            let (x, y) = self.positions[node];
+            (40.0 + x * SCALE, 40.0 + y * SCALE)
+        };
+
+        let (mut style, mut body) = (String::new(), String::new());
+        for (a, b) in self.links() {
+            let ((ax, ay), (bx, by)) = (at(a), at(b));
+            writeln!(body, r#"<path d="M{ax:.0} {ay:.0}L{bx:.0} {by:.0}"/>"#).unwrap();
+        }
+        for &index in &packets {
+            let packet = &sent[index];
+            let (x, y) = at(packet.from);
+            let (from, to) = (percent(packet.start), percent(packet.end));
+            let radius = self.range * SCALE;
+            writeln!(
+                style,
+                "@keyframes w{index}{{0%,{from:.2}%{{transform:scale(0);opacity:1}}\
+                 {to:.2}%{{transform:scale(1);opacity:.3}}\
+                 {:.2}%,to{{transform:scale(1);opacity:0}}}}",
+                to + 2.0
+            )
+            .unwrap();
+            writeln!(
+                body,
+                r#"<g transform="translate({x:.0} {y:.0})"><circle class="wave" r="{radius:.0}" style="animation-name:w{index}"/></g>"#
+            )
+            .unwrap();
+        }
+        for node in 0..self.positions.len() {
+            let (x, y) = at(node);
+            let heard = packets
+                .iter()
+                .filter(|&&index| sent[index].from == node || mesh.world.received(node, index))
+                .map(|&index| {
+                    if sent[index].from == node {
+                        sent[index].start
+                    } else {
+                        sent[index].end
+                    }
+                })
+                .min();
+            let name = match heard {
+                Some(time) => {
+                    let time = percent(time);
+                    writeln!(
+                        style,
+                        "@keyframes n{node}{{0%,{time:.2}%{{fill:var(--idle)}}\
+                         {:.2}%,97%{{fill:var(--heard)}}}}",
+                        time + 1.0
+                    )
+                    .unwrap();
+                    format!("n{node}")
+                }
+                None => "none".to_owned(),
+            };
+            writeln!(
+                body,
+                r#"<circle class="node" cx="{x:.0}" cy="{y:.0}" r="11" style="animation-name:{name}"/>"#
+            )
+            .unwrap();
+        }
+        let (width, height) = self
+            .positions
+            .iter()
+            .fold((0.0_f64, 0.0_f64), |size, &(x, y)| {
+                (size.0.max(80.0 + x * SCALE), size.1.max(80.0 + y * SCALE))
+            });
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" role="img" aria-label="A message spreads through a simulated mesh of repeaters">
+<style>
+:root{{--idle:#b5b3a8;--heard:#2a78d6;--link:#8884}}
+@media(prefers-color-scheme:dark){{:root{{--idle:#5c5b57;--heard:#3987e5}}}}
+path{{stroke:var(--link);stroke-width:1.5}}
+.wave{{fill:var(--heard);fill-opacity:.12;stroke:var(--heard);stroke-width:3;opacity:0}}
+.node{{fill:var(--idle)}}
+.wave,.node{{animation:{length}ms linear infinite}}
+@media(prefers-reduced-motion:reduce){{.wave,.node{{animation:none}}.node{{fill:var(--heard)}}}}
+{style}</style>
+{body}</svg>
+"#
+        )
+    }
+}
+
+/// Writes `target/mesh.html`, which plays the scenes back in a browser, and
+/// `target/mesh.svg`, the animation in the README.
 #[test]
 #[ignore = "writes a page to look at; run with --ignored"]
 fn write_viewer() {
@@ -185,4 +296,6 @@ fn write_viewer() {
         include_str!("../../../tools/mesh-viewer.html").replace("/*SCENES*/", &scenes.join(",\n"));
     let output = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mesh.html");
     std::fs::write(output, page).unwrap();
+    let image = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mesh.svg");
+    std::fs::write(image, SCENES[0].to_svg()).unwrap();
 }

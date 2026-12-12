@@ -1,0 +1,26 @@
+name: Compare With Official Firmware
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Simulated mesh
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Compare
+        run: |
+          set -o pipefail
+          tools/compare-official.sh | tee -a "$GITHUB_STEP_SUMMARY"

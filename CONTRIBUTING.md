@@ -58,7 +58,15 @@ It runs the same meshes 200 times on both and prints a table. Pull requests get 
 - **Collisions:** receptions lost because transmissions overlapped.
 - **Airtime:** total time the repeaters spent sending.
 
-It does not model noise, varying signal strength, the capture effect, storage or the hardware watchdog, and it counts every collision as a loss. Use it to compare changes, not to predict a real mesh. Changes to radio, sleep, storage or updates also need a test on a board; say in the PR which board you used, or that it is untested on hardware.
+To compare with the official MeshCore repeater, run the script below or the Compare With Official Firmware workflow. It downloads a pinned version and builds it unchanged, so it needs git and a C++ compiler:
+
+```sh
+tools/compare-official.sh
+```
+
+Update the table in the README when the results change. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `.github/mesh.svg`.
+
+The simulation does not model noise, varying signal strength, the capture effect, storage or the hardware watchdog, and it counts every collision as a loss. Use it to compare changes, not to predict a real mesh. Changes to radio, sleep, storage or updates also need a test on a board; say in the PR which board you used, or that it is untested on hardware.
 
 ## File size
 

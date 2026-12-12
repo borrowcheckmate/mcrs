@@ -4,6 +4,10 @@
 //!
 //! Not simulated: the hardware watchdog, storage, noise and the capture effect.
 mod compare;
+mod console;
+#[cfg(official)]
+#[path = "official/tests.rs"]
+mod official;
 mod sim;
 mod viewer;
 

@@ -1,6 +1,6 @@
 //! The simulated radio channel, clock and devices, and the repeaters on them.
+use crate::console::SimConsole;
 use embedded_hal_async::delay::DelayNs;
-use embedded_io_async::{ErrorType, Read, Write};
 use mcrs_protocol::Packet;
 use mcrs_repeater::{
     Platform, Repeater,
@@ -15,7 +15,6 @@ use mcrs_repeater::{
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeSet, VecDeque},
-    convert::Infallible,
     future::{Future, pending, poll_fn},
     pin::Pin,
     rc::Rc,
@@ -25,6 +24,10 @@ use std::{
     },
     task::{Context, Poll, Wake, Waker},
 };
+
+#[cfg(official)]
+#[path = "official/node.rs"]
+mod official;
 
 const SNR_QUARTERS: i16 = 20;
 const RSSI: i16 = -90;
@@ -130,6 +133,16 @@ struct SimRadio {
 }
 
 impl SimRadio {
+    fn new(world: Rc<World>, node: usize) -> Self {
+        Self {
+            world,
+            node,
+            config: None,
+            handled: BTreeSet::new(),
+            inbox: VecDeque::new(),
+        }
+    }
+
     fn collect(&mut self) {
         let finished: Vec<usize> = self
             .world
@@ -266,10 +279,7 @@ impl Platform for SimPlatform {
     }
 
     fn identity_seed(&self) -> [u8; 32] {
-        // Forwarding delays follow from the node's key, so it has to vary too.
-        let mut identity = [self.node as u8 + 1; 32];
-        identity[..4].copy_from_slice(&self.seed.to_le_bytes());
-        identity
+        identity_seed(self.seed, self.node)
     }
 
     fn delay(&self) -> SimDelay {
@@ -319,35 +329,25 @@ impl Sensors for NoSensors {
     async fn sample(&mut self, _readings: &mut SensorReadings) {}
 }
 
-/// CLI input that the test types into a node.
-#[derive(Clone, Default)]
-struct SimConsole(Rc<RefCell<VecDeque<u8>>>);
-
-impl ErrorType for SimConsole {
-    type Error = Infallible;
+/// The firmware a simulated node runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Firmware {
+    Ours,
+    /// The official repeater with its default settings.
+    #[cfg(official)]
+    Official,
 }
 
-impl Read for SimConsole {
-    async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, Infallible> {
-        poll_fn(|_| match self.0.borrow_mut().pop_front() {
-            Some(byte) => {
-                buffer[0] = byte;
-                Poll::Ready(Ok(1))
-            }
-            None => Poll::Pending,
-        })
-        .await
-    }
+// Distinct and never zero for up to 63 nodes.
+fn random_seed(seed: u32, node: usize) -> u32 {
+    (seed * 64 + node as u32 + 1).wrapping_mul(0x9e37_79b9)
 }
 
-impl Write for SimConsole {
-    async fn write(&mut self, buffer: &[u8]) -> Result<usize, Infallible> {
-        Ok(buffer.len())
-    }
-
-    async fn flush(&mut self) -> Result<(), Infallible> {
-        Ok(())
-    }
+// Forwarding delays follow from the node's key, so it has to vary too.
+fn identity_seed(seed: u32, node: usize) -> [u8; 32] {
+    let mut identity = [node as u8 + 1; 32];
+    identity[..4].copy_from_slice(&seed.to_le_bytes());
+    identity
 }
 
 async fn run_repeater(world: Rc<World>, node: usize, seed: u32, mut console: SimConsole) {
@@ -355,16 +355,9 @@ async fn run_repeater(world: Rc<World>, node: usize, seed: u32, mut console: Sim
         world: world.clone(),
         node,
         seed,
-        // Distinct and never zero for up to 63 nodes.
-        random: Cell::new((seed * 64 + node as u32 + 1).wrapping_mul(0x9e37_79b9)),
+        random: Cell::new(random_seed(seed, node)),
     };
-    let mut radio = SimRadio {
-        world,
-        node,
-        config: None,
-        handled: BTreeSet::new(),
-        inbox: VecDeque::new(),
-    };
+    let mut radio = SimRadio::new(world, node);
     Repeater::new(
         platform,
         NoStorage,
@@ -401,6 +394,12 @@ impl Mesh {
     /// Starts `repeaters` nodes and runs them until their startup adverts are
     /// over. Node number `repeaters` is the test's own transmitter.
     pub fn new(repeaters: usize, links: &[(usize, usize)], seed: u32) -> Self {
+        Self::running(&vec![Firmware::Ours; repeaters], links, seed)
+    }
+
+    /// The same, with a choice of firmware for each node.
+    pub fn running(firmware: &[Firmware], links: &[(usize, usize)], seed: u32) -> Self {
+        let repeaters = firmware.len();
         let world = Rc::new(World::default());
         world
             .links
@@ -409,10 +408,18 @@ impl Mesh {
         let consoles: Vec<_> = (0..repeaters).map(|_| SimConsole::default()).collect();
         let nodes = consoles
             .iter()
+            .zip(firmware)
             .enumerate()
-            .map(|(node, console)| {
-                Box::pin(run_repeater(world.clone(), node, seed, console.clone())) as Pin<Box<_>>
-            })
+            .map(
+                |(node, (console, firmware))| -> Pin<Box<dyn Future<Output = ()>>> {
+                    let (world, console) = (world.clone(), console.clone());
+                    match firmware {
+                        Firmware::Ours => Box::pin(run_repeater(world, node, seed, console)),
+                        #[cfg(official)]
+                        Firmware::Official => Box::pin(official::run(world, node, seed, console)),
+                    }
+                },
+            )
             .collect();
         let mut mesh = Self {
             world,

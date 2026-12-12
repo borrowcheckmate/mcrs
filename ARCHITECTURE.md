@@ -61,7 +61,7 @@ Settings live in `profiles/defaults.conf`. A profile chosen at build time overri
 
 ## Simulated mesh
 
-In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `main.rs` holds the tests. `viewer.rs` writes the runs into `tools/mesh-viewer.html`, which plays them back. `compare.rs` measures the same runs over many seeds, and `tools/compare-mesh.sh` uses it to compare two commits.
+In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `main.rs` holds the tests. `viewer.rs` writes the runs into `tools/mesh-viewer.html`, which plays them back. `compare.rs` measures the same runs over many seeds, and `tools/compare-mesh.sh` uses it to compare two commits. `official/` connects the official MeshCore repeater to the same channel: `shim.cpp` and its headers stand in for the board, and `node.rs` runs it as a node. Only `tools/compare-official.sh` builds that, with `--cfg official`.
 
 ## CI
 
@@ -69,4 +69,5 @@ In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a share
 | --- | --- | --- |
 | `unit-tests.yml` | PRs, `develop`, `main` | Tests, the simulated mesh page, and on PRs a comparison with the base branch |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
+| `compare-official.yml` | Request | Compares with the official firmware on the simulated mesh |
 | `build-images.yml` | `develop`, version tags | Builds firmware images for every board |

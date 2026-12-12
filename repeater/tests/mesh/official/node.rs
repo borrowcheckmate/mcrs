@@ -1,0 +1,115 @@
+//! Runs the official MeshCore repeater as a node, through `shim.cpp`. It is only
+//! built by `tools/compare-official.sh`.
+use super::{SimRadio, World, identity_seed, random_seed};
+use crate::console::SimConsole;
+use std::{
+    ffi::{CString, c_char},
+    future::poll_fn,
+    rc::Rc,
+    task::Poll,
+};
+
+const SYMBOL_MS: f64 = 4.096;
+/// How much of a preamble a radio needs to notice a transmission, as in
+/// `SimRadio::channel_status`.
+const DETECT_MS: u64 = (4.0 * SYMBOL_MS) as u64;
+/// The shortest preamble on the channel, which is ours.
+const PREAMBLE_MS: u64 = (12.25 * SYMBOL_MS) as u64;
+
+#[repr(C)]
+struct Node {
+    _private: [u8; 0],
+}
+
+unsafe extern "C" {
+    fn official_new(seed: *const u8, random: u32) -> *mut Node;
+    fn official_delete(node: *mut Node);
+    fn official_command(node: *mut Node, line: *const c_char);
+    fn official_receive(node: *mut Node, bytes: *const u8, len: usize);
+    fn official_sent(node: *mut Node);
+    fn official_loop(
+        node: *mut Node,
+        now: u32,
+        receiving: bool,
+        packet: *mut u8,
+        airtime_ms: *mut u32,
+        pending: *mut bool,
+    ) -> usize;
+}
+
+struct Official(*mut Node);
+
+impl Drop for Official {
+    fn drop(&mut self) {
+        unsafe { official_delete(self.0) }
+    }
+}
+
+pub async fn run(world: Rc<World>, node: usize, seed: u32, console: SimConsole) {
+    let identity = identity_seed(seed, node);
+    let official = Official(unsafe { official_new(identity.as_ptr(), random_seed(seed, node)) });
+    let mut radio = SimRadio::new(world.clone(), node);
+    let mut line = Vec::new();
+    // When its transmission ends, and when its radio last started to listen.
+    let mut sending_until = None;
+    let mut listening_since = 0;
+    let mut next_loop = 0;
+    poll_fn(|_| {
+        let now = world.now.get();
+        while let Some(byte) = console.0.borrow_mut().pop_front() {
+            if byte == b'\r' {
+                let command = CString::new(std::mem::take(&mut line)).unwrap();
+                unsafe { official_command(official.0, command.as_ptr()) };
+                next_loop = now;
+            } else {
+                line.push(byte);
+            }
+        }
+        if sending_until.is_some_and(|end| end <= now) {
+            sending_until = None;
+            listening_since = now;
+            unsafe { official_sent(official.0) };
+            next_loop = now;
+        }
+        radio.collect();
+        while now >= next_loop || !radio.inbox.is_empty() {
+            if let Some(index) = radio.inbox.pop_front() {
+                let bytes = &world.sent.borrow()[index].bytes;
+                unsafe { official_receive(official.0, bytes.as_ptr(), bytes.len()) };
+            }
+            // Its radio reports a packet from the preamble on, if it was
+            // listening then. It doesn't scan the channel by default.
+            let mut receiving = false;
+            for packet in world.sent.borrow().iter() {
+                if packet.end > now
+                    && packet.start + DETECT_MS <= now
+                    && world.hears(node, packet.from)
+                {
+                    receiving |= listening_since + DETECT_MS <= packet.start + PREAMBLE_MS
+                        && listening_since + DETECT_MS <= now;
+                }
+            }
+            let mut packet = [0; 255];
+            let (mut airtime_ms, mut pending) = (0, false);
+            let len = unsafe {
+                official_loop(
+                    official.0,
+                    now as u32,
+                    receiving,
+                    packet.as_mut_ptr(),
+                    &mut airtime_ms,
+                    &mut pending,
+                )
+            };
+            if len > 0 {
+                sending_until = Some(world.transmit(node, &packet[..len], airtime_ms));
+            }
+            // It runs its loop all the time. Without anything to send, only its
+            // slow timers need that.
+            next_loop = now + if pending { 1 } else { 100 };
+            world.deadlines.borrow_mut().insert(next_loop);
+        }
+        Poll::Pending
+    })
+    .await
+}
