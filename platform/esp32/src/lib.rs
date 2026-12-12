@@ -501,11 +501,7 @@ impl Platform for EspPlatform {
 
     async fn wifi_status(
         &self,
-    ) -> Option<(
-        alloc::string::String,
-        Option<core::net::Ipv4Addr>,
-        Option<i32>,
-    )> {
+    ) -> Option<(alloc::string::String, Option<core::net::Ipv4Addr>, Option<i32>)> {
         let _guard = self.wifi_signal_lock.lock().await;
         if self.wifi_status.borrow().is_none() {
             return None;
