@@ -108,6 +108,37 @@ before sending (the official one has it off), and the length of the preamble.
 The simulation has no noise or differences in signal strength, and how the official firmware
 notices a busy channel is modelled. Read the numbers as a comparison, not as a prediction for
 a real mesh. Run it yourself with `tools/compare-official.sh`.
+
+#### Busy and spammed
+
+A phone sends messages into the village, with both firmwares on the Dutch setup. A second
+transmitter at the other end spams. The numbers are the share of real messages that reached
+the repeaters.
+
+| Real a minute | Spam a minute | Official | This fork |
+| --- | --- | --- | --- |
+| 10 | none | 99.8% | 99.9% |
+| 19 | none | 95.1% | 95.8% |
+| 30 | none | 77.2% | 81.4% |
+| 5 | 25 junk messages | 58.7% | 64.2% |
+| 5 | 25 replayed messages | 61.0% | 65.6% |
+| 5 | 25 adverts of one node | 83.7% | 86.4% |
+| 5 | 100 junk messages | 49.3% | 50.1% |
+| 5 | 100 replayed messages | 47.1% | 48.5% |
+| 5 | 100 adverts of one node | 71.5% | 72.8% |
+
+* **Neither firmware protects against spam.** One transmitter that keeps to the duty cycle,
+  about 25 packets a minute, costs this fork a third of the messages.
+* **Replays do as much harm as junk.** A repeater forgets a packet after 256 newer ones, or
+  160 on the official firmware, and then repeats it again.
+* Adverts of ever new nodes do about the same as adverts of one node. Nothing limits either.
+* This fork does a little better, probably because its packets are shorter. At 100 a minute
+  little is left of that, and under replays its messages take longer: 2.5 s against 1.8 s.
+* Both keep 95% up to 19 messages a minute, of the rates tested. Collisions lose messages
+  before the duty cycle does, which in theory allows 32 a minute here and 26 on the official one.
+
+`tools/compare-official.sh load` prints every rate, with delays, airtime and how the limit is
+calculated. It takes about four minutes on ten cores.
 <!-- ANCHOR_END: simulated-mesh -->
 
 ### Firmware size
