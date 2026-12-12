@@ -360,47 +360,40 @@ fn dedup_signature_distinguishes_route_and_transport_scope() {
 }
 
 #[test]
-fn seen_packet_cache_suppresses_until_ttl_expires() {
-    let mut cache = SeenPacketCache::new(5);
-    let now = 10;
-    assert!(cache.check_and_insert([1; 8], now));
-    assert!(!cache.check_and_insert([1; 8], now + 1));
-    assert!(cache.check_and_insert([1; 8], now + 6));
+fn seen_packet_cache_suppresses_a_packet_it_remembers() {
+    let mut cache = SeenPacketCache::new(2);
+    assert!(cache.check_and_insert([1; 8]));
+    assert!(!cache.check_and_insert([1; 8]));
 }
 
 #[test]
 fn seen_packet_cache_drops_oldest_when_capacity_is_reached() {
-    let mut cache = SeenPacketCache::new_with_capacity(100, 2);
-    assert!(cache.check_and_insert([1; 8], 1));
-    assert!(cache.check_and_insert([2; 8], 2));
-    assert!(cache.check_and_insert([3; 8], 3));
-    assert!(cache.check_and_insert([1; 8], 4));
-    assert!(!cache.check_and_insert([3; 8], 5));
+    let mut cache = SeenPacketCache::new(2);
+    assert!(cache.check_and_insert([1; 8]));
+    assert!(cache.check_and_insert([2; 8]));
+    assert!(cache.check_and_insert([3; 8]));
+    assert!(cache.check_and_insert([1; 8]));
+    assert!(!cache.check_and_insert([3; 8]));
 }
 
 #[test]
-fn seen_packet_cache_touch_restarts_ttl() {
-    let mut cache = SeenPacketCache::new(5);
-    assert!(cache.check_and_insert([1; 8], 10));
-    cache.touch([1; 8], 14);
+fn seen_packet_cache_touch_makes_a_packet_the_newest() {
+    let mut cache = SeenPacketCache::new(2);
+    cache.touch([1; 8]);
+    cache.touch([2; 8]);
+    cache.touch([1; 8]);
+    cache.touch([3; 8]);
 
-    assert!(cache.contains([1; 8], 19));
-    assert!(!cache.contains([1; 8], 20));
+    assert!(cache.contains([1; 8]));
+    assert!(!cache.contains([2; 8]));
 }
 
 #[test]
-fn default_seen_packet_cache_is_bounded() {
-    let mut cache = SeenPacketCache::new(u64::MAX);
-    for index in 0..300u16 {
-        let mut signature = [0u8; 8];
-        signature[..2].copy_from_slice(&index.to_le_bytes());
-        cache.touch(signature, 0);
-    }
+fn seen_packet_cache_of_no_entries_remembers_nothing() {
+    let mut cache = SeenPacketCache::new(0);
+    cache.touch([1; 8]);
 
-    assert!(!cache.contains([0; 8], 0));
-    let mut newest = [0u8; 8];
-    newest[..2].copy_from_slice(&299u16.to_le_bytes());
-    assert!(cache.contains(newest, 0));
+    assert!(!cache.contains([1; 8]));
 }
 
 #[test]

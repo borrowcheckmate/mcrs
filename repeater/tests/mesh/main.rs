@@ -203,3 +203,29 @@ fn a_replayed_flood_is_not_repeated() {
         assert_eq!(mesh.sent_by(node).len(), 1, "node {node}");
     }
 }
+
+#[test]
+fn a_replay_after_hundreds_of_other_packets_is_not_repeated() {
+    // More than the 256 a repeater used to remember, fewer than it does now.
+    const OTHERS: u32 = 600;
+    let mut mesh = Mesh::new(1, &[(0, 1)], 1);
+    let recorded = group_text(7);
+    let mut send = |bytes: &[u8]| {
+        mesh.inject(bytes);
+        mesh.run_ms(5_000);
+    };
+    send(&recorded);
+    for index in 0..OTHERS {
+        let mut other = recorded.clone();
+        let end = other.len();
+        other[end - 4..].copy_from_slice(&index.to_le_bytes());
+        send(&other);
+    }
+    send(&recorded);
+    let repeated = mesh
+        .sent_by(0)
+        .iter()
+        .filter(|packet| matches!(packet.payload, Payload::GroupText(_)))
+        .count();
+    assert_eq!(repeated, 1 + OTHERS as usize);
+}

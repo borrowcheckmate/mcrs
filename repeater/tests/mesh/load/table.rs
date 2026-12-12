@@ -24,11 +24,14 @@ const RATES: [u64; 9] = [5, 10, 15, 17, 19, 21, 25, 30, 45];
 const BUSY: u64 = 5;
 /// Spam a minute. 25 is about what one radio may send within its duty cycle.
 const ATTACK_RATES: [u64; 3] = [10, 25, 100];
-const ATTACKS: [(Attack, &str); 4] = [
+/// A recording of an hour and 40 minutes of the mesh, which fits in the memory of
+/// every board, and of all of it, which doesn't.
+const ATTACKS: [(Attack, &str); 5] = [
     (Attack::Junk, "Junk"),
     (Attack::Advert, "Adverts of one node"),
     (Attack::Nodes, "Adverts of new nodes"),
-    (Attack::Replay, "Replays"),
+    (Attack::Replay(500), "Replays of 500 messages"),
+    (Attack::Replay(usize::MAX), "Replays of everything"),
 ];
 
 fn load(real_per_minute: u64, attack: Attack, attack_per_minute: u64) -> Load {
