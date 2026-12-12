@@ -214,3 +214,24 @@ The NTP server defaults to `pool.ntp.org`. Use `set ntp <host>` to save a hostna
 or IPv4 address (up to 253 bytes), `get ntp` to inspect it, or `unset ntp` to
 restore the default. Changes apply at the next NTP sync attempt. The config-file
 key is `ntp`.
+
+## Why these defaults
+
+The firmware has some opinionated defaults when compared to the official repeater firmware:
+
+* Flood adverts are sent every 47 hours, as the Dutch mesh advises. Flooded adverts are extremely
+  wasteful and take up a lot of airtime across long distances, so don't send them more often.
+* A new repeater only passes on messages with a region it knows. Turn on the others with
+  `region allowf *`.
+* Zero-hop adverts are sent every 4 hours to populate neighbour lists.
+  It is useful to know about repeaters nearby and to be able to see neighbours
+  in repeater telemetry, but we avoid sending information about them too often.
+* The default flood max for flood adverts, both scoped and unscoped, is 3 hops. This is configurable
+  but the default should prevent the spread of flood adverts from going too far.
+* The default flood max for unscoped traffic is 5 hops.
+* There is no default flood max for scoped traffic. We want to encourage regions being used to
+  sufficiently contain flood traffic, as this will be essential to avoid mesh scaling issues.
+* Flood loop detection defaults to `minimal`, which drops at 4/2/1 matches for 1/2/3-byte paths.
+* Guest telemetry access is always allowed without a password. Everyone likes being able to see
+  which repeaters can hear which other repeaters, so that anyone can help to improve coverage
+  when needed.
