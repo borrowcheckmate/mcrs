@@ -81,7 +81,7 @@ get lat
 get lon
 ```
 
-After installing MCRS, set the key and restart. Then set the rest. On nRF boards the first start already takes these over, so these steps are for Heltec boards, or for a value that was not kept (see [What is taken over](#what-is-taken-over)).
+After installing MCRS, set the key and restart. Then set the rest. On nRF boards the first start already takes these over, so these steps are for Heltec boards, or for a value that was not kept (see the list above).
 
 ```text
 set prv.key <the 128 characters>
