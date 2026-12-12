@@ -28,10 +28,10 @@ jobs:
         # 792 KiB on the nRF boards with the least room.
         include:
           - chip: esp32
-            binary: target/xtensa-esp32s3-none-elf/release/mcrs-heltec_v3
+            board: Heltec V3
             max_kib: 1850
           - chip: nrf52840
-            binary: target/thumbv7em-none-eabi/release/mcrs-solar-p1
+            board: Solar P1
             max_kib: 715
     defaults:
       run:
@@ -66,19 +66,34 @@ jobs:
       - name: Check all boards
         run: cargo check --locked --bins
 
-      - name: Check the firmware size
-        env:
-          BINARY: ${{ matrix.binary }}
-          MAX_KIB: ${{ matrix.max_kib }}
+      # The ELF also counts address space that the ESP32 image leaves out, so
+      # measure the image itself.
+      - name: Build one ESP32 image
+        if: matrix.chip == 'esp32'
+        working-directory: .
         run: |
-          cargo build --release --locked --bin "${BINARY##*/}"
+          cargo install espflash --version 4.4.0 --locked
+          make heltec-v3-upgrade-bin
+          echo "BYTES=$(stat -c %s dist/*-upgrade.bin)" >> "$GITHUB_ENV"
+
+      - name: Build one nRF firmware
+        if: matrix.chip == 'nrf52840'
+        run: |
+          cargo build --release --locked --bin mcrs-solar-p1
           bytes=0
-          for segment in $(readelf -lW "$BINARY" | awk '$1 == "LOAD" { print $5 }'); do
+          for segment in $(readelf -lW target/thumbv7em-none-eabi/release/mcrs-solar-p1 | awk '$1 == "LOAD" { print $5 }'); do
             bytes=$((bytes + segment))
           done
-          kib=$((bytes / 1024))
-          echo "${BINARY##*/}: $kib KiB of at most $MAX_KIB KiB" | tee -a "$GITHUB_STEP_SUMMARY"
-          if ((bytes == 0 || kib > MAX_KIB)); then
+          echo "BYTES=$bytes" >> "$GITHUB_ENV"
+
+      - name: Check the firmware size
+        env:
+          BOARD: ${{ matrix.board }}
+          MAX_KIB: ${{ matrix.max_kib }}
+        run: |
+          kib=$((BYTES / 1024))
+          echo "$BOARD: $kib KiB of at most $MAX_KIB KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((kib == 0 || kib > MAX_KIB)); then
             echo "::error::Firmware is $kib KiB, the limit is $MAX_KIB KiB"
             exit 1
           fi
