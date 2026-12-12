@@ -1207,8 +1207,17 @@ async fn handle_rx_event<P: Platform, S: Storage>(context: &AppContext<P, S>, ev
             )
             .await
             {
-                debug!("Discovery response: queueing {} bytes", response.len());
-                if context.enqueue_outbound(response).is_err() {
+                let airtime_ms = context
+                    .with_config(|config| config.radio().packet_airtime_ms(response.len()))
+                    .await;
+                let delay_ms =
+                    discovery::response_delay_ms(airtime_ms, context.platform.random_u32());
+                debug!(
+                    "Discovery response: queueing {} bytes, eligible in {} ms",
+                    response.len(),
+                    delay_ms
+                );
+                if context.enqueue_outbound_after(response, delay_ms).is_err() {
                     error!("Discovery response: outbound queue full");
                 }
             }

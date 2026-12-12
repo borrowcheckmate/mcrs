@@ -11,6 +11,12 @@ use mcrs_protocol::{
 
 pub const DISCOVER_NEIGHBOURS_TTL_MS: u64 = 60_000;
 
+/// Every repeater in range answers the same request, so spread the replies over
+/// ten airtimes, matching the official firmware's default window.
+pub fn response_delay_ms(airtime_ms: u32, random: u32) -> u32 {
+    random % airtime_ms.saturating_mul(10).saturating_add(1)
+}
+
 pub fn zero_hop_advert(config: &AppConfig, timestamp: u32) -> Option<Vec<u8>> {
     advert(config, RouteType::Direct, timestamp)
 }
@@ -232,4 +238,18 @@ fn is_zero_hop(packet: &Packet) -> bool {
         return false;
     };
     packet.route_type.is_direct() && path.hop_count() == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn response_delay_spans_ten_airtimes() {
+        assert_eq!(response_delay_ms(400, 0), 0);
+        assert_eq!(response_delay_ms(400, 4_000), 4_000);
+        assert_eq!(response_delay_ms(400, 4_001), 0);
+        assert_eq!(response_delay_ms(0, u32::MAX), 0);
+        let _ = response_delay_ms(u32::MAX, u32::MAX);
+    }
 }
