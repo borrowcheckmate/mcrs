@@ -199,6 +199,12 @@ fn official_table() {
             ("Official", &[Firmware::Official]),
             ("Half of each", &[Firmware::Official, Firmware::Ours]),
             ("This fork", &[Firmware::Ours]),
+            ("Official, Dutch setup", &[Firmware::OfficialDutch]),
+            ("This fork, Dutch setup", &[Firmware::OursDutch]),
+            (
+                "Half of each, Dutch setup",
+                &[Firmware::OfficialDutch, Firmware::OursDutch],
+            ),
         ]
     };
     let mut text = String::new();

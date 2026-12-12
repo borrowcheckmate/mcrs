@@ -1,7 +1,7 @@
 //! Checks that the official repeater behaves in the simulator, and compares it
 //! with ours. `tools/compare-official.sh` runs these.
 use crate::{
-    all_linked, group_text, hops,
+    all_linked, group_text, hops, only_its_regions_are_repeated,
     sim::{
         Firmware, Mesh,
         official::{files_after, new_prefs, write_nrf_file},
@@ -27,6 +27,51 @@ fn floods_cross_a_line_once() {
             let sent = mesh.sent_by(node);
             assert_eq!(sent.len(), 1, "{firmware:?} node {node}");
             assert_eq!(hops(&sent[0]), node + 1);
+        }
+    }
+}
+
+#[test]
+fn regions_work_on_both() {
+    only_its_regions_are_repeated(&[Firmware::OfficialDutch]);
+    only_its_regions_are_repeated(&[Firmware::OursDutch, Firmware::OfficialDutch]);
+    only_its_regions_are_repeated(&[Firmware::OfficialDutch, Firmware::OursDutch]);
+}
+
+#[test]
+fn its_dutch_setup_is_ours() {
+    let commands: Vec<_> = include_str!("dutch.txt").lines().collect();
+    let files = files_after([7; 32], &commands, &FILES[..3]);
+    let files = OfficialFiles {
+        identity: &files[0],
+        prefs: &files[1],
+        regions: &files[2],
+        ..Default::default()
+    };
+    let text = AppConfig::import_official(&files)
+        .unwrap()
+        .0
+        .export_config(false);
+    let ours = [
+        include_str!("../../../../profiles/defaults.conf"),
+        include_str!("../../../../profiles/new-repeater.conf"),
+    ];
+    let mesh_settings = [
+        "radio.duty_cycle_percent=",
+        "flood.",
+        "advert.",
+        "path.",
+        "loop.",
+        "multi.",
+        "region.",
+    ];
+    for line in ours.iter().flat_map(|file| file.lines()) {
+        // Capture is off on both, and it has no setting for it.
+        if line != "region.capture=false" && mesh_settings.iter().any(|key| line.starts_with(key)) {
+            assert!(
+                text.lines().any(|found| found == line),
+                "{line} not in\n{text}"
+            );
         }
     }
 }
