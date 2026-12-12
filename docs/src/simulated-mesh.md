@@ -70,6 +70,12 @@ A phone sends messages into the village, with both firmwares on the Dutch setup.
 transmitter at the other end spams. The numbers are the share of real messages that reached
 the repeaters.
 
+The cases of the chart in the README are measured again after every change:
+
+{{#include performance.md}}
+
+More cases, updated by hand, so they can be older than the table above:
+
 | Real a minute | Spam a minute | Official | This fork |
 | --- | --- | --- | --- |
 | 10 | none | 99.8% | 99.9% |
