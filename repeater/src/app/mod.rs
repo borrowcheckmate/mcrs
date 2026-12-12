@@ -1189,6 +1189,9 @@ async fn handle_rx_event<P: Platform, S: Storage>(context: &AppContext<P, S>, ev
                     event.received_at_ms,
                 )
                 .await;
+            // Check first: handling the packet can end the session needed to decrypt it.
+            let is_final_destination = protocol_packet.route_type.is_flood()
+                && cli::is_for_this_node(&protocol_packet, context).await;
             if let Some(response) = cli::handle_remote_packet(&protocol_packet, context).await {
                 debug!("Remote response: queueing {} bytes", response.len());
 
@@ -1212,7 +1215,10 @@ async fn handle_rx_event<P: Platform, S: Storage>(context: &AppContext<P, S>, ev
                     error!("Discovery response: outbound queue full");
                 }
             }
-            apply_repeater_rules(context, protocol_packet, event.snr_quarters, &node_hash).await;
+            if !is_final_destination {
+                apply_repeater_rules(context, protocol_packet, event.snr_quarters, &node_hash)
+                    .await;
+            }
         }
         Err(error) => {
             context.record_packet_error();
@@ -1324,6 +1330,17 @@ where
     context.record_packet_sent();
     if let Ok(packet) = Packet::decode(&queued.packet) {
         increment_route_counter(packet.route_type, &context.sent_direct, &context.sent_flood);
+        // Forwards are already tracked. Record our own floods too, so that echoes
+        // from neighbours are not repeated.
+        if queued.dedup_signature.is_none()
+            && packet.route_type.is_flood()
+            && let Ok(signature) = packet.dedup_signature()
+        {
+            context
+                .seen_packets
+                .borrow_mut()
+                .touch(signature, context.platform.now_millis());
+        }
     }
 
     #[cfg(feature = "mqtt")]
@@ -1605,6 +1622,12 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
     ) {
         return ForwardDecision::Drop("not flood routed");
     }
+    // Our adverts can return late or rescoped, which the duplicate cache misses.
+    if let Payload::Advert(advert) = &packet.payload
+        && advert.public_key == context.public_key().await
+    {
+        return ForwardDecision::DoNotForward;
+    }
 
     let captured = if packet.route_type == RouteType::Flood {
         match context
@@ -1837,7 +1860,59 @@ enum ForwardDecision {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        crypto::tests::{TestPlatform, login_request, ready},
+        *,
+    };
+    use crate::platform::{NoStorage, ReceivedPacket};
+
+    struct TestRadio;
+
+    impl crate::platform::Radio for TestRadio {
+        async fn start(&mut self, _: config::RadioConfig) -> Result<(), ()> {
+            Ok(())
+        }
+        async fn start_receive(&mut self) -> Result<(), ()> {
+            Ok(())
+        }
+        async fn wait_for_irq(&mut self) -> Result<(), ()> {
+            Ok(())
+        }
+        async fn read_received(
+            &mut self,
+            _: &mut [u8],
+            _: u64,
+        ) -> Result<Option<ReceivedPacket>, ()> {
+            Ok(None)
+        }
+        async fn channel_status(&mut self, _: u64) -> Result<ChannelStatus, ()> {
+            Ok(ChannelStatus::Clear)
+        }
+        async fn sample_noise_floor(&mut self) -> Option<i16> {
+            None
+        }
+        async fn transmit(&mut self, _: &[u8]) -> Result<(), ()> {
+            Ok(())
+        }
+        async fn shutdown(&mut self) -> Result<(), ()> {
+            Ok(())
+        }
+    }
+
+    fn test_context() -> AppContext<TestPlatform, NoStorage> {
+        let config = config::AppConfig::generated_defaults([1; 32]);
+        AppContext::new(TestPlatform, config, NoStorage)
+    }
+
+    fn receive(context: &AppContext<TestPlatform, NoStorage>, packet: &Packet) {
+        let event = RxEvent {
+            payload: packet.encode().unwrap(),
+            rssi: 0,
+            snr_quarters: 0,
+            received_at_ms: 100,
+        };
+        ready(handle_rx_event(context, event));
+    }
 
     fn ack_packet(size: usize, len: usize, remaining: Option<u8>) -> Packet {
         let hash = alloc::vec![0x42; len];
@@ -1941,6 +2016,55 @@ mod tests {
             assert_eq!(mode.as_str(), name);
         }
         assert_eq!(LoopDetection::parse("unknown"), None);
+    }
+
+    #[test]
+    fn does_not_forward_own_adverts() {
+        for (seed, forwards) in [(1, 0), (2, 1)] {
+            let context = test_context();
+            let sender = config::AppConfig::generated_defaults([seed; 32]);
+            let advert = discovery::flood_advert(&sender, 10).unwrap();
+            receive(&context, &Packet::decode(&advert).unwrap());
+            assert_eq!(context.pending_forwards.borrow().len(), forwards);
+        }
+    }
+
+    #[test]
+    fn does_not_forward_floods_for_this_node() {
+        let identity =
+            |seed| identity::Identity::from_private_key(identity::PrivateKey::Seed(seed));
+        let sender = identity([2; 32]);
+        for (server, forwards) in [([1; 32], 0), ([3; 32], 1)] {
+            let context = test_context();
+            let path = Path::new(HashSize::One, alloc::vec![0x42]).unwrap();
+            let request = login_request(&identity(server), &sender, RouteType::Flood, path, 10);
+            // The second copy is rejected as a replay, but is still ours.
+            for _ in 0..2 {
+                receive(&context, &request);
+                assert_eq!(context.pending_forwards.borrow().len(), forwards);
+            }
+        }
+    }
+
+    #[test]
+    fn does_not_forward_echoes_of_own_floods() {
+        let context = test_context();
+        let mut packet = ack_packet(1, 4, None);
+        packet.route_type = RouteType::Flood;
+        packet.path = RoutePath::Normal(Path::empty());
+        context.enqueue_outbound(packet.encode().unwrap()).unwrap();
+        ready(transmit_eligible_outbound(
+            &mut TestRadio,
+            &context,
+            ready(context.with_config(|config| config.radio())),
+            &mut AirtimeBudget::new(100, 100),
+        ));
+        assert_eq!(context.sent_flood.load(Ordering::Relaxed), 1);
+
+        packet.append_flood_hop(&[0x42; 4]).unwrap();
+        receive(&context, &packet);
+        assert_eq!(context.pending_forwards.borrow().len(), 0);
+        assert_eq!(context.duplicates_flood.load(Ordering::Relaxed), 1);
     }
 
     #[test]

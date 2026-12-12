@@ -295,6 +295,29 @@ pub async fn handle_remote_packet<P: Platform, S: Storage>(
     reply.encode().ok()
 }
 
+/// Whether a packet is encrypted for this node, rather than for another node
+/// that shares our one-byte destination hash.
+pub async fn is_for_this_node<P: Platform, S: Storage>(
+    packet: &Packet,
+    context: &AppContext<P, S>,
+) -> bool {
+    match &packet.payload {
+        Payload::AnonymousRequest(payload) => {
+            context
+                .with_identity(|identity| {
+                    super::crypto::decrypt_anonymous_request(payload, identity).is_some()
+                })
+                .await
+        }
+        Payload::Path(payload) | Payload::Request(payload) | Payload::TextMessage(payload) => {
+            decrypt_authenticated_payload(payload, context, context.platform.now_millis())
+                .await
+                .is_some()
+        }
+        _ => false,
+    }
+}
+
 async fn handle_anonymous_request<P: Platform, S: Storage>(
     packet: &Packet,
     payload: &mcrs_protocol::AnonymousRequestPayload,
