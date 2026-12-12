@@ -310,7 +310,8 @@ impl Platform for SimPlatform {
     }
 
     fn memory_profile(&self) -> MemoryProfile {
-        MemoryProfile::new(0, 16, 32, 32, 256)
+        // As many seen packets as the board with the fewest.
+        MemoryProfile::new(0, 16, 32, 32, 1024)
     }
 
     fn identity_seed(&self) -> [u8; 32] {

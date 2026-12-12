@@ -52,7 +52,8 @@ const BATTERY_ADC_SAMPLES: u32 = 8;
 // calibrated result here matches the raw 10-bit ADC voltage term used by
 // upstream, so the same board multiplier is still required.
 const BATTERY_DIVIDER_SCALE_MILLI: u32 = 5420;
-pub(crate) const MEMORY_PROFILE: MemoryProfile = MemoryProfile::new(160 * 1024, 8, 16, 64, 256);
+// Fewer seen packets than on nRF: this heap also holds Wi-Fi and TLS connections.
+pub(crate) const MEMORY_PROFILE: MemoryProfile = MemoryProfile::new(160 * 1024, 8, 16, 64, 1024);
 pub(crate) const STORAGE_LAYOUT: mcrs_repeater::platform::storage::Layout =
     mcrs_repeater::platform::storage::Layout {
         partition_label: "meshcore",

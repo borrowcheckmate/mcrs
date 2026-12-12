@@ -189,12 +189,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             sleep_requested: Signal::new(),
             periodic_changed: Signal::new(),
             lowvoltage_changed: Signal::new(),
-            // Only newer packets push one out, as in the official firmware. With a
-            // time limit, anyone could replay a recorded flood once it had passed.
-            seen_packets: RefCell::new(SeenPacketCache::new_with_capacity(
-                u64::MAX,
-                memory.seen_packet_cache_len,
-            )),
+            seen_packets: RefCell::new(SeenPacketCache::new(memory.seen_packet_cache_len)),
             pending_forwards: RefCell::new(Vec::with_capacity(
                 memory.outbound_queue_len.min(OUTBOUND_QUEUE_CAPACITY),
             )),
@@ -691,9 +686,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
         if self.pending_forwards.borrow().contains(&signature) {
             return true;
         }
-        self.seen_packets
-            .borrow_mut()
-            .contains(signature, self.platform.now_millis())
+        self.seen_packets.borrow().contains(signature)
     }
 
     fn reserve_forward(&self, signature: [u8; 8]) -> Result<bool, OutboundError> {
@@ -718,9 +711,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             self.pending_forwards.borrow_mut().remove(index);
         }
         if transmitted {
-            self.seen_packets
-                .borrow_mut()
-                .touch(signature, self.platform.now_millis());
+            self.seen_packets.borrow_mut().touch(signature);
         }
     }
 
@@ -1391,10 +1382,7 @@ where
             && packet.route_type.is_flood()
             && let Ok(signature) = packet.dedup_signature()
         {
-            context
-                .seen_packets
-                .borrow_mut()
-                .touch(signature, context.platform.now_millis());
+            context.seen_packets.borrow_mut().touch(signature);
         }
     }
 

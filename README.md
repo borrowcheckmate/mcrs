@@ -121,19 +121,25 @@ the repeaters.
 | 19 | none | 95.1% | 95.8% |
 | 30 | none | 77.2% | 81.4% |
 | 5 | 25 junk messages | 58.7% | 64.2% |
-| 5 | 25 replayed messages | 61.0% | 65.6% |
+| 5 | 25 replays of 500 messages | 61.0% | 99.1% |
+| 5 | 25 replays of 6 hours | 61.0% | 66.9% |
 | 5 | 25 adverts of one node | 83.7% | 86.4% |
 | 5 | 100 junk messages | 49.3% | 50.1% |
-| 5 | 100 replayed messages | 47.1% | 48.5% |
+| 5 | 100 replays of 500 messages | 48.3% | 93.5% |
+| 5 | 100 replays of 6 hours | 47.1% | 57.3% |
 | 5 | 100 adverts of one node | 71.5% | 72.8% |
 
-* **Neither firmware protects against spam.** One transmitter that keeps to the duty cycle,
+* **Neither firmware protects against junk.** One transmitter that keeps to the duty cycle,
   about 25 packets a minute, costs this fork a third of the messages.
-* **Replays do as much harm as junk.** A repeater forgets a packet after 256 newer ones, or
-  160 on the official firmware, and then repeats it again.
+* **This fork doesn't repeat recent messages that are sent again.** It remembers the last
+  2048 packets on nRF boards and 1024 on ESP32 boards, the official firmware 160. The
+  simulated repeaters remember 1024, over 3 hours at 5 messages a minute. What is still
+  lost to 500 replayed messages is lost to the spammer's own transmissions.
+* **A longer recording still gets through.** A repeater forgets the oldest packet first, and
+  each replay that it repeats pushes out another. 6 hours here is about 2000 messages.
 * Adverts of ever new nodes do about the same as adverts of one node. Nothing limits either.
-* This fork does a little better, probably because its packets are shorter. At 100 a minute
-  little is left of that, and under replays its messages take longer: 2.5 s against 1.8 s.
+* Under junk and adverts this fork does a little better, probably because its packets are
+  shorter. At 100 a minute little is left of that.
 * Both keep 95% up to 19 messages a minute, of the rates tested. Collisions lose messages
   before the duty cycle does, which in theory allows 32 a minute here and 26 on the official one.
 

@@ -30,6 +30,8 @@ protocol/         MeshCore packets: encoding and decoding
 
 `AppContext` in `app/mod.rs` is the state they share: configuration, queues, seen packets, neighbours and counters.
 
+Seen packets are the signatures of the last packets a repeater repeated or sent, so that it doesn't repeat one again. Only newer ones push them out, never time. Their memory is taken once at the start, and each platform's `MemoryProfile` says how many it holds.
+
 Other modules in `app/`:
 
 | Module | Purpose |

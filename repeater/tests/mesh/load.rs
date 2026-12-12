@@ -27,8 +27,8 @@ pub enum Attack {
     Advert,
     /// Adverts of ever new nodes.
     Nodes,
-    /// Real messages from earlier, sent again.
-    Replay,
+    /// The newest so many real messages of earlier, sent again.
+    Replay(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -216,11 +216,12 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
                 Attack::Nodes => Some(advert(sender.count + 1, 1)),
                 // Oldest first, and round again. Twice the window old, so a replay
                 // can't pass for a slow message.
-                Attack::Replay => {
+                Attack::Replay(recording) => {
                     let old = real.partition_point(|(sent, _)| sent + 2 * load.window_ms <= now);
+                    let first = old.saturating_sub(recording);
                     (old > 0).then(|| {
-                        if replay >= old {
-                            replay = 0;
+                        if replay < first || replay >= old {
+                            replay = first;
                         }
                         replay += 1;
                         real[replay - 1].1.clone()
