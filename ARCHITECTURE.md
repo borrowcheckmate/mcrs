@@ -54,7 +54,7 @@ Settings live in `profiles/defaults.conf`. A profile chosen at build time overri
 
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
 
-Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads, at the first start when no slot is valid. `official.rs` turns the files of the official repeater into our settings, and `official/littlefs1.rs` reads its filesystem; on nRF boards both firmwares use the same flash pages. The first slots overwrite the old files, so on nRF boards the settings go to a spare slot outside those pages first, which is erased afterwards. On ESP32 the first slot is one that the old filesystem doesn't need to read them, and ESP32 boards don't take over the official firmware's settings yet.
+Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads, at the first start when no slot is valid. `official.rs` turns the files of the official repeater into our settings, and `official/littlefs1.rs` and `official/spiffs.rs` read its filesystem. On nRF boards both firmwares use the same flash pages. The first slots overwrite the old files, so on nRF boards the settings go to a spare slot outside those pages first, which is erased afterwards. On ESP32 the first slot is one that the old filesystem doesn't need to read them. The official firmware keeps its files outside our partitions there, at a place that depends on the flash size; `platform/esp32` passes it on, they are only read, and our full image doesn't reach them.
 
 ## platform
 

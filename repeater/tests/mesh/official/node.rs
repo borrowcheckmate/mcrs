@@ -24,6 +24,14 @@ struct Node {
 
 unsafe extern "C" {
     fn littlefs1_write(disk: *mut u8, path: *const c_char, data: *const u8, len: usize) -> i32;
+    fn spiffs_put(
+        disk: *mut u8,
+        len: u32,
+        path: *const c_char,
+        data: *const u8,
+        size: usize,
+        changes: i32,
+    ) -> i32;
     fn official_new(seed: *const u8, random: u32) -> *mut Node;
     fn official_delete(node: *mut Node);
     fn official_command(node: *mut Node, line: *const c_char);
@@ -80,6 +88,31 @@ pub fn write_nrf_file(disk: &mut [u8], name: &str, data: &[u8]) {
     let error =
         unsafe { littlefs1_write(disk.as_mut_ptr(), name.as_ptr(), data.as_ptr(), data.len()) };
     assert_eq!(error, 0);
+}
+
+/// Replaces or removes a file as it does on ESP32 boards. `disk` is a SPIFFS
+/// partition. With `changes` the power fails after that many writes and erases,
+/// and this is false.
+pub fn put_esp_file(
+    disk: &mut [u8],
+    path: &str,
+    data: Option<&[u8]>,
+    changes: Option<i32>,
+) -> bool {
+    let path = CString::new(path).unwrap();
+    let (bytes, size) = data.map_or((std::ptr::null(), 0), |data| (data.as_ptr(), data.len()));
+    let result = unsafe {
+        spiffs_put(
+            disk.as_mut_ptr(),
+            disk.len() as u32,
+            path.as_ptr(),
+            bytes,
+            size,
+            changes.unwrap_or(-1),
+        )
+    };
+    assert!(result >= 0, "{path:?}");
+    result == 0
 }
 
 /// What it makes of settings in its old format.

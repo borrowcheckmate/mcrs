@@ -2,16 +2,24 @@
 
 Your repeater has a private key, which is its identity. Without that key it comes back as a new node.
 
-- **nRF boards** (RAK4631, Solar P1, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS. This has only been tested in simulation, not on a real board.
-- **Heltec V3, V4 and WSL3** lose both: the full image erases them. Keeping them is [being worked on](https://github.com/borrowcheckmate/mcrs/issues/18).
+- **nRF boards** (RAK4631, Solar P1, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS.
+- **Heltec V3, V4 and WSL3** do the same, when you install the `-merged.bin` file over USB **without erasing the flash first**. Do not choose "erase" in a flash tool.
+
+This has only been tested in simulation, not on a real board.
+
+If MCRS ran on a Heltec board before, its settings from then are still there, and MCRS uses those instead of the official ones. To take over the official ones, remove them first:
+
+```sh
+espflash erase-region 0x620000 0x40000
+```
+
+Do not install MCRS on a Heltec board through the update page of the official firmware. That leaves no room for settings: MCRS would start with a new identity every time.
 
 Not everything can be taken over. The list below shows what is kept and what is not. After switching, check the settings with `export config`.
 
 So always make a backup first. You need a USB cable and a computer.
 
 ## What is taken over
-
-This is for nRF boards only.
 
 Kept, when the value fits what MCRS allows:
 
@@ -47,14 +55,14 @@ If one value is outside what MCRS allows, only that setting is left out and MCRS
 
 When files are damaged or missing:
 
-- **The key file is damaged, or does not match its public key:** nothing is kept. MCRS starts with a new identity and erases the official firmware's files. The repeater comes back as a new node.
+- **The key file is damaged, or does not match its public key:** nothing is kept. MCRS starts with a new identity, and the repeater comes back as a new node. On nRF boards this also erases the official firmware's files.
 - **`prefs.json` is damaged or cut off:** the settings before the damage are kept. The rest are not.
 - **`prefs.json` is missing:** the settings of an older firmware are read instead. They are fewer.
 - **The regions or contacts file cannot be read:** its settings are not kept.
 - **A region name is damaged:** that region is left out. The others are kept.
 - **There are more regions or admins than fit:** the extra ones are left out. The settings have room for about 4 KB.
 
-The official settings are kept until MCRS has saved them, so a power cut during the switch does not lose them.
+A power cut during the switch does not lose the settings. On nRF boards the official files are kept until MCRS has saved them. On Heltec boards MCRS only reads them, and they stay on the board.
 
 MCRS writes the list of what was not kept to its debug log, not to the console. Check the result with `export config` and your backup.
 
@@ -81,7 +89,7 @@ get lat
 get lon
 ```
 
-After installing MCRS, set the key and restart. Then set the rest. On nRF boards the first start already takes these over, so these steps are for Heltec boards, or for a value that was not kept (see the list above).
+The first start of MCRS takes these over, so you only need the steps below for a value that was not kept (see the list above), or when the flash was erased. Set the key and restart. Then set the rest.
 
 ```text
 set prv.key <the 128 characters>
@@ -93,3 +101,4 @@ reboot
 - Anyone with the private key can pretend to be your repeater. Keep the backup private.
 - Never run two repeaters with the same key at once.
 - To go back, install the official firmware and give it the same key with `set prv.key`.
+- On Heltec boards the official firmware's files, with the key, stay on the board, also after `erase config`. Before you give a board away, [erase the whole flash](install.md#erase-everything).

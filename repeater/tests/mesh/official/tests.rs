@@ -4,14 +4,18 @@ use crate::{
     all_linked, group_text, hops, only_its_regions_are_repeated,
     sim::{
         Firmware, Mesh,
-        official::{files_after, new_prefs, write_nrf_file},
+        official::{files_after, new_prefs, put_esp_file, write_nrf_file},
     },
 };
+use embedded_storage::nor_flash::{ErrorType, NorFlash, ReadNorFlash};
 use mcrs_protocol::{ControlMessage, Payload};
-use mcrs_repeater::app::{
-    config::AppConfig,
-    discovery::discover_neighbours_request,
-    official::{OfficialFiles, littlefs1},
+use mcrs_repeater::{
+    app::{
+        config::AppConfig,
+        discovery::discover_neighbours_request,
+        official::{OfficialFiles, littlefs1, spiffs},
+    },
+    platform::storage,
 };
 
 const MIXES: [&[Firmware]; 2] = [&[Firmware::Official], &[Firmware::Ours, Firmware::Official]];
@@ -291,6 +295,82 @@ fn its_nrf_files_are_found() {
     assert!(littlefs1::read(&disk, "missing").is_err());
 }
 
+/// `official-esp.img` is for the tests that run without the official code. It
+/// is a partition of only eight blocks, where the boards have hundreds.
+#[test]
+fn its_esp32_files_are_found() {
+    let regions: Vec<_> = (0..20)
+        .map(|index| format!("region put nl-{index}"))
+        .collect();
+    let mut commands = vec!["set name Dak", "region default nl-3", "region denyf *"];
+    commands.splice(1..1, regions.iter().map(String::as_str));
+    commands.push("region save");
+    let files = files_after([7; 32], &commands, &FILES[..3]);
+    let mut disk = vec![0xff; 8 * 4096];
+    let read = |disk: &[u8], name: &str| {
+        spiffs::read(&mut Disk(disk.to_vec()), 0, disk.len() as u32, name)
+    };
+    // Often enough that it has to erase blocks, next to a file that stays.
+    for round in 0..40 {
+        put_esp_file(&mut disk, "/packet_log", Some(&[round; 700]), None);
+        for (name, file) in FILES.iter().zip(&files) {
+            put_esp_file(&mut disk, name, Some(file), None);
+        }
+    }
+    put_esp_file(&mut disk, "/packet_log", None, None);
+    for (name, file) in FILES.iter().zip(&files) {
+        assert_eq!(&read(&disk, name).unwrap(), file, "{name}");
+    }
+    assert!(read(&disk, "/packet_log").is_err());
+    let image = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/official-esp.img");
+    let used = disk.iter().rposition(|byte| *byte != 0xff).unwrap() + 1;
+    if std::env::var_os("UPDATE_IMAGE").is_some() {
+        std::fs::write(image, &disk[..used]).unwrap();
+    }
+    assert!(std::fs::read(image).unwrap() == disk[..used]);
+
+    // Sizes around the ends of pages.
+    let contents = |size: usize, round: usize| -> Vec<u8> {
+        (0..size).map(|at| (at * 7 + round) as u8).collect()
+    };
+    for round in 0..3 {
+        for size in (0..40).chain(240..270).chain([501, 502, 503, 5000]) {
+            let file = contents(size, round);
+            let name = format!("/file{}", size % 3);
+            put_esp_file(&mut disk, &name, Some(&file), None);
+            assert_eq!(read(&disk, &name).unwrap(), file, "{size}");
+        }
+    }
+
+    // A power cut during each write and erase of a replacement. The file then
+    // has the start of the new contents, or what the old one had, and the other
+    // files are whole.
+    let new = contents(1500, 9);
+    for round in 0..30 {
+        let old = contents(1200, round);
+        put_esp_file(&mut disk, "/prefs.json", Some(&old), None);
+        for changes in 0.. {
+            let mut cut = disk.clone();
+            let done = put_esp_file(&mut cut, "/prefs.json", Some(&new), Some(changes));
+            let found = read(&cut, "/prefs.json").unwrap_or_default();
+            assert!(
+                new.starts_with(&found) || old.starts_with(&found),
+                "{round} {changes}"
+            );
+            assert!(!done || found == new);
+            assert_eq!(
+                read(&cut, "/identity/_main.id").unwrap(),
+                files[0],
+                "{round} {changes}"
+            );
+            if done {
+                break;
+            }
+        }
+        put_esp_file(&mut disk, "/packet_log", Some(&contents(900, round)), None);
+    }
+}
+
 /// It converts its old file to the new one, so both have to mean the same.
 #[test]
 fn its_old_settings_are_read_the_same() {
@@ -344,5 +424,39 @@ fn its_old_settings_are_read_the_same() {
                 "{len}: {line}"
             );
         }
+    }
+}
+
+/// A SPIFFS partition for the reader.
+struct Disk(Vec<u8>);
+
+impl ErrorType for Disk {
+    type Error = storage::Error;
+}
+
+impl ReadNorFlash for Disk {
+    const READ_SIZE: usize = 1;
+
+    fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), storage::Error> {
+        let at = offset as usize;
+        bytes.copy_from_slice(&self.0[at..at + bytes.len()]);
+        Ok(())
+    }
+
+    fn capacity(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl NorFlash for Disk {
+    const WRITE_SIZE: usize = 4;
+    const ERASE_SIZE: usize = 4096;
+
+    fn erase(&mut self, _: u32, _: u32) -> Result<(), storage::Error> {
+        Err(storage::Error::Io)
+    }
+
+    fn write(&mut self, _: u32, _: &[u8]) -> Result<(), storage::Error> {
+        Err(storage::Error::Io)
     }
 }

@@ -63,7 +63,7 @@ heltec-v3-full-bin: heltec-v3-build | $(DIST_DIR)
 		--flash-mode $(HELTEC_V3_FLASH_MODE) \
 		--flash-freq $(HELTEC_V3_FLASH_FREQ) \
 		--partition-table $(HELTEC_PARTITIONS) \
-		--merge \
+		--merge --skip-padding \
 		$(HELTEC_V3_ELF) \
 		../../$(DIST_DIR)/mcrs-heltec-v3$(PROFILE_SUFFIX)-$(VERSION)-merged.bin
 
@@ -93,7 +93,7 @@ heltec-v4-full-bin: heltec-v4-build | $(DIST_DIR)
 		--flash-mode $(HELTEC_V4_FLASH_MODE) \
 		--flash-freq $(HELTEC_V4_FLASH_FREQ) \
 		--partition-table $(HELTEC_PARTITIONS) \
-		--merge \
+		--merge --skip-padding \
 		$(HELTEC_V4_ELF) \
 		../../$(DIST_DIR)/mcrs-heltec-v4$(PROFILE_SUFFIX)-$(VERSION)-merged.bin
 
@@ -123,7 +123,7 @@ heltec-wsl3-full-bin: heltec-wsl3-build | $(DIST_DIR)
 		--flash-mode $(HELTEC_WSL3_FLASH_MODE) \
 		--flash-freq $(HELTEC_WSL3_FLASH_FREQ) \
 		--partition-table $(HELTEC_PARTITIONS) \
-		--merge \
+		--merge --skip-padding \
 		$(HELTEC_WSL3_ELF) \
 		../../$(DIST_DIR)/mcrs-heltec-wsl3$(PROFILE_SUFFIX)-$(VERSION)-merged.bin
 
