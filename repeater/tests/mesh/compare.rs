@@ -1,7 +1,7 @@
 //! Measures the viewer's scenes over many seeds, to compare two versions of the
 //! repeater. `tools/compare-mesh.sh` runs both and prints the table.
 use crate::{
-    sim::Outcome,
+    sim::{Firmware, Outcome},
     viewer::{SCENES, Scene},
 };
 use mcrs_protocol::{Packet, Payload};
@@ -24,8 +24,8 @@ struct Message {
 
 /// Percentage delivered, seconds until the last delivery of a message, receptions
 /// lost to overlapping transmissions, and seconds of airtime the repeaters used.
-fn measure(scene: &Scene, seed: u32) -> [f64; 4] {
-    let (mesh, _) = scene.play(seed);
+fn measure(scene: &Scene, firmware: &[Firmware], seed: u32) -> [f64; 4] {
+    let (mesh, _) = scene.play(firmware, seed);
     let transmitter = scene.transmitter();
     let sent = mesh.world.sent.borrow();
     let mut messages = BTreeMap::new();
@@ -97,10 +97,28 @@ impl Average {
         }
     }
 
+    fn show(self, metric: usize) -> String {
+        match metric {
+            0 => format!("{:.1}%", self.mean),
+            1 if self.mean == 0.0 => "–".to_owned(),
+            2 => format!("{:.1}", self.mean),
+            _ => format!("{:.1} s", self.mean),
+        }
+    }
+
     /// Whether chance is an unlikely explanation for the difference.
     fn clearly_differs(self, other: Self) -> bool {
         (self.mean - other.mean).abs() > 3.0 * self.error.hypot(other.error)
     }
+}
+
+fn averages(scene: &Scene, firmware: &[Firmware]) -> [Average; 4] {
+    let runs: Vec<_> = (0..RUNS)
+        .map(|seed| measure(scene, firmware, seed))
+        .collect();
+    std::array::from_fn(|metric| {
+        Average::of(&runs.iter().map(|run| run[metric]).collect::<Vec<_>>())
+    })
 }
 
 type Results = Vec<[Average; 4]>;
@@ -136,13 +154,7 @@ fn table(before: &Results, after: &Results) -> String {
     for ((scene, before), after) in SCENES.iter().zip(before).zip(after) {
         write!(text, "\n| {} |", scene.name).unwrap();
         for (metric, (before, after)) in before.iter().zip(after).enumerate() {
-            let show = |average: &Average| match metric {
-                0 => format!("{:.1}%", average.mean),
-                1 if average.mean == 0.0 => "–".to_owned(),
-                2 => format!("{:.1}", average.mean),
-                _ => format!("{:.1} s", average.mean),
-            };
-            let (old, new) = (show(before), show(after));
+            let (old, new) = (before.show(metric), after.show(metric));
             if before.clearly_differs(*after) {
                 write!(text, " **{old} → {new}** |").unwrap();
             } else if old != new {
@@ -165,12 +177,7 @@ fn compare() {
     };
     let after: Results = SCENES
         .iter()
-        .map(|scene| {
-            let runs: Vec<_> = (0..RUNS).map(|seed| measure(scene, seed)).collect();
-            std::array::from_fn(|metric| {
-                Average::of(&runs.iter().map(|run| run[metric]).collect::<Vec<_>>())
-            })
-        })
+        .map(|scene| averages(scene, &[Firmware::Ours]))
         .collect();
     let text = match std::env::var("MESH_BEFORE") {
         Ok(path) => table(&from_text(&std::fs::read_to_string(path).unwrap()), &after),
@@ -179,10 +186,38 @@ fn compare() {
     std::fs::write(output, text).unwrap();
 }
 
+/// Writes a table of this firmware and the official one to `MESH_AFTER`. When
+/// it is built with the official settings, only the rows for that.
+#[cfg(official)]
+#[test]
+#[ignore = "run by tools/compare-official.sh"]
+fn official_table() {
+    let setups: &[(&str, &[Firmware])] = if cfg!(mcrs_profile) {
+        &[("This fork, official settings", &[Firmware::Ours])]
+    } else {
+        &[
+            ("Official", &[Firmware::Official]),
+            ("Half of each", &[Firmware::Official, Firmware::Ours]),
+            ("This fork", &[Firmware::Ours]),
+        ]
+    };
+    let mut text = String::new();
+    for scene in &SCENES {
+        for (name, firmware) in setups {
+            write!(text, "| {} | {name} |", scene.name).unwrap();
+            for (metric, average) in averages(scene, firmware).into_iter().enumerate() {
+                write!(text, " {} |", average.show(metric)).unwrap();
+            }
+            text.push('\n');
+        }
+    }
+    std::fs::write(std::env::var("MESH_AFTER").unwrap(), text).unwrap();
+}
+
 #[test]
 fn a_perfect_run_delivers_everything() {
     let line = SCENES.iter().find(|scene| scene.name == "Line").unwrap();
-    let [delivered, seconds, collisions, airtime] = measure(line, 1);
+    let [delivered, seconds, collisions, airtime] = measure(line, &[Firmware::Ours], 1);
     assert_eq!((delivered, collisions), (100.0, 0.0));
     assert!(airtime > 0.0 && seconds > airtime / 4.0);
 }

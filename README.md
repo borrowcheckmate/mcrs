@@ -1,5 +1,10 @@
 # MCRS
 
+<p align="center">
+  <img src=".github/mesh.svg" width="640" alt="Animation of one message spreading through twelve simulated repeaters">
+</p>
+<p align="center"><em>One message crossing twelve repeaters, recorded from the real repeater code in our <a href="#simulated-mesh">simulated mesh</a>.</em></p>
+
 MCRS is an alternative and somewhat opinionated MeshCore repeater firmware written in
 Rust using Embassy. It is designed to be fully protocol-compatible with the existing
 MeshCore network and devices, but with several notable improvements over the official
@@ -34,14 +39,47 @@ Differences from upstream v0.3.2:
 * A repeater does not repeat its own floods or floods addressed to it.
 * Discovery replies are sent after a random delay, so that neighbours don't all answer at
   once. Discovery and anonymous replies are rate limited.
-* Complete repeaters run together on a simulated radio channel in the tests, and every run
-  can be [played back in a browser](CONTRIBUTING.md#simulated-mesh).
+* Changes are tested on a [simulated mesh](#simulated-mesh), also against the official firmware.
 
 These changes are tested in simulation, but not yet on hardware.
 
 `main` follows upstream and `develop` is where this fork is developed. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [ARCHITECTURE.md](ARCHITECTURE.md)
 for the layout.
+
+### Simulated mesh
+
+Testing a mesh normally takes a lot of radios and patience. Here, complete repeaters run
+together on a simulated radio channel: minutes of traffic take milliseconds, and every run
+can be repeated exactly and [played back in a browser](CONTRIBUTING.md#simulated-mesh). Each
+pull request shows what it does to the mesh, before and after.
+
+It also runs the official MeshCore repeater, built from its own unmodified code. These are
+averages of 200 runs, against version 1.19.0:
+
+| Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
+| --- | --- | --- | --- | --- | --- |
+| Village, 12 repeaters | Official | 99.8% | 4.0 s | 47.1 | 19.4 s |
+| | This fork, same settings | 99.9% | 3.5 s | 53.7 | 15.9 s |
+| | This fork, own defaults | 99.6% | 4.6 s | 53.0 | 23.5 s |
+| | Half of each | 99.6% | 4.4 s | 47.7 | 21.4 s |
+| Line, 4 repeaters | Official | 100% | 3.1 s | 0 | 1.6 s |
+| | This fork, same settings | 100% | 2.2 s | 0 | 1.2 s |
+| | This fork, own defaults | 100% | 2.5 s | 0 | 1.7 s |
+| | Half of each | 100% | 2.9 s | 0 | 1.7 s |
+
+* Both firmwares deliver practically everything, also when they share a mesh.
+* With the same settings, this fork is faster and uses less airtime. The official firmware
+  waits longer before it repeats a message, which costs time but avoids some collisions. It
+  also sends a longer preamble.
+* Our defaults use more airtime, mostly because of stronger error correction (coding rate
+  4/8 instead of 4/5). That can help weak signals, which the simulation leaves out.
+* Five repeaters that can't hear each other answer a discovery request about equally well
+  with both: around 45% of the replies arrive. With upstream v0.3.2 none did.
+
+The simulation has no noise or differences in signal strength, and how the official firmware
+notices a busy channel is modelled. Read the numbers as a comparison, not as a prediction for
+a real mesh. Run it yourself with `tools/compare-official.sh`.
 
 ### Firmware size
 

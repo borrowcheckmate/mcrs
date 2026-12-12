@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Compares this firmware with the official MeshCore repeater on the simulated
+# mesh, and prints a Markdown table. It downloads the official code and the
+# encryption library that uses, and builds both unchanged. Needs git and a C++
+# compiler.
+set -eu
+cd "$(dirname "$0")/.."
+shim=$PWD/repeater/tests/mesh/official
+work=$PWD/target/official-source
+mkdir -p "$work/include" "$work/ed25519" "$work/objects"
+
+fetch() { # directory, repository, commit
+    [ "$(git -C "$work/$1" rev-parse HEAD 2>/dev/null)" = "$3" ] && return
+    rm -rf "${work:?}/$1"
+    git init --quiet "$work/$1"
+    git -C "$work/$1" fetch --quiet --depth 1 "$2" "$3"
+    git -C "$work/$1" checkout --quiet FETCH_HEAD
+}
+# repeater-v1.19.0
+fetch meshcore https://github.com/meshcore-dev/MeshCore.git a2921870ce519bc05db29e1a8aa6d717ba19624c
+fetch arduinolibs https://github.com/rweather/arduinolibs.git 37a76b8f7516568e1c575b6dc9268da1ccaac6b6
+
+for header in Arduino Stream FS LittleFS RTClib CayenneLPP; do
+    echo "#include \"$shim/arduino.h\"" > "$work/include/$header.h"
+done
+core=$work/meshcore/src
+crypto=$work/arduinolibs/libraries/Crypto
+rm -f "$work"/objects/* "$work"/ed25519/*
+# Apart, as it has a sha512 and the other library a SHA512.
+(cd "$work/ed25519" && cc -c -O2 -w -fPIC "$work"/meshcore/lib/ed25519/*.c)
+(
+    cd "$work/objects"
+    c++ -c -O2 -w -fPIC -std=c++17 -I"$work/include" -I"$crypto" \
+        "$crypto"/{AES128,AESCommon,BigNumberUtil,BlockCipher,Crypto,Curve25519,Ed25519,Hash,SHA256,SHA512}.cpp
+    # The radio settings are those of its platformio.ini and default build. The
+    # platform only decides which files and chip features it looks for.
+    c++ -c -O2 -w -fPIC -std=c++17 -DRP2040_PLATFORM -DMAX_NEIGHBOURS=50 \
+        -DLORA_FREQ=869.618 -DLORA_BW=62.5 -DLORA_SF=8 -DLORA_CR=5 \
+        -I"$work/include" -I"$shim" -I"$core" -I"$work/meshcore/examples/simple_repeater" \
+        -I"$work/meshcore/lib/ed25519" -I"$crypto" \
+        "$core"/{Dispatcher,Identity,Mesh,Packet,Utils}.cpp \
+        "$core"/helpers/{AdvertDataHelpers,ClientACL,CommonCLI,CommonGpsPrefs,CommonRadioPrefs,ConfigSerializer,DynamicConfigSerializer,IdentityStore,RegionMap,StaticPoolPacketManager,TransportKeyStore,TxtDataHelpers}.cpp \
+        "$work/meshcore/examples/simple_repeater/MyMesh.cpp" "$shim/shim.cpp"
+)
+rm -f "$work/libofficial.a"
+ar rcs "$work/libofficial.a" "$work"/ed25519/*.o "$work"/objects/*.o
+
+case $(uname) in Darwin) runtime=c++ ;; *) runtime=stdc++ ;; esac
+export RUSTFLAGS="--cfg official -L $work -l static=official -l $runtime"
+export CARGO_TARGET_DIR=$PWD/target/official
+run() {
+    # Cargo doesn't notice a new library.
+    rm -f "$CARGO_TARGET_DIR"/release/deps/mesh-*
+    cargo test --quiet --release --locked -p mcrs-repeater --test mesh -- "$@" >&2
+}
+run official::
+MESH_AFTER=$work/defaults run --ignored official_table
+MCRS_PROFILE=$shim/settings.conf MESH_AFTER=$work/settings run --ignored official_table
+
+echo "| Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |"
+echo "| --- | --- | --- | --- | --- | --- |"
+sort "$work/defaults" "$work/settings"

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 836 493" role="img" aria-label="A message spreads through a simulated mesh of repeaters">
+<style>
+:root{--idle:#b5b3a8;--heard:#2a78d6;--link:#8884}
+@media(prefers-color-scheme:dark){:root{--idle:#5c5b57;--heard:#3987e5}}
+path{stroke:var(--link);stroke-width:1.5}
+.wave{fill:var(--heard);fill-opacity:.12;stroke:var(--heard);stroke-width:3;opacity:0}
+.node{fill:var(--idle)}
+.wave,.node{animation:8383ms linear infinite}
+@media(prefers-reduced-motion:reduce){.wave,.node{animation:none}.node{fill:var(--heard)}}
+@keyframes w12{0%,0.00%{transform:scale(0);opacity:1}4.77%{transform:scale(1);opacity:.3}6.77%,to{transform:scale(1);opacity:0}}
+@keyframes w13{0%,8.11%{transform:scale(0);opacity:1}13.01%{transform:scale(1);opacity:.3}15.01%,to{transform:scale(1);opacity:0}}
+@keyframes w14{0%,14.74%{transform:scale(0);opacity:1}19.65%{transform:scale(1);opacity:.3}21.65%,to{transform:scale(1);opacity:0}}
+@keyframes w15{0%,14.92%{transform:scale(0);opacity:1}20.22%{transform:scale(1);opacity:.3}22.22%,to{transform:scale(1);opacity:0}}
+@keyframes w16{0%,20.88%{transform:scale(0);opacity:1}26.17%{transform:scale(1);opacity:.3}28.17%,to{transform:scale(1);opacity:0}}
+@keyframes w17{0%,28.81%{transform:scale(0);opacity:1}34.10%{transform:scale(1);opacity:.3}36.10%,to{transform:scale(1);opacity:0}}
+@keyframes w18{0%,36.03%{transform:scale(0);opacity:1}41.32%{transform:scale(1);opacity:.3}43.32%,to{transform:scale(1);opacity:0}}
+@keyframes w19{0%,36.23%{transform:scale(0);opacity:1}41.52%{transform:scale(1);opacity:.3}43.52%,to{transform:scale(1);opacity:0}}
+@keyframes w20{0%,37.25%{transform:scale(0);opacity:1}42.55%{transform:scale(1);opacity:.3}44.55%,to{transform:scale(1);opacity:0}}
+@keyframes w21{0%,44.01%{transform:scale(0);opacity:1}49.30%{transform:scale(1);opacity:.3}51.30%,to{transform:scale(1);opacity:0}}
+@keyframes w22{0%,52.44%{transform:scale(0);opacity:1}57.74%{transform:scale(1);opacity:.3}59.74%,to{transform:scale(1);opacity:0}}
+@keyframes w23{0%,64.88%{transform:scale(0);opacity:1}70.18%{transform:scale(1);opacity:.3}72.18%,to{transform:scale(1);opacity:0}}
+@keyframes n0{0%,4.77%{fill:var(--idle)}5.77%,97%{fill:var(--heard)}}
+@keyframes n1{0%,4.77%{fill:var(--idle)}5.77%,97%{fill:var(--heard)}}
+@keyframes n2{0%,19.65%{fill:var(--idle)}20.65%,97%{fill:var(--heard)}}
+@keyframes n3{0%,13.01%{fill:var(--idle)}14.01%,97%{fill:var(--heard)}}
+@keyframes n4{0%,13.01%{fill:var(--idle)}14.01%,97%{fill:var(--heard)}}
+@keyframes n5{0%,26.17%{fill:var(--idle)}27.17%,97%{fill:var(--heard)}}
+@keyframes n6{0%,20.22%{fill:var(--idle)}21.22%,97%{fill:var(--heard)}}
+@keyframes n7{0%,34.10%{fill:var(--idle)}35.10%,97%{fill:var(--heard)}}
+@keyframes n8{0%,34.10%{fill:var(--idle)}35.10%,97%{fill:var(--heard)}}
+@keyframes n9{0%,41.52%{fill:var(--idle)}42.52%,97%{fill:var(--heard)}}
+@keyframes n10{0%,49.30%{fill:var(--idle)}50.30%,97%{fill:var(--heard)}}
+@keyframes n11{0%,41.52%{fill:var(--idle)}42.52%,97%{fill:var(--heard)}}
+@keyframes n12{0%,0.00%{fill:var(--idle)}1.00%,97%{fill:var(--heard)}}
+</style>
+<path d="M152 194L173 362"/>
+<path d="M152 194L313 124"/>
+<path d="M152 194L320 278"/>
+<path d="M173 362L320 278"/>
+<path d="M313 124L320 278"/>
+<path d="M173 362L306 446"/>
+<path d="M320 278L306 446"/>
+<path d="M313 124L481 194"/>
+<path d="M320 278L481 194"/>
+<path d="M320 278L474 362"/>
+<path d="M306 446L474 362"/>
+<path d="M481 194L474 362"/>
+<path d="M481 194L628 117"/>
+<path d="M481 194L642 285"/>
+<path d="M474 362L642 285"/>
+<path d="M628 117L642 285"/>
+<path d="M474 362L621 453"/>
+<path d="M642 285L621 453"/>
+<path d="M628 117L796 201"/>
+<path d="M642 285L796 201"/>
+<path d="M642 285L789 383"/>
+<path d="M621 453L789 383"/>
+<path d="M796 201L789 383"/>
+<path d="M152 194L40 278"/>
+<path d="M173 362L40 278"/>
+<g transform="translate(40 278)"><circle class="wave" r="217" style="animation-name:w12"/></g>
+<g transform="translate(173 362)"><circle class="wave" r="217" style="animation-name:w13"/></g>
+<g transform="translate(152 194)"><circle class="wave" r="217" style="animation-name:w14"/></g>
+<g transform="translate(306 446)"><circle class="wave" r="217" style="animation-name:w15"/></g>
+<g transform="translate(320 278)"><circle class="wave" r="217" style="animation-name:w16"/></g>
+<g transform="translate(481 194)"><circle class="wave" r="217" style="animation-name:w17"/></g>
+<g transform="translate(628 117)"><circle class="wave" r="217" style="animation-name:w18"/></g>
+<g transform="translate(642 285)"><circle class="wave" r="217" style="animation-name:w19"/></g>
+<g transform="translate(313 124)"><circle class="wave" r="217" style="animation-name:w20"/></g>
+<g transform="translate(789 383)"><circle class="wave" r="217" style="animation-name:w21"/></g>
+<g transform="translate(621 453)"><circle class="wave" r="217" style="animation-name:w22"/></g>
+<g transform="translate(474 362)"><circle class="wave" r="217" style="animation-name:w23"/></g>
+<circle class="node" cx="152" cy="194" r="11" style="animation-name:n0"/>
+<circle class="node" cx="173" cy="362" r="11" style="animation-name:n1"/>
+<circle class="node" cx="313" cy="124" r="11" style="animation-name:n2"/>
+<circle class="node" cx="320" cy="278" r="11" style="animation-name:n3"/>
+<circle class="node" cx="306" cy="446" r="11" style="animation-name:n4"/>
+<circle class="node" cx="481" cy="194" r="11" style="animation-name:n5"/>
+<circle class="node" cx="474" cy="362" r="11" style="animation-name:n6"/>
+<circle class="node" cx="628" cy="117" r="11" style="animation-name:n7"/>
+<circle class="node" cx="642" cy="285" r="11" style="animation-name:n8"/>
+<circle class="node" cx="621" cy="453" r="11" style="animation-name:n9"/>
+<circle class="node" cx="796" cy="201" r="11" style="animation-name:n10"/>
+<circle class="node" cx="789" cy="383" r="11" style="animation-name:n11"/>
+<circle class="node" cx="40" cy="278" r="11" style="animation-name:n12"/>
+</svg>
