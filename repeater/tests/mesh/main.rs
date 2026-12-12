@@ -148,3 +148,15 @@ fn discovery_replies_are_spread_out() {
         RUNS * REPEATERS
     );
 }
+
+#[test]
+fn a_replayed_flood_is_not_repeated() {
+    let mut mesh = Mesh::new(3, &[(3, 0), (0, 1), (1, 2)], 1);
+    for _ in 0..10 {
+        mesh.inject(&group_text(7));
+        mesh.run_ms(60_000);
+    }
+    for node in 0..3 {
+        assert_eq!(mesh.sent_by(node).len(), 1, "node {node}");
+    }
+}

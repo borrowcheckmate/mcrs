@@ -101,7 +101,6 @@ const RECEIVE_BUFFER_LEN: usize = 255;
 const FORWARD_BUFFER_LEN: usize = 255;
 const INBOUND_QUEUE_CAPACITY: usize = 8;
 const OUTBOUND_QUEUE_CAPACITY: usize = 16;
-const SEEN_PACKET_TTL_MS: u64 = 15_000;
 const FORWARD_DELAY_JITTER_MS: u32 = 120;
 const MULTI_ACK_SPACING_MS: u32 = 300;
 const OUTBOUND_MAX_ATTEMPTS: u8 = 5;
@@ -182,8 +181,10 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             sleep_requested: Signal::new(),
             periodic_changed: Signal::new(),
             lowvoltage_changed: Signal::new(),
+            // Only newer packets push one out, as in the official firmware. With a
+            // time limit, anyone could replay a recorded flood once it had passed.
             seen_packets: RefCell::new(SeenPacketCache::new_with_capacity(
-                SEEN_PACKET_TTL_MS,
+                u64::MAX,
                 memory.seen_packet_cache_len,
             )),
             pending_forwards: RefCell::new(Vec::with_capacity(
