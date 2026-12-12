@@ -1,6 +1,7 @@
 name: Check Firmware
 
-# Compiles every board without optimising, linking or packaging an image.
+# Compiles every board, and builds one per chip to check the firmware's size.
+# Boards with the same chip differ by less than 1%.
 on:
   pull_request:
     paths-ignore: ["**.md"]
@@ -23,7 +24,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chip: [esp32, nrf52840]
+        # Limits are about 90% of the space on the board: 2048 KiB on ESP32 and
+        # 792 KiB on the nRF boards with the least room.
+        include:
+          - chip: esp32
+            binary: target/xtensa-esp32s3-none-elf/release/mcrs-heltec_v3
+            max_kib: 1850
+          - chip: nrf52840
+            binary: target/thumbv7em-none-eabi/release/mcrs-solar-p1
+            max_kib: 715
     defaults:
       run:
         working-directory: platform/${{ matrix.chip }}
@@ -56,3 +65,20 @@ jobs:
 
       - name: Check all boards
         run: cargo check --locked --bins
+
+      - name: Check the firmware size
+        env:
+          BINARY: ${{ matrix.binary }}
+          MAX_KIB: ${{ matrix.max_kib }}
+        run: |
+          cargo build --release --locked --bin "${BINARY##*/}"
+          bytes=0
+          for segment in $(readelf -lW "$BINARY" | awk '$1 == "LOAD" { print $5 }'); do
+            bytes=$((bytes + segment))
+          done
+          kib=$((bytes / 1024))
+          echo "${BINARY##*/}: $kib KiB of at most $MAX_KIB KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((bytes == 0 || kib > MAX_KIB)); then
+            echo "::error::Firmware is $kib KiB, the limit is $MAX_KIB KiB"
+            exit 1
+          fi
