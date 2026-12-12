@@ -1,0 +1,84 @@
+# Contributing
+
+## Setup
+
+Install Rust via rustup. The tests run on your computer and need nothing else. Then:
+
+```sh
+git config user.email "ID+username@users.noreply.github.com"
+```
+
+Find your noreply address under GitHub → Settings → Emails. Use only that address in commits.
+
+Building firmware also needs:
+
+- nRF52840 boards: nothing extra, rustup installs the target. `arm-none-eabi-objcopy` and Python for UF2 files.
+- Heltec ESP32-S3 boards: the Xtensa toolchain from [espup](https://github.com/esp-rs/espup) and `espflash`. CI pins their versions in `.github/workflows/build-images.yml`.
+
+## Workflow
+
+1. Every change starts from an issue. Split large work into sub-issues.
+2. Branch from `develop`, keep the change focused on one issue.
+3. Write tests first or alongside. Every behaviour needs an automated test; use the simulated mesh for anything that involves more than one node.
+4. Run the tests, Clippy and rustfmt before opening a PR; CI runs the tests again and compiles every board.
+5. Open a PR into `develop` with a conventional title. PRs are squash-merged, so the title becomes the commit.
+
+## Tasks
+
+| Command | Purpose |
+| --- | --- |
+| `cargo test --locked` | All tests |
+| `cargo test --locked --features mqtt` | All tests, with MQTT reporting |
+| `cargo test --locked -p mcrs-repeater --test mesh` | Simulated mesh only |
+| `cargo clippy --locked --all-targets` | Lint; add no new warnings |
+| `rustfmt --edition 2024 <files>` | Format the files you changed |
+| `make solar-p1-uf2` | Firmware for an nRF52840 board in `dist`; also `rak4631`, `xiao-nrf52840` and `heltec-t096` |
+| `make heltec-v3-bins` | Firmware for a Heltec board in `dist`; also `heltec-v4` and `heltec-wsl3` |
+
+## Simulated mesh
+
+`repeater/tests/mesh.rs` runs complete repeaters on a simulated radio channel and clock. To watch the runs, write `target/mesh.html` and open it in a browser:
+
+```sh
+cargo test -p mcrs-repeater --test mesh -- --ignored
+```
+
+CI links the same page on the summary of every Unit Tests run.
+
+It does not model noise, varying signal strength, the capture effect, storage or the hardware watchdog, and it counts every collision as a loss. Use it to compare changes, not to predict a real mesh. Changes to radio, sleep, storage or updates also need a test on a board; say in the PR which board you used, or that it is untested on hardware.
+
+## Firmware size
+
+The limits are `max_kib` in `.github/workflows/check-firmware.yml`. Make room before raising one, and explain a raise in the PR.
+
+## Upstream
+
+`main` mirrors [neilalexander/mcrs](https://github.com/neilalexander/mcrs). Never commit to it.
+
+- Merge upstream with a merge commit, not a squash: `git merge main` on a branch from `develop`.
+- Offer small, general fixes upstream, on a branch from `main`.
+- Don't reformat, rename or move upstream's code without a need. It makes every later merge harder.
+
+## Commits
+
+[Conventional commits](https://www.conventionalcommits.org): `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`.
+
+## Pull requests
+
+Short and concrete: what changed, why, how it is tested. Link the issue with `Closes #N`. No filler.
+
+## Issues
+
+State the goal, point to the ARCHITECTURE.md section and modules involved, and list verifiable acceptance criteria. The reader should not have to read the whole codebase.
+
+## Dependencies
+
+Firmware space is limited, so prefer `core`, `alloc` and what is already here. A new crate needs:
+
+- `no_std` support, with `default-features = false` and only the features you use,
+- an active, trustworthy maintainer and a licence compatible with MIT,
+- a sentence in the PR on why it is needed and what it adds to the firmware size.
+
+## Tests and data
+
+Tests must pass on any machine: no absolute paths, no network, no radio. Never commit real private keys, passwords or locations of real repeaters.
