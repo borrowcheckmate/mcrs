@@ -250,6 +250,7 @@ impl DelayNs for SimDelay {
 struct SimPlatform {
     world: Rc<World>,
     node: usize,
+    seed: u32,
     random: Cell<u32>,
 }
 
@@ -265,7 +266,10 @@ impl Platform for SimPlatform {
     }
 
     fn identity_seed(&self) -> [u8; 32] {
-        [self.node as u8 + 1; 32]
+        // Forwarding delays follow from the node's key, so it has to vary too.
+        let mut identity = [self.node as u8 + 1; 32];
+        identity[..4].copy_from_slice(&self.seed.to_le_bytes());
+        identity
     }
 
     fn delay(&self) -> SimDelay {
@@ -350,6 +354,7 @@ async fn run_repeater(world: Rc<World>, node: usize, seed: u32, mut console: Sim
     let platform = SimPlatform {
         world: world.clone(),
         node,
+        seed,
         // Distinct and never zero for up to 63 nodes.
         random: Cell::new((seed * 64 + node as u32 + 1).wrapping_mul(0x9e37_79b9)),
     };

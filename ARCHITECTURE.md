@@ -61,12 +61,12 @@ Settings live in `profiles/defaults.conf`. A profile chosen at build time overri
 
 ## Simulated mesh
 
-In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `main.rs` holds the tests. `viewer.rs` writes the runs into `tools/mesh-viewer.html`, which plays them back.
+In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a shared virtual clock and channel, and polls several `Repeater`s by hand. Time jumps to the next deadline, so runs are fast and repeatable. `main.rs` holds the tests. `viewer.rs` writes the runs into `tools/mesh-viewer.html`, which plays them back. `compare.rs` measures the same runs over many seeds, and `tools/compare-mesh.sh` uses it to compare two commits.
 
 ## CI
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `unit-tests.yml` | PRs, `develop`, `main` | Tests, and the simulated mesh page |
+| `unit-tests.yml` | PRs, `develop`, `main` | Tests, the simulated mesh page, and on PRs a comparison with the base branch |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
 | `build-images.yml` | `develop`, version tags | Builds firmware images for every board |
