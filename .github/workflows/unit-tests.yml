@@ -20,6 +20,8 @@ jobs:
   test:
     name: Protocol
     runs-on: ubuntu-latest
+    outputs:
+      mesh-url: ${{ steps.mesh.outputs.artifact-url }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -61,6 +63,8 @@ jobs:
     name: Simulated mesh, before and after
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      results: ${{ steps.compare.outputs.results }}
     steps:
       # The merge of the pull request into its base, and that base.
       - name: Check out repository
@@ -85,6 +89,7 @@ jobs:
       # Reports only. The base can't run the simulator if the pull request
       # changes how the two connect.
       - name: Compare with the base branch
+        id: compare
         run: |
           {
             echo "### Simulated mesh, before → after"
@@ -97,7 +102,43 @@ jobs:
             else
               echo "No comparison: the simulator didn't run on both versions. See the log of this job."
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > results.md
+          cat results.md >> "$GITHUB_STEP_SUMMARY"
+          end=$(openssl rand -hex 16)
+          { echo "results<<$end"; cat results.md; echo "$end"; } >> "$GITHUB_OUTPUT"
+
+  # Apart from the other jobs, so that only this one may write and it runs no
+  # code from the pull request. From another fork, GitHub doesn't allow it.
+  comment:
+    name: Show the results
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [test, compare, mqtt]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULTS: ${{ needs.compare.outputs.results }}
+          MESH_URL: ${{ needs.test.outputs.mesh-url }}
+          TESTS: ${{ needs.test.result }}
+          MQTT: ${{ needs.mqtt.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "${RESULTS:-No comparison of the simulated mesh, see the [run]($RUN_URL).}"
+            echo
+            if [ -n "$MESH_URL" ]; then
+              echo "**[▶ Play back the simulated mesh in your browser]($MESH_URL)**"
+              echo
+            fi
+            echo "Tests: $TESTS, with MQTT: $MQTT. Commit $COMMIT, [details]($RUN_URL)."
+          } > comment.md
+          gh pr comment "$PR" --edit-last --create-if-none --body-file comment.md
 
   mqtt:
     name: MQTT transport
