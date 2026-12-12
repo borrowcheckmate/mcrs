@@ -43,6 +43,8 @@ jobs:
       - name: Install Rust for Xtensa
         if: matrix.chip == 'esp32'
         uses: esp-rs/xtensa-toolchain@v1.7.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # Without it, GitHub's limit for anonymous requests can be reached.
         with:
           version: "1.95.0.0" # Keep in step with build-images.yml.
           buildtargets: esp32s3
