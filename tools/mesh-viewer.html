@@ -20,7 +20,7 @@
   --Sending: #fbb315;
 }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1100px; padding: 20px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 1500px; padding: 20px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
 h1 { font-size: 20px; margin: 0 0 12px; }
 p { margin: 0; color: var(--muted); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
@@ -32,11 +32,15 @@ button { min-width: 76px; }
 svg { display: block; width: 100%; }
 text { fill: var(--ink); font: 12px system-ui, sans-serif; }
 text.muted { fill: var(--muted); }
-#map { height: min(52vh, 460px); }
+#runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 12px; margin-top: 12px; }
+#runs .card { margin: 0; min-width: 0; }
+h2 { font-size: 15px; margin: 0; }
+.map { height: min(44vh, 400px); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); margin-top: 8px; }
 .legend b { display: inline-block; width: 18px; line-height: 18px; border-radius: 50%; text-align: center; font-size: 12px; }
 .scroll { overflow-x: auto; }
-#lanes { min-width: 640px; cursor: pointer; }
+.lanes { min-width: 440px; cursor: pointer; }
+td.number { font-variant-numeric: tabular-nums; }
 .packet:hover rect, .packet:focus rect { stroke: var(--ink); stroke-width: 2; }
 .packet { outline: none; }
 #tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 10px; white-space: pre-line; max-width: 260px; box-shadow: 0 2px 8px #0003; }
@@ -58,27 +62,40 @@ summary { cursor: pointer; }
   <input id="time" type="range" min="0" step="10" value="0" aria-label="Time">
   <span id="clock"></span>
 </div>
+<div class="card" id="differences" hidden>
+  <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+  <p>Averages of 200 runs; below is one of them, which can differ by chance. Both use their own default settings. Ours sends with stronger, slower error correction. How the official firmware notices a busy channel is modelled, which mostly affects its collisions in Crowded.</p>
+</div>
+<div id="runs"></div>
 <div class="card">
-  <svg id="map" role="img" aria-label="Map of the nodes"></svg>
   <div class="legend">
     <span><b style="color:var(--send)">●</b> Sending</span>
     <span><b style="background:var(--Received);color:#fff">✓</b> Received</span>
     <span><b style="background:var(--Collision);color:#fff">✕</b> Lost: packets collided</span>
     <span><b style="background:var(--Sending);color:#0b0b0b">!</b> Missed: was sending itself</span>
   </div>
+  <p>Below a map, each bar is one transmission. A marker means at least one node in range lost it.</p>
 </div>
-<div class="card"><p>Each bar is one transmission. A marker means at least one node in range lost it.</p><div class="scroll"><svg id="lanes"></svg></div></div>
-<details class="card"><summary>All transmissions</summary>
-  <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Packet</th><th>Received</th><th>Collided</th><th>Missed while sending</th></tr></thead><tbody id="rows"></tbody></table></div>
-</details>
+<template>
+  <section class="card">
+    <h2></h2>
+    <svg class="map" role="img"></svg>
+    <div class="scroll"><svg class="lanes"></svg></div>
+    <details><summary>All transmissions</summary>
+      <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Packet</th><th>Received</th><th>Collided</th><th>Missed while sending</th></tr></thead><tbody></tbody></table></div>
+    </details>
+  </section>
+</template>
 <div id="tip" hidden></div>
 <script>
 const scenes = [/*SCENES*/];
+const METRICS = /*METRICS*/;
+const UNITS = ["%", " s", "", " s"];
 const $ = id => document.getElementById(id);
 const ICON = { Received: "✓", Collision: "✕", Sending: "!" };
 const WORD = { Received: "Received", Collision: "Collided", Sending: "Missed while sending" };
 const SHOW_MS = 700; // How long an outcome stays on the map.
-let scene, length, now = 0, playing = false, last;
+let scene, length, panels = [], now = 0, playing = false, last;
 
 function el(parent, tag, attributes = {}, text) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -98,8 +115,8 @@ function badge(parent, x, y, outcome, size) {
     style: `font-weight:700;font-size:${size * 1.4}px;fill:${outcome === "Sending" ? "#0b0b0b" : "#fff"}` }, ICON[outcome]);
 }
 
-function drawMap() {
-  const map = $("map"), xs = scene.positions.map(p => p[0]), ys = scene.positions.map(p => p[1]);
+function drawMap({ map, run }) {
+  const xs = scene.positions.map(p => p[0]), ys = scene.positions.map(p => p[1]);
   const width = map.clientWidth, height = map.clientHeight, pad = 44;
   const spanX = Math.max(...xs) - Math.min(...xs) || 1, spanY = Math.max(...ys) - Math.min(...ys) || 1;
   const scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
@@ -111,8 +128,8 @@ function drawMap() {
     const [x1, y1] = place(a), [x2, y2] = place(b);
     el(map, "line", { x1, y1, x2, y2, stroke: "var(--grid)", "stroke-width": 1 });
   }
-  const live = scene.packets.filter(p => p.start <= now && now < p.end);
-  const done = scene.packets.filter(p => p.end <= now && now < p.end + SHOW_MS);
+  const live = run.packets.filter(p => p.start <= now && now < p.end);
+  const done = run.packets.filter(p => p.end <= now && now < p.end + SHOW_MS);
   for (const packet of live) {
     const [cx, cy] = place(packet.from);
     for (let ring = 0; ring < 3; ring++) {
@@ -136,23 +153,21 @@ function drawMap() {
 }
 
 const LEFT = 52, ROW = 24;
-let laneWidth, head;
-const laneX = ms => LEFT + ms / length * (laneWidth - LEFT - 12);
+const laneX = (lanes, ms) => LEFT + ms / length * (lanes.clientWidth - LEFT - 12);
 
-function drawLanes() {
-  const lanes = $("lanes"), count = scene.positions.length, bottom = count * ROW + 6;
+function drawLanes(panel) {
+  const { lanes, run } = panel, count = scene.positions.length, bottom = count * ROW + 6;
   lanes.replaceChildren();
   lanes.style.height = bottom + 22 + "px";
-  laneWidth = lanes.clientWidth;
   const step = [1, 2, 5, 10, 20].find(s => length / 1000 / s <= 12) || 30;
   for (let t = 0; t * 1000 <= length; t += step) {
-    el(lanes, "line", { x1: laneX(t * 1000), x2: laneX(t * 1000), y1: 0, y2: bottom, stroke: "var(--grid)" });
-    el(lanes, "text", { x: laneX(t * 1000), y: bottom + 15, "text-anchor": "middle", class: "muted" }, t + " s");
+    el(lanes, "line", { x1: laneX(lanes, t * 1000), x2: laneX(lanes, t * 1000), y1: 0, y2: bottom, stroke: "var(--grid)" });
+    el(lanes, "text", { x: laneX(lanes, t * 1000), y: bottom + 15, "text-anchor": "middle", class: "muted" }, t + " s");
   }
   for (let node = 0; node < count; node++)
     el(lanes, "text", { x: 0, y: node * ROW + ROW / 2 + 3, "dominant-baseline": "central" }, label(node));
-  for (const packet of scene.packets) {
-    const x = laneX(packet.start), y = packet.from * ROW + 6, width = Math.max(4, laneX(packet.end) - x);
+  for (const packet of run.packets) {
+    const x = laneX(lanes, packet.start), y = packet.from * ROW + 6, width = Math.max(4, laneX(lanes, packet.end) - x);
     const lost = packet.outcomes.filter(o => o[1] !== "Received").length;
     const text = `${title(packet)}\n${label(packet.from)} at ${seconds(packet.start)}, ${packet.end - packet.start} ms on air`
       + Object.keys(WORD).map(o => names(packet, o) && `\n${ICON[o]} ${WORD[o]}: ${names(packet, o)}`).join("");
@@ -172,15 +187,17 @@ function drawLanes() {
     group.onclick = event => { event.stopPropagation(); seek(packet.start); };
     group.onkeydown = event => { if (event.key === "Enter") seek(packet.start); };
   }
-  head = el(lanes, "line", { y1: 0, y2: bottom, stroke: "var(--ink)", "stroke-width": 2, "pointer-events": "none" });
+  panel.head = el(lanes, "line", { y1: 0, y2: bottom, stroke: "var(--ink)", "stroke-width": 2, "pointer-events": "none" });
 }
 
 function draw() {
   $("time").value = now;
   $("clock").textContent = seconds(now);
-  head.setAttribute("x1", laneX(now));
-  head.setAttribute("x2", laneX(now));
-  drawMap();
+  for (const panel of panels) {
+    panel.head.setAttribute("x1", laneX(panel.lanes, now));
+    panel.head.setAttribute("x2", laneX(panel.lanes, now));
+    drawMap(panel);
+  }
 }
 function seek(ms) { now = Math.max(0, Math.min(length, ms)); draw(); }
 function setPlaying(value) {
@@ -198,26 +215,44 @@ function frame(stamp) {
 }
 function load(index) {
   scene = scenes[index];
-  length = Math.max(...scene.packets.map(p => p.end)) + 1500;
+  length = Math.max(...scene.runs.flatMap(run => run.packets.map(p => p.end))) + 1500;
   now = 0;
   $("note").textContent = scene.note;
   $("time").max = length;
-  $("rows").replaceChildren(...scene.packets.map(packet => {
-    const row = document.createElement("tr");
-    for (const text of [seconds(packet.start), label(packet.from), title(packet), ...Object.keys(WORD).map(o => names(packet, o) || "–")])
-      row.insertCell().textContent = text;
-    return row;
-  }));
-  drawLanes();
+  $("runs").replaceChildren();
+  panels = scene.runs.map(run => {
+    const part = document.querySelector("template").content.cloneNode(true).firstElementChild;
+    const [map, lanes] = [part.querySelector(".map"), part.querySelector(".lanes")];
+    part.querySelector("h2").textContent = run.firmware;
+    map.setAttribute("aria-label", `Map of the nodes, ${run.firmware}`);
+    part.querySelector("tbody").append(...run.packets.map(packet => row(
+      [seconds(packet.start), label(packet.from), title(packet), ...Object.keys(WORD).map(o => names(packet, o) || "–")])));
+    lanes.onclick = event => seek((event.clientX - lanes.getBoundingClientRect().left - LEFT) / (lanes.clientWidth - LEFT - 12) * length);
+    $("runs").append(part);
+    return { run, map, lanes };
+  });
+  $("differences").hidden = scene.runs.length < 2;
+  $("differences").querySelector("thead").replaceChildren(row(["", ...METRICS], "th"));
+  $("differences").querySelector("tbody").replaceChildren(...scene.runs.map(run => row(
+    [run.firmware, ...run.metrics.map((value, i) => value.toFixed(1) + UNITS[i])])));
+  panels.forEach(drawLanes);
   draw();
+}
+function row(texts, tag = "td") {
+  const row = document.createElement("tr");
+  for (const text of texts) {
+    const cell = row.appendChild(document.createElement(tag));
+    cell.textContent = text;
+    cell.className = "number";
+  }
+  return row;
 }
 
 scenes.forEach((s, index) => $("scene").add(new Option(s.name, index)));
 $("scene").onchange = event => { setPlaying(false); load(event.target.value); };
 $("play").onclick = () => setPlaying(!playing);
 $("time").oninput = event => seek(Number(event.target.value));
-$("lanes").onclick = event => seek((event.clientX - $("lanes").getBoundingClientRect().left - LEFT) / (laneWidth - LEFT - 12) * length);
-addEventListener("resize", () => { drawLanes(); draw(); });
+addEventListener("resize", () => { panels.forEach(drawLanes); draw(); });
 load(0);
 </script>
 </html>

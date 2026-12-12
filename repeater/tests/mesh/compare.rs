@@ -11,7 +11,7 @@ use std::{
 };
 
 const RUNS: u32 = 200;
-const METRICS: [&str; 4] = ["Delivered", "Time to cross", "Collisions", "Airtime"];
+pub const METRICS: [&str; 4] = ["Delivered", "Time to cross", "Collisions", "Airtime"];
 
 /// A message and everyone who got it. A discovery request and its replies count
 /// as one message.
@@ -81,8 +81,8 @@ fn measure(scene: &Scene, firmware: &[Firmware], seed: u32) -> [f64; 4] {
 
 /// An average and its standard error.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Average {
-    mean: f64,
+pub struct Average {
+    pub mean: f64,
     error: f64,
 }
 
@@ -112,7 +112,7 @@ impl Average {
     }
 }
 
-fn averages(scene: &Scene, firmware: &[Firmware]) -> [Average; 4] {
+pub fn averages(scene: &Scene, firmware: &[Firmware]) -> [Average; 4] {
     let runs: Vec<_> = (0..RUNS)
         .map(|seed| measure(scene, firmware, seed))
         .collect();

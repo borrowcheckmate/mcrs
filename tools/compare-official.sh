@@ -2,7 +2,7 @@
 # Compares this firmware with the official MeshCore repeater on the simulated
 # mesh, and prints a Markdown table. It downloads the official code and the
 # encryption library that uses, and builds both unchanged. Needs git and a C++
-# compiler.
+# compiler. With `play` it only writes `target/mesh.html`, which plays both back.
 set -eu
 cd "$(dirname "$0")/.."
 shim=$PWD/repeater/tests/mesh/official
@@ -53,6 +53,10 @@ run() {
     rm -f "$CARGO_TARGET_DIR"/release/deps/mesh-*
     cargo test --quiet --release --locked -p mcrs-repeater --test mesh -- "$@" >&2
 }
+if [ "${1:-}" = play ]; then
+    run --ignored write_viewer
+    exit
+fi
 run official::
 MESH_AFTER=$work/defaults run --ignored official_table
 MCRS_PROFILE=$shim/settings.conf MESH_AFTER=$work/settings run --ignored official_table

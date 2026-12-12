@@ -1,11 +1,19 @@
 //! Plays simulated runs back in a browser.
 use crate::{
+    compare::{METRICS, averages},
     group_text, hops,
     sim::{Firmware, Mesh},
 };
 use mcrs_protocol::Packet;
 use mcrs_repeater::app::discovery::discover_neighbours_request;
 use std::fmt::Write;
+
+/// What the viewer plays side by side. Every one has its own default settings.
+const PLAYED: &[(&str, Firmware)] = &[
+    ("This firmware", Firmware::Ours),
+    #[cfg(official)]
+    ("Official firmware 1.19.0", Firmware::Official),
+];
 
 /// A run to play back in the viewer. The last position is the test's own
 /// transmitter, and nodes closer than `range` hear each other.
@@ -54,9 +62,10 @@ impl Scene {
         (mesh, start)
     }
 
-    fn to_json(&self) -> String {
+    /// One run as the viewer shows it.
+    fn run_json(&self, name: &str, firmware: Firmware) -> String {
         let nodes = self.positions.len();
-        let (mesh, start) = self.play(&[Firmware::Ours], 1);
+        let (mesh, start) = self.play(&[firmware], 1);
         let sent = mesh.world.sent.borrow();
         let mut payloads = Vec::new();
         let packets: Vec<_> = (mesh.started..sent.len())
@@ -85,6 +94,27 @@ impl Scene {
                 )
             })
             .collect();
+        // One run says little, so the differences are averages. They take a while.
+        let averages: Vec<_> = if PLAYED.len() > 1 {
+            averages(self, &[firmware])
+                .iter()
+                .map(|average| average.mean)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        format!(
+            r#"{{"firmware":"{name}","metrics":{:?},"packets":[{}]}}"#,
+            averages,
+            packets.join(",")
+        )
+    }
+
+    fn to_json(&self) -> String {
+        let runs: Vec<_> = PLAYED
+            .iter()
+            .map(|(name, firmware)| self.run_json(name, *firmware))
+            .collect();
         let positions: Vec<_> = self
             .positions
             .iter()
@@ -96,13 +126,13 @@ impl Scene {
             .map(|(a, b)| format!("[{a},{b}]"))
             .collect();
         format!(
-            r#"{{"name":"{}","note":"{}","range":{},"positions":[{}],"links":[{}],"packets":[{}]}}"#,
+            r#"{{"name":"{}","note":"{}","range":{},"positions":[{}],"links":[{}],"runs":[{}]}}"#,
             self.name,
             self.note,
             self.range,
             positions.join(","),
             links.join(","),
-            packets.join(",")
+            runs.join(",")
         )
     }
 }
@@ -292,8 +322,9 @@ path{{stroke:var(--link);stroke-width:1.5}}
 #[ignore = "writes a page to look at; run with --ignored"]
 fn write_viewer() {
     let scenes: Vec<_> = SCENES.iter().map(Scene::to_json).collect();
-    let page =
-        include_str!("../../../tools/mesh-viewer.html").replace("/*SCENES*/", &scenes.join(",\n"));
+    let page = include_str!("../../../tools/mesh-viewer.html")
+        .replace("/*SCENES*/", &scenes.join(",\n"))
+        .replace("/*METRICS*/", &format!("{METRICS:?}"));
     let output = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mesh.html");
     std::fs::write(output, page).unwrap();
     let image = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mesh.svg");
