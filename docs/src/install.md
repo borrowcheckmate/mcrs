@@ -38,7 +38,7 @@ This image fills the whole memory, so **it erases all settings, also those of MC
 
 To update over Bluetooth, run `ota start` and send the `.zip` file with the nRF Device Firmware Update app. This needs the [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX). The repeater stops working until the update is done, so have a way to reach the board in case it fails.
 
-Updating from one MCRS version to another keeps the settings.
+Updating to a newer version of MCRS keeps the settings. An older version, or [upstream MCRS](https://github.com/neilalexander/mcrs), can't read them.
 
 ## First settings
 

@@ -11,7 +11,6 @@ pub mod heltec;
 pub mod sensors;
 
 mod esp;
-mod littlefs;
 pub(crate) mod ota;
 pub(crate) mod rng;
 mod spi_device;

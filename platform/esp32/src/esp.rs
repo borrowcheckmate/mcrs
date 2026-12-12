@@ -21,7 +21,11 @@ use esp_hal::{
     time::Instant,
 };
 use esp_println::println;
-use mcrs_repeater::{VERSION, platform::CONSOLE_LOG_PREFIX};
+use mcrs_repeater::{
+    VERSION,
+    app::store::SettingsStore,
+    platform::{CONSOLE_LOG_PREFIX, Storage as _},
+};
 
 // Use the HAL's supported descriptor section, preserving the git-derived version.
 esp_bootloader_esp_idf::esp_app_desc!(
@@ -99,31 +103,24 @@ fn init_storage_mode(
                 if partition.is_read_only() || partition.len() < layout.partition_size as u32 {
                     None
                 } else {
-                    let open = if read_only {
-                        super::littlefs::LittleFsStorage::new_read_only
-                    } else {
-                        super::littlefs::LittleFsStorage::new
-                    };
-                    match open(
-                        FlashPartition {
-                            offset: partition.offset(),
-                            size: partition.len() as usize,
-                        },
-                        layout.max_file_size,
-                    ) {
-                        Ok(storage) => Some(storage),
-                        Err(error) => {
-                            error!("LittleFS initialization failed: {}", Debug2Format(&error));
-                            None
-                        }
+                    let mut store = SettingsStore::esp(
+                        RomFlash,
+                        partition.offset(),
+                        partition.len() as usize / FLASH_SECTOR_SIZE,
+                    );
+                    // Read-only storage never opens, so nothing is written.
+                    if !read_only && let Err(error) = store.open() {
+                        error!("storage initialization failed: {}", Debug2Format(&error));
+                        return None;
                     }
+                    Some(store)
                 }
             });
 
     match inner {
         Some(storage) => {
             info!(
-                "LittleFS ready: partition={} max_file_size={}",
+                "storage ready: partition={} max_file_size={}",
                 layout.partition_label, layout.max_file_size
             );
             EspStorage {
@@ -369,7 +366,7 @@ impl OtaUpdate {
 }
 
 pub struct EspStorage {
-    inner: Option<super::littlefs::LittleFsStorage>,
+    inner: Option<SettingsStore<RomFlash>>,
 }
 
 /// The app partitions an OTA update writes to, for the update page.
@@ -429,53 +426,6 @@ impl mcrs_repeater::platform::Storage for EspStorage {
             .ok_or(mcrs_repeater::platform::storage::Error::NotAvailable)?
             .write_atomic(key, data)
     }
-}
-
-// A handle to the existing partition; cloning it does not copy flash contents.
-#[derive(Clone, Copy)]
-pub(super) struct FlashPartition {
-    offset: u32,
-    size: usize,
-}
-
-impl FlashPartition {
-    fn address(&self, block: u32, offset: usize, len: usize) -> littlefs_rust::Result<u32> {
-        if block as usize >= self.size / FLASH_SECTOR_SIZE
-            || offset
-                .checked_add(len)
-                .is_none_or(|end| end > FLASH_SECTOR_SIZE)
-        {
-            return Err(littlefs_rust::Error::OutOfBounds);
-        }
-        self.offset
-            .checked_add(block * FLASH_SECTOR_SIZE as u32 + offset as u32)
-            .ok_or(littlefs_rust::Error::OutOfBounds)
-    }
-}
-
-impl littlefs_rust::BlockDevice for FlashPartition {
-    fn config(&self) -> littlefs_rust::Config {
-        littlefs_rust::Config {
-            block_size: FLASH_SECTOR_SIZE,
-            block_count: self.size / FLASH_SECTOR_SIZE,
-        }
-    }
-
-    fn read(&self, block: u32, offset: usize, buffer: &mut [u8]) -> littlefs_rust::Result<()> {
-        read_flash(self.address(block, offset, buffer.len())?, buffer)
-            .map_err(|_| littlefs_rust::Error::Io)
-    }
-
-    fn prog(&mut self, block: u32, offset: usize, data: &[u8]) -> littlefs_rust::Result<()> {
-        write_ota_aligned(self.address(block, offset, data.len())?, data)
-            .map_err(|_| littlefs_rust::Error::Io)
-    }
-
-    fn erase(&mut self, block: u32) -> littlefs_rust::Result<()> {
-        erase_flash_sector(self.address(block, 0, FLASH_SECTOR_SIZE)?)
-            .map_err(|_| littlefs_rust::Error::Io)
-    }
-    // The existing ROM flash functions finish synchronously, so sync is a no-op.
 }
 
 struct RomFlash;

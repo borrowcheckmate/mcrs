@@ -10,7 +10,6 @@ use core::fmt::Write;
 
 use super::{cli::parse_decimal_scaled, regions::is_name_char};
 
-pub mod keep;
 pub mod littlefs1;
 
 /// The contents of its files, empty when missing.
