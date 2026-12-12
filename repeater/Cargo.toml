@@ -40,3 +40,6 @@ critical-section = { version = "1.2.0", features = ["std"] }
 
 # Exercise CLI logging in host tests without a firmware logger.
 defmt = { version = "1.2.0", features = ["unstable-test"] }
+
+# Simulated mesh tests keep their own clock, so this one only has to link.
+embassy-time = { version = "0.5.1", features = ["mock-driver", "generic-queue-8"] }
