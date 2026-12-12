@@ -1,20 +1,27 @@
 //! The repeater's files, in a LittleFS filesystem in the nRF52840's own flash.
-use alloc::boxed::Box;
+use alloc::{boxed::Box, vec, vec::Vec};
 use core::cell::RefCell;
-use defmt::{Debug2Format, error, info, warn};
+use defmt::{Debug2Format, error, info};
 use embassy_nrf::nvmc::Nvmc;
 use embedded_storage::nor_flash::{NorFlash, ReadNorFlash};
 use littlefs_rust::{BlockDevice, Config, Error as FsError, Filesystem, FilesystemOptions};
-use mcrs_repeater::platform::{Storage, storage::Error};
+use mcrs_repeater::{
+    app::official::keep::{self, SPARE_LEN, SharedStorage},
+    platform::{Storage, storage::Error},
+};
 
 unsafe extern "C" {
-    // The bounds of the `LITTLEFS` region in `memory.x`. Only their addresses
-    // mean anything.
+    // The bounds of regions in `memory.x`. Only their addresses mean anything.
+    // `SPARE` ends where `LITTLEFS` starts.
+    static __spare_start: u8;
     static __littlefs_start: u8;
     static __littlefs_end: u8;
 }
 
 const BLOCK_SIZE: usize = Nvmc::ERASE_SIZE;
+/// The official firmware uses all pages up to the bootloader.
+const OFFICIAL_LEN: usize = 7 * BLOCK_SIZE;
+const _: () = assert!(SPARE_LEN <= 2 * BLOCK_SIZE);
 const MAX_FILE_SIZE: usize = 4096;
 const MAX_KEY_LEN: usize = 64;
 const TEMP_PATH: &str = ".pending";
@@ -54,36 +61,64 @@ impl NrfStorage {
     }
 
     pub fn initialize(&mut self) {
-        self.initialized = match mount_or_format(self.device) {
-            Ok(()) => {
-                info!("LittleFS ready");
-                true
-            }
+        match keep::open(self) {
+            Ok(()) => info!("LittleFS ready"),
             Err(error) => {
                 error!("LittleFS initialization failed: {}", Debug2Format(&error));
-                false
+                // New settings would replace those that are still to be taken over.
+                self.initialized = false;
             }
-        };
+        }
     }
 }
 
-fn mount_or_format(mut device: FlashRegion) -> Result<(), Error> {
-    match Filesystem::mount_device_with_options(&device, options()) {
-        Ok(_) => {}
-        // A new chip has these pages erased, and a board that has run Arduino
-        // firmware, such as MeshCore or Meshtastic, has its own filesystem
-        // there, in a format this can't read. A damaged filesystem goes too:
-        // without one the repeater would change identity at every boot, with no
-        // way to fix it remotely.
-        Err(FsError::Corrupt) => {
-            warn!("LittleFS: no filesystem found, formatting");
-            Filesystem::format_device_with_options(&mut device, options()).map_err(map_error)?;
+impl SharedStorage for NrfStorage {
+    fn mount(&mut self) -> Result<bool, Error> {
+        match Filesystem::mount_device_with_options(&self.device, options()) {
+            Ok(_) => {}
+            // A new chip has these pages erased, and a board that has run Arduino
+            // firmware, such as MeshCore or Meshtastic, has its own filesystem
+            // there, in a format this can't read. A damaged filesystem goes too:
+            // without one the repeater would change identity at every boot, with no
+            // way to fix it remotely.
+            Err(FsError::Corrupt) => return Ok(false),
+            Err(error) => return Err(map_error(error)),
         }
-        Err(error) => return Err(map_error(error)),
+        // Mutable mounting repairs any pending move left by a power cut.
+        Filesystem::mount_device_mut_with_options(self.device, options()).map_err(map_error)?;
+        self.initialized = true;
+        Ok(true)
     }
-    // Mutable mounting repairs any pending move left by a power cut.
-    Filesystem::mount_device_mut_with_options(device, options()).map_err(map_error)?;
-    Ok(())
+
+    fn format(&mut self) -> Result<(), Error> {
+        Filesystem::format_device_with_options(&mut self.device, options()).map_err(map_error)
+    }
+
+    fn read_pages(&mut self) -> Result<Vec<u8>, Error> {
+        let mut pages = vec![0; OFFICIAL_LEN];
+        self.device
+            .nvmc
+            .borrow_mut()
+            .read(self.device.start, &mut pages)
+            .map_err(|_| Error::Io)?;
+        Ok(pages)
+    }
+
+    fn read_spare(&mut self, buffer: &mut [u8]) -> Result<(), Error> {
+        self.device
+            .nvmc
+            .borrow_mut()
+            .read(&raw const __spare_start as u32, buffer)
+            .map_err(|_| Error::Io)
+    }
+
+    fn write_spare(&mut self, data: &[u8]) -> Result<(), Error> {
+        let start = &raw const __spare_start as u32;
+        let mut nvmc = self.device.nvmc.borrow_mut();
+        nvmc.erase(start, self.device.start)
+            .and_then(|()| nvmc.write(start, data))
+            .map_err(|_| Error::Io)
+    }
 }
 
 impl Storage for NrfStorage {

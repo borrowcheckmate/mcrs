@@ -41,6 +41,9 @@ critical-section = { version = "1.2.0", features = ["std"] }
 # Exercise CLI logging in host tests without a firmware logger.
 defmt = { version = "1.2.0", features = ["unstable-test"] }
 
+# The filesystem of the boards, to test how it replaces the official one.
+littlefs2-rust = { version = "0.1.0", default-features = false }
+
 # Simulated mesh tests keep their own clock, so this one only has to link.
 embassy-time = { version = "0.5.1", features = ["mock-driver", "generic-queue-8"] }
 

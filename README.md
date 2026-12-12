@@ -95,8 +95,8 @@ run has the current ones.
 | Boards | Firmware | Our limit | Space on the board |
 | --- | --- | --- | --- |
 | Heltec v3, v4, WSL3 | 1648 KiB | 1850 KiB | 2048 KiB |
-| RAK4631, Heltec T096 | 625 KiB | 715 KiB | 796 KiB |
-| Solar P1, XIAO nRF52840 | 624 KiB | 715 KiB | 792 KiB |
+| RAK4631, Heltec T096 | 625 KiB | 715 KiB | 788 KiB |
+| Solar P1, XIAO nRF52840 | 624 KiB | 715 KiB | 784 KiB |
 
 ## Features
 
@@ -120,7 +120,7 @@ MCRS supports the following features:
 * Hardware shortcut for sending zero-hop adverts by pressing-and-holding the `PRG`/`USER` button.
 * All Heltec v3/v4/WSL3 images include MQTT support. Configure up to three brokers for packet reporting over Wi-Fi.
 
-Note: The storage format is different to the official MeshCore firmware, so a repeater that is switched to this firmware will come up with a fresh configuration and will need to be reconfigured. The default admin password is `meshcore`.
+Note: The storage format is different to the official MeshCore firmware. nRF boards take over the old identity and settings at the first start, which is not tested on a real board yet. Other boards come up with a fresh configuration and need to be reconfigured. Make [a backup](docs/src/switch.md) first. The default admin password is `meshcore`.
 
 Note: MCRS currently defaults to the UK frequency 869.618MHz at 62.5KHz BW, SF8, CR8. Overriding this at build-time is still to be done.
 

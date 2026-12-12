@@ -22,6 +22,7 @@ struct Node {
 }
 
 unsafe extern "C" {
+    fn littlefs1_write(disk: *mut u8, path: *const c_char, data: *const u8, len: usize) -> i32;
     fn official_new(seed: *const u8, random: u32) -> *mut Node;
     fn official_delete(node: *mut Node);
     fn official_command(node: *mut Node, line: *const c_char);
@@ -69,6 +70,15 @@ pub fn files_after(seed: [u8; 32], commands: &[&str], paths: &[&str]) -> Vec<Vec
         )
     };
     paths.iter().map(|path| file(path)).collect()
+}
+
+/// Writes a file as it does on nRF boards. `disk` is their 28 KiB of storage.
+pub fn write_nrf_file(disk: &mut [u8], name: &str, data: &[u8]) {
+    assert_eq!(disk.len(), 7 * 4096);
+    let name = CString::new(name).unwrap();
+    let error =
+        unsafe { littlefs1_write(disk.as_mut_ptr(), name.as_ptr(), data.as_ptr(), data.len()) };
+    assert_eq!(error, 0);
 }
 
 /// What it makes of settings in its old format.

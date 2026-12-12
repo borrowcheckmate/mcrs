@@ -1,8 +1,13 @@
 # Switch from the official firmware
 
-The official firmware stores its settings in a way that MCRS can't read yet. **The first start of MCRS erases them on nRF boards, and the full image erases them on Heltec V3, V4 and WSL3.** The private key is the identity of your repeater: without it, the repeater comes back as a new node. Taking the settings over by itself is [being worked on](https://github.com/borrowcheckmate/mcrs/issues/18).
+Your repeater has a private key, which is its identity. Without that key it comes back as a new node.
 
-So make a backup first. You need a USB cable and a computer.
+- **nRF boards** (RAK4631, Solar P1, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS. This has only been tested in simulation, not on a real board.
+- **Heltec V3, V4 and WSL3** lose both: the full image erases them. Keeping them is [being worked on](https://github.com/borrowcheckmate/mcrs/issues/18).
+
+Not everything can be taken over. The access list only keeps admins, and guest passwords are lost. After switching, check the settings with `export config`.
+
+So always make a backup first. You need a USB cable and a computer.
 
 ## With the migration page
 

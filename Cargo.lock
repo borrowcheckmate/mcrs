@@ -747,6 +747,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
+name = "littlefs2-rust"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67e1a3a4bd6770562a56e8950e834a68122463a3e4300329c0f241304d3547bd"
+
+[[package]]
 name = "lora-modulation"
 version = "0.1.5"
 source = "git+https://github.com/lora-rs/lora-rs?rev=15332dab3b4dd39d809990b712cf3ce1f73b14a9#15332dab3b4dd39d809990b712cf3ce1f73b14a9"
@@ -808,6 +814,7 @@ dependencies = [
  "embedded-storage",
  "embedded-tls",
  "hmac 0.13.0",
+ "littlefs2-rust",
  "mcrs-protocol",
  "rand_core",
  "sha1",
