@@ -86,9 +86,30 @@ set acl D2AA1D73C8741626E74BA70C48E4CE38AA4186FCB356A7866A08AB30C3D6C7A1 deny
 unset acl D2AA1D73C8741626E74BA70C48E4CE38AA4186FCB356A7866A08AB30C3D6C7A1
 ```
 
+## Another country or mesh
+
+New repeaters start with the settings of the Dutch mesh. To use another preset, build the firmware with one of the files in [`profiles/`](https://github.com/borrowcheckmate/mcrs/tree/develop/profiles), such as `PROFILE=uk.conf`, or enter it as the profile when you run the Build Images workflow. On a repeater that already runs, use commands. This gives the same as the UK preset:
+
+```
+set radio 869.618,62.5,8,8
+set path.hash.mode 2
+set flood.advert.interval 0
+region default <null>
+region remove eu
+region remove bx
+region remove nl
+region allowf *
+reboot
+```
+
+A repeater that already has settings keeps them when you update, whatever the preset.
+
 ## Regions
 
-MCRS supports region scopes. Configure them as normal. For example, with the `eng-ne` region:
+A new repeater passes on messages for `eu`, `bx` and `nl`, with `nl` as its default region, and no messages without a region. Firmware built with a preset only has the regions of that preset.
+
+
+Configure regions as on the official firmware. For example, with the `eng-ne` region:
 
 ```
 region put my-region
@@ -140,7 +161,7 @@ Telnet has the same privilege level as the serial console and requires no additi
 | `set radio.fem.txgain <state>` | `on` | `on`, `off` | Transmit amplifier, on boards that have one. Applies after a reboot. |
 | `set repeat <state>` | `on` | `on`, `off` | Whether it passes on messages of others. |
 | `set advert.interval <minutes>` | `240` | Whole minutes, `0` = never; `1`–`59` becomes `60` | How often it announces itself to who hears it directly. |
-| `set flood.advert.interval <hours>` | `0` | Whole hours, `0` = never | How often it announces itself to the whole mesh. |
+| `set flood.advert.interval <hours>` | `47` | Whole hours, `0` = never | How often it announces itself to the whole mesh. |
 
 ### Device
 
@@ -155,7 +176,7 @@ Telnet has the same privilege level as the serial console and requires no additi
 | --- | --- | --- | --- |
 | `set flood.max.unscoped <hops>` | `5` | Integer `0`–`63` | Maximum hops for messages being flooded without a region. |
 | `set flood.max.advert <hops>` | `3` | Integer `0`–`63` | Maximum hops for flooded node advertisements. |
-| `set path.hash.mode <mode>` | `2` | `0` = 1 byte, `1` = 2 bytes, `2` = 3 bytes | Size of node identifiers in this repeater’s advert paths. Larger identifiers reduce collisions but use more space. |
+| `set path.hash.mode <mode>` | `1` | `0` = 1 byte, `1` = 2 bytes, `2` = 3 bytes | Size of node identifiers in this repeater’s advert paths. Larger identifiers reduce collisions but use more space. |
 | `set multi.acks <state>` | `0` | `0`, `1` | Adds a multipart copy when forwarding direct ACKs, followed by the ordinary ACK 300 ms later. Incoming multipart ACKs are supported with either setting. |
 | `set loop.detect <mode>` | `minimal` | `off`, `minimal`, `moderate`, `strict` | Stops forwarding packets that appear to have visited this repeater already. `strict` rejects on the first match; `minimal` tolerates more matches with short identifiers. |
 

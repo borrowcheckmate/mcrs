@@ -49,7 +49,7 @@ Other modules in `app/`:
 4. An accepted packet goes into the outbound queue with a random delay.
 5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear.
 
-Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both.
+Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both. Without a profile, a repeater that has no stored settings also gets the regions in `profiles/new-repeater.conf`.
 
 `official.rs` turns the files of the official repeater into our settings. No board calls it yet.
 

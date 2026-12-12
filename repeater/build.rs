@@ -70,6 +70,7 @@ fn configure_defaults() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=../profiles/defaults.conf");
+    println!("cargo:rerun-if-changed=../profiles/new-repeater.conf");
     let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
     let workspace = Path::new(&manifest).parent().unwrap();
     if let Some(selected) = env::var_os("MCRS_PROFILE").filter(|value| !value.is_empty()) {

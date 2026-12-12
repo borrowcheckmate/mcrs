@@ -34,11 +34,12 @@ struct SimRadio : mesh::Radio {
     return len;
   }
 
-  // The formula RadioLib uses for SF8 and 62.5 kHz with a CRC, and the 32 symbol
+  // The formula RadioLib uses for SF7 to SF10 at 62.5 kHz with a CRC, and the 32 symbol
   // preamble that the official firmware sets for SF8 and below.
   uint32_t getEstAirtimeFor(int len) override {
-    int blocks = (8 * len - 4 * 8 + 28 + 16 + 4 * 8 - 1) / (4 * 8);
-    return (uint32_t)((32 + 4.25 + 8 + blocks * LORA_CR) * 4.096);
+    const int sf = LORA_SF;
+    int blocks = (8 * len - 4 * sf + 28 + 16 + 4 * sf - 1) / (4 * sf);
+    return (uint32_t)((32 + 4.25 + 8 + blocks * LORA_CR) * (1 << sf) / 62.5);
   }
 
   float packetScore(float, int) override { return 1; }

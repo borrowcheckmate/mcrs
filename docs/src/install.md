@@ -49,4 +49,6 @@ set password <password>
 set name <name>
 ```
 
-Check the radio settings with `get radio`, and see [Settings](settings.md) for the rest.
+In the Netherlands, also add the regions of your place. Look them up with a [region tool](https://meshcore.envoyage.io/regions/) and paste the commands. Until then the repeater only passes on messages for `eu`, `bx` and `nl`.
+
+Outside the Netherlands, [choose the settings of your own mesh](settings.md#another-country-or-mesh) first, or the repeater may hear nobody. See [Settings](settings.md) for the rest.

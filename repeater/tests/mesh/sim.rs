@@ -7,9 +7,10 @@ use mcrs_repeater::{
     app::config::RadioConfig,
     memory::MemoryProfile,
     platform::{
-        ChannelStatus, NoBattery, NoButton, NoDisplay, NoStorage, OtaStatus, Radio, ReceivedPacket,
+        ChannelStatus, NoBattery, NoButton, NoDisplay, OtaStatus, Radio, ReceivedPacket, Storage,
         led::NoLed,
         sensors::{SensorReadings, Sensors},
+        storage,
     },
 };
 use std::{
@@ -350,6 +351,22 @@ fn identity_seed(seed: u32, node: usize) -> [u8; 32] {
     identity
 }
 
+/// Saved settings without regions, as a new repeater starts with some and the
+/// messages in the tests have none.
+struct SimStorage;
+
+impl Storage for SimStorage {
+    fn read(&mut self, _: &str, buffer: &mut [u8]) -> Result<usize, storage::Error> {
+        let settings = b"region.*=true";
+        buffer[..settings.len()].copy_from_slice(settings);
+        Ok(settings.len())
+    }
+
+    fn write_atomic(&mut self, _: &str, _: &[u8]) -> Result<(), storage::Error> {
+        Ok(())
+    }
+}
+
 async fn run_repeater(world: Rc<World>, node: usize, seed: u32, mut console: SimConsole) {
     let platform = SimPlatform {
         world: world.clone(),
@@ -360,7 +377,7 @@ async fn run_repeater(world: Rc<World>, node: usize, seed: u32, mut console: Sim
     let mut radio = SimRadio::new(world, node);
     Repeater::new(
         platform,
-        NoStorage,
+        SimStorage,
         &mut radio,
         &mut console,
         &mut NoDisplay,
