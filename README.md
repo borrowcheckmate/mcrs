@@ -62,10 +62,10 @@ averages of 200 runs, against version 1.19.0:
 
 | Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
 | --- | --- | --- | --- | --- | --- |
-| Village, 12 repeaters | Official | 99.6% | 2.3 s | 49.0 | 10.6 s |
+| Village, 12 repeaters | Official | 99.8% | 2.3 s | 47.4 | 10.6 s |
 | | This fork, same settings | 99.9% | 2.3 s | 45.9 | 8.9 s |
 | | This fork, own defaults | 99.9% | 2.3 s | 45.6 | 8.9 s |
-| | Half of each | 99.9% | 2.3 s | 45.2 | 9.7 s |
+| | Half of each | 99.9% | 2.3 s | 44.5 | 9.8 s |
 | Line, 4 repeaters | Official | 100% | 1.8 s | 0 | 0.9 s |
 | | This fork, same settings | 100% | 1.7 s | 0 | 0.7 s |
 | | This fork, own defaults | 100% | 1.7 s | 0 | 0.7 s |
