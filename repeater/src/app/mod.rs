@@ -137,6 +137,8 @@ pub struct AppContext<P, S> {
     seen_packets: RefCell<SeenPacketCache>,
     pending_forwards: RefCell<Vec<[u8; 8]>>,
     pending_discover: RefCell<Option<PendingDiscover>>,
+    discover_limiter: RateLimiter,
+    anonymous_limiter: RateLimiter,
     started_at_ms: u64,
     sent_direct: AtomicU32,
     sent_flood: AtomicU32,
@@ -188,6 +190,9 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
                 memory.outbound_queue_len.min(OUTBOUND_QUEUE_CAPACITY),
             )),
             pending_discover: RefCell::new(None),
+            // The same limits as the official firmware.
+            discover_limiter: RateLimiter::new(4, 120_000),
+            anonymous_limiter: RateLimiter::new(4, 180_000),
             started_at_ms,
             sent_direct: AtomicU32::new(0),
             sent_flood: AtomicU32::new(0),
@@ -816,6 +821,36 @@ struct PendingDiscover {
     expires_at_ms: u64,
 }
 
+/// Allows up to `maximum` events per window, which starts at the first event.
+struct RateLimiter {
+    maximum: u32,
+    window_ms: u64,
+    window: Cell<(u64, u32)>, // start time, events allowed
+}
+
+impl RateLimiter {
+    const fn new(maximum: u32, window_ms: u64) -> Self {
+        Self {
+            maximum,
+            window_ms,
+            window: Cell::new((0, 0)),
+        }
+    }
+
+    fn allow(&self, now_ms: u64) -> bool {
+        let (start_ms, count) = self.window.get();
+        if count == 0 || now_ms.saturating_sub(start_ms) >= self.window_ms {
+            self.window.set((now_ms, 1));
+            return true;
+        }
+        if count >= self.maximum {
+            return false;
+        }
+        self.window.set((start_ms, count + 1));
+        true
+    }
+}
+
 struct QueuedTransmit {
     expires_at_ms: u64,
     eligible_at_ms: u64,
@@ -1210,8 +1245,17 @@ async fn handle_rx_event<P: Platform, S: Storage>(context: &AppContext<P, S>, ev
             )
             .await
             {
-                debug!("Discovery response: queueing {} bytes", response.len());
-                if context.enqueue_outbound(response).is_err() {
+                let airtime_ms = context
+                    .with_config(|config| config.radio().packet_airtime_ms(response.len()))
+                    .await;
+                let delay_ms =
+                    discovery::response_delay_ms(airtime_ms, context.platform.random_u32());
+                debug!(
+                    "Discovery response: queueing {} bytes, eligible in {} ms",
+                    response.len(),
+                    delay_ms
+                );
+                if context.enqueue_outbound_after(response, delay_ms).is_err() {
                     error!("Discovery response: outbound queue full");
                 }
             }
@@ -2133,6 +2177,17 @@ mod tests {
         let path = Path::new(HashSize::One, alloc::vec![0xf5, 0x42, 0x43]).unwrap();
         assert!(!LoopDetection::Minimal.detects_loop(&path, &node_hash));
         assert!(LoopDetection::Strict.detects_loop(&path, &node_hash));
+    }
+
+    #[test]
+    fn rate_limiter_resets_after_its_window() {
+        let limiter = RateLimiter::new(2, 1_000);
+        assert!(limiter.allow(500));
+        assert!(limiter.allow(1_499));
+        assert!(!limiter.allow(1_499));
+        assert!(limiter.allow(1_500));
+        assert!(limiter.allow(1_500));
+        assert!(!limiter.allow(2_499));
     }
 
     #[test]

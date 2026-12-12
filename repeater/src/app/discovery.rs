@@ -3,13 +3,19 @@ use crate::{
     platform::{Platform, Storage},
 };
 use alloc::{string::String, vec::Vec};
-use defmt::{error, info};
+use defmt::{error, info, warn};
 use mcrs_protocol::{
     AdvertAppData, AdvertNodeType, AdvertPayload, ControlMessage, ControlPayload, HashSize,
     MAX_ADVERT_DATA_SIZE, Packet, Path, Payload, RoutePath, RouteType,
 };
 
 pub const DISCOVER_NEIGHBOURS_TTL_MS: u64 = 60_000;
+
+/// Every repeater in range answers the same request, so spread the replies over
+/// ten airtimes, matching the official firmware's default window.
+pub fn response_delay_ms(airtime_ms: u32, random: u32) -> u32 {
+    random % airtime_ms.saturating_mul(10).saturating_add(1)
+}
 
 pub fn zero_hop_advert(config: &AppConfig, timestamp: u32) -> Option<Vec<u8>> {
     advert(config, RouteType::Direct, timestamp)
@@ -184,6 +190,14 @@ async fn handle_discover_request<P: Platform, S: Storage>(
         return None;
     }
 
+    if !context
+        .discover_limiter
+        .allow(context.platform.now_millis())
+    {
+        warn!("Discover neighbours: rate limit reached, not responding");
+        return None;
+    }
+
     let public_key = context.public_key().await;
     let prefix_len = if prefix_only { 8 } else { public_key.len() };
     let payload = ControlPayload::discover_response(
@@ -232,4 +246,32 @@ fn is_zero_hop(packet: &Packet) -> bool {
         return false;
     };
     packet.route_type.is_direct() && path.hop_count() == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        super::crypto::tests::{TestPlatform, ready},
+        *,
+    };
+
+    #[test]
+    fn discovery_replies_are_rate_limited() {
+        let config = AppConfig::generated_defaults([1; 32]);
+        let context = AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let request = Packet::decode(&discover_neighbours_request(7).unwrap()).unwrap();
+        for attempt in 0..6 {
+            let reply = ready(handle_control_packet(&request, &context, 0, 0, 100));
+            assert_eq!(reply.is_some(), attempt < 4);
+        }
+    }
+
+    #[test]
+    fn response_delay_spans_ten_airtimes() {
+        assert_eq!(response_delay_ms(400, 0), 0);
+        assert_eq!(response_delay_ms(400, 4_000), 4_000);
+        assert_eq!(response_delay_ms(400, 4_001), 0);
+        assert_eq!(response_delay_ms(0, u32::MAX), 0);
+        let _ = response_delay_ms(u32::MAX, u32::MAX);
+    }
 }
