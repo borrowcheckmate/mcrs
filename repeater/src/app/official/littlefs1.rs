@@ -114,7 +114,7 @@ fn words(bytes: &[u8], at: usize) -> Option<[u32; 2]> {
 
 /// The usual CRC-32 without its last step, so it is zero over data followed by
 /// its own CRC.
-pub(super) fn crc(data: &[u8]) -> u32 {
+pub(crate) fn crc(data: &[u8]) -> u32 {
     data.iter().fold(u32::MAX, |crc, byte| {
         (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
             (crc >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(crc & 1))

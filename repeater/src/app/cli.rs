@@ -2661,6 +2661,20 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_save_is_reported() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let mut cli = super::Cli::new();
+        let reply = b"set name Dak\r\n"
+            .iter()
+            .find_map(|byte| ready(cli.accept_byte(*byte, &context)))
+            .unwrap();
+        assert!(reply.text.starts_with("Error"), "{}", reply.text);
+        assert!(reply.text.contains("lost at reboot"), "{}", reply.text);
+    }
+
+    #[test]
     fn anonymous_requests_are_rate_limited_but_logins_are_not_counted() {
         use super::super::crypto::tests::{TestPlatform, ready};
         let config = super::super::config::AppConfig::generated_defaults([1; 32]);

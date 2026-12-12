@@ -12,12 +12,12 @@ use mcrs_repeater::{
 };
 
 pub mod battery;
-mod littlefs;
 pub mod sensors;
 pub mod sleep;
+mod storage;
 pub mod usb_console;
 
-pub use littlefs::NrfStorage;
+pub use storage::NrfStorage;
 
 /// The heap the repeater's tables and queues are allocated from.
 pub const HEAP_SIZE: usize = 64 * 1024;

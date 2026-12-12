@@ -15,14 +15,14 @@ MEMORY
      Nothing is linked into the next three regions. With no attributes, the linker never
      picks them for a section by itself
 
-     Holds the settings of the official firmware while the pages after it are formatted
+     Holds the settings of an earlier version while the pages after it are overwritten
   */
   SPARE          : ORIGIN = 0xEB000, LENGTH = 0xED000 - 0xEB000
 
   /*
 
-     The filesystem in src/littlefs.rs, which gets its bounds from here. The bootloader
-     keeps these pages through firmware updates
+     The settings slots, in pages that had LittleFS. src/storage.rs gets their bounds
+     from here. The bootloader keeps these pages through firmware updates
   */
   LITTLEFS       : ORIGIN = 0xED000,
                    LENGTH = (DEFINED(__littlefs_limit) ? __littlefs_limit : 0xF4000) - 0xED000

@@ -16,6 +16,7 @@ mod protocol_log;
 pub mod radio_metrics;
 pub mod regions;
 mod remote;
+pub mod store;
 pub mod telnet;
 pub(crate) mod ui;
 
@@ -759,7 +760,9 @@ impl fmt::Display for ConfigUpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ConfigUpdateError::Invalid(error) => write!(f, "{}", error),
-            ConfigUpdateError::Storage(error) => write!(f, "Storage write failed: {:?}", error),
+            ConfigUpdateError::Storage(error) => {
+                write!(f, "Storage write failed: {:?}, lost at reboot", error)
+            }
         }
     }
 }

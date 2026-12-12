@@ -991,7 +991,6 @@ dependencies = [
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
  "embedded-storage",
- "littlefs2-rust",
  "mcrs-repeater",
  "mcrs-sx1262",
  "panic-probe",
@@ -1024,6 +1023,7 @@ dependencies = [
  "embedded-io-async 0.7.0",
  "embedded-storage",
  "hmac",
+ "littlefs2-rust",
  "mcrs-protocol",
  "sha2",
 ]

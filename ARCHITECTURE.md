@@ -35,6 +35,7 @@ Other modules in `app/`:
 | Module | Purpose |
 | --- | --- |
 | `config.rs` | Settings, their text format and validation |
+| `store.rs`, `store/` | Settings in flash, and taking over those of earlier versions |
 | `identity.rs`, `crypto.rs` | Keys, signatures and encrypted payloads |
 | `remote.rs`, `acl.rs` | Remote logins, sessions and roles |
 | `discovery.rs`, `neighbours.rs` | Adverts, discovery and the neighbour list |
@@ -51,11 +52,13 @@ Other modules in `app/`:
 
 Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both. Without a profile, a repeater that has no stored settings also gets the regions in `profiles/new-repeater.conf`.
 
-`official.rs` turns the files of the official repeater into our settings. On nRF boards both firmwares keep their files in the same flash pages. At the first start, `official/keep.rs` converts the old files, puts the result in a spare area, formats the pages and saves it there. After a power cut it goes on from the spare area. `official/littlefs1.rs` reads the old filesystem. ESP32 boards don't do this yet.
+`store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
+
+Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads, at the first start when no slot is valid. `official.rs` turns the files of the official repeater into our settings, and `official/littlefs1.rs` reads its filesystem; on nRF boards both firmwares use the same flash pages. The first slots overwrite the old files, so on nRF boards the settings go to a spare slot outside those pages first, which is erased afterwards. On ESP32 the first slot is one that the old filesystem doesn't need to read them, and ESP32 boards don't take over the official firmware's settings yet.
 
 ## platform
 
-`platform/esp32` and `platform/nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both keep settings in LittleFS.
+`platform/esp32` and `platform/nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both give `store.rs` their flash.
 
 - `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots.
 - `nrf52840`: USB console, sleep and battery. Updates go through the bootloader, which firmware must not overwrite; `memory.x` sets the bounds.
