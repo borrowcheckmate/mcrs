@@ -1,0 +1,299 @@
+//! Measures the village under rising traffic and under spam. Real messages come
+//! from the phone, spam from a second transmitter at the other end.
+//! `tools/compare-official.sh load` prints the tables.
+use crate::{
+    group_text, in_region,
+    sim::{Firmware, Mesh},
+    viewer::{ATTACK, ATTACKER},
+};
+use ed25519_dalek::{Signer, SigningKey};
+use mcrs_protocol::{
+    AdvertAppData, AdvertNodeType, AdvertPayload, GroupEncryptedPayload, HashSize, Packet, Path,
+    Payload, RoutePath, RouteType,
+};
+use std::collections::BTreeMap;
+
+const REAL: u8 = b'R';
+const SPAM: u8 = b'S';
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+// Only the official build measures the attacks.
+#[cfg_attr(not(official), allow(dead_code))]
+pub enum Attack {
+    None,
+    /// Ever new group messages.
+    Junk,
+    /// New adverts of one node.
+    Advert,
+    /// Adverts of ever new nodes.
+    Nodes,
+    /// Real messages from earlier, sent again.
+    Replay,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Load {
+    pub real_per_minute: u64,
+    pub attack: Attack,
+    pub attack_per_minute: u64,
+    /// Traffic before anything is counted, and the time that is counted.
+    pub warmup_ms: u64,
+    pub measure_ms: u64,
+    /// A message that takes longer to reach a repeater counts as lost.
+    pub window_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Measured {
+    /// Percentage of the repeaters that real messages reached.
+    pub delivered: f64,
+    /// Seconds from sending until a repeater has a message.
+    pub delay: f64,
+    /// Percentage of the time a repeater is transmitting.
+    pub airtime: f64,
+    pub messages: usize,
+}
+
+/// The airtime of a phone, which runs the official firmware: spreading factor 7
+/// at 62.5 kHz, coding rate 4/5 and 32 preamble symbols, as in `shim.cpp`.
+pub fn airtime_ms(len: usize) -> u32 {
+    let symbols = 44.25 + ((8 * len + 16).div_ceil(28) * 5) as f64;
+    (symbols * 2.048) as u32
+}
+
+/// A flood with 2-byte path hashes in region `nl`, as the Dutch mesh sends.
+fn flood(payload: Payload) -> Vec<u8> {
+    let packet = Packet {
+        route_type: RouteType::Flood,
+        transport_codes: None,
+        path: RoutePath::Normal(Path::new(HashSize::Two, Vec::new()).unwrap()),
+        payload,
+    };
+    in_region(&packet.encode().unwrap(), "nl")
+}
+
+/// A group message that no other call gives, of the size of `group_text`.
+pub fn message(kind: u8, id: u32) -> Vec<u8> {
+    let mut ciphertext = vec![kind; 32];
+    ciphertext[1..5].copy_from_slice(&id.to_le_bytes());
+    let Payload::GroupText(text) = Packet::decode(&group_text(0)).unwrap().payload else {
+        unreachable!()
+    };
+    flood(Payload::GroupText(GroupEncryptedPayload {
+        ciphertext,
+        ..text
+    }))
+}
+
+fn advert(node: u32, timestamp: u32) -> Vec<u8> {
+    let mut seed = [SPAM; 32];
+    seed[..4].copy_from_slice(&node.to_le_bytes());
+    let key = SigningKey::from_bytes(&seed);
+    let public_key = key.verifying_key().to_bytes();
+    let app_data = AdvertAppData {
+        node_type: AdvertNodeType::Chat,
+        location: None,
+        feature1: None,
+        feature2: None,
+        name: Some(format!("spam {node}")),
+    };
+    let signed = [
+        &public_key[..],
+        &timestamp.to_le_bytes(),
+        &app_data.encode().unwrap(),
+    ]
+    .concat();
+    flood(Payload::Advert(AdvertPayload {
+        public_key,
+        timestamp,
+        signature: key.sign(&signed).to_bytes(),
+        app_data: Some(app_data),
+    }))
+}
+
+/// Which real message a packet is, if it is one.
+fn real_id(bytes: &[u8]) -> Option<u32> {
+    match Packet::decode(bytes).unwrap().payload {
+        Payload::GroupText(text) if text.ciphertext[0] == REAL => Some(u32::from_le_bytes(
+            text.ciphertext[1..5].try_into().unwrap(),
+        )),
+        _ => None,
+    }
+}
+
+/// xorshift64, so a seed gives the same traffic every time.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, limit: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % limit
+    }
+}
+
+/// A transmitter that sends at a steady rate, one packet at a time and only when
+/// it hears nothing.
+struct Sender {
+    node: usize,
+    interval: u64,
+    /// When the next packet is due, and when it can be tried.
+    due: u64,
+    ready: u64,
+    count: u32,
+    random: Random,
+}
+
+impl Sender {
+    fn new(node: usize, per_minute: u64, start: u64, seed: u32) -> Self {
+        let mut random =
+            Random((u64::from(seed) << 8 | node as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let interval = 60_000 / per_minute.max(1);
+        let due = match per_minute {
+            0 => u64::MAX,
+            _ => start + random.below(interval),
+        };
+        Self {
+            node,
+            interval,
+            due,
+            ready: due,
+            count: 0,
+            random,
+        }
+    }
+
+    /// Schedules the next packet, between half and one and a half interval on.
+    fn sent(&mut self, end: u64) {
+        self.count += 1;
+        self.due += self.interval / 2 + self.random.below(self.interval);
+        self.ready = self.due.max(end);
+    }
+}
+
+/// Runs the traffic of `load` through the village and counts the real messages.
+pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
+    let repeaters = ATTACK.transmitter();
+    let mut mesh = Mesh::running(&vec![firmware; repeaters], &ATTACK.links(), seed);
+    let start = mesh.world.now.get();
+    let counted = start + load.warmup_ms..start + load.warmup_ms + load.measure_ms;
+    // Traffic goes on while the last counted messages are still on their way.
+    let stop = counted.end + load.window_ms;
+    let mut phone = Sender::new(repeaters, load.real_per_minute, start, seed);
+    let attacks = match load.attack {
+        Attack::None => 0,
+        _ => load.attack_per_minute,
+    };
+    let mut attacker = Sender::new(ATTACKER, attacks, start, seed);
+    // When each real message was first sent, and its bytes to replay.
+    let mut real: Vec<(u64, Vec<u8>)> = Vec::new();
+    let mut replay = 0;
+    loop {
+        let sender = if phone.ready <= attacker.ready {
+            &mut phone
+        } else {
+            &mut attacker
+        };
+        if sender.ready >= stop {
+            break;
+        }
+        mesh.run_ms(sender.ready - mesh.world.now.get());
+        if let Some(end) = mesh.world.busy_until(sender.node) {
+            sender.ready = end + 1 + sender.random.below(200);
+            continue;
+        }
+        let now = mesh.world.now.get();
+        let bytes = if sender.node == repeaters {
+            let bytes = message(REAL, sender.count);
+            real.push((now, bytes.clone()));
+            Some(bytes)
+        } else {
+            match load.attack {
+                Attack::None => None,
+                Attack::Junk => Some(message(SPAM, sender.count)),
+                Attack::Advert => Some(advert(0, sender.count + 1)),
+                Attack::Nodes => Some(advert(sender.count + 1, 1)),
+                // Oldest first, and round again. Twice the window old, so a replay
+                // can't pass for a slow message.
+                Attack::Replay => {
+                    let old = real.partition_point(|(sent, _)| sent + 2 * load.window_ms <= now);
+                    (old > 0).then(|| {
+                        if replay >= old {
+                            replay = 0;
+                        }
+                        replay += 1;
+                        real[replay - 1].1.clone()
+                    })
+                }
+            }
+        };
+        let end = match bytes {
+            Some(bytes) => mesh
+                .world
+                .transmit(sender.node, &bytes, airtime_ms(bytes.len())),
+            None => now,
+        };
+        sender.sent(end);
+    }
+    mesh.run_ms(stop - mesh.world.now.get());
+
+    let sent = mesh.world.sent.borrow();
+    let mut arrivals = BTreeMap::new();
+    let mut airtime = 0;
+    for (index, packet) in sent.iter().enumerate().skip(mesh.started) {
+        if packet.from < repeaters && counted.contains(&packet.start) {
+            airtime += packet.end - packet.start;
+        }
+        let Some(id) = real_id(&packet.bytes) else {
+            continue;
+        };
+        let first = real[id as usize].0;
+        if !counted.contains(&first) || packet.end > first + load.window_ms {
+            continue;
+        }
+        for node in 0..repeaters {
+            if mesh.world.received(node, index) {
+                arrivals.entry((id, node)).or_insert(packet.end - first);
+            }
+        }
+    }
+    let messages = real
+        .iter()
+        .filter(|(sent, _)| counted.contains(sent))
+        .count();
+    Measured {
+        delivered: 100.0 * arrivals.len() as f64 / (messages * repeaters) as f64,
+        delay: arrivals.values().sum::<u64>() as f64 / arrivals.len().max(1) as f64 / 1000.0,
+        airtime: 100.0 * airtime as f64 / (load.measure_ms * repeaters as u64) as f64,
+        messages,
+    }
+}
+
+#[cfg(official)]
+#[path = "load/table.rs"]
+mod table;
+
+#[test]
+fn real_messages_are_counted_and_spam_is_not() {
+    let quiet = Load {
+        real_per_minute: 6,
+        attack: Attack::None,
+        attack_per_minute: 12,
+        warmup_ms: 0,
+        measure_ms: 30_000,
+        window_ms: 10_000,
+    };
+    let alone = measure(Firmware::OursDutch, quiet, 1);
+    assert!((2..=4).contains(&alone.messages), "{alone:?}");
+    assert!(alone.delivered > 90.0, "{alone:?}");
+    assert!(alone.delay > 0.2 && alone.delay < 5.0, "{alone:?}");
+    let attack = Attack::Junk;
+    let spammed = measure(Firmware::OursDutch, Load { attack, ..quiet }, 1);
+    assert_eq!(spammed.messages, alone.messages);
+    assert!(spammed.delivered <= 100.0, "{spammed:?}");
+    assert!(spammed.airtime > 1.5 * alone.airtime, "{spammed:?}");
+    assert_eq!(real_id(&message(REAL, 7)), Some(7));
+    assert_eq!(real_id(&message(SPAM, 7)), None);
+    assert_eq!(real_id(&advert(1, 1)), None);
+}

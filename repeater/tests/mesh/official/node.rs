@@ -164,7 +164,8 @@ pub async fn run(world: Rc<World>, node: usize, seed: u32, console: SimConsole) 
             // Its radio reports a packet from the preamble on, if it was
             // listening then. It doesn't scan the channel by default.
             let mut receiving = false;
-            for packet in world.sent.borrow().iter() {
+            let sent = world.sent.borrow();
+            for packet in &sent[world.on_air_from(&sent, now)..] {
                 if packet.end > now
                     && packet.start + DETECT_MS <= now
                     && world.hears(node, packet.from)
@@ -173,6 +174,7 @@ pub async fn run(world: Rc<World>, node: usize, seed: u32, console: SimConsole) 
                         && listening_since + DETECT_MS <= now;
                 }
             }
+            drop(sent);
             let mut packet = [0; 255];
             let (mut airtime_ms, mut pending) = (0, false);
             let len = unsafe {

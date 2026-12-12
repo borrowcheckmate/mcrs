@@ -64,7 +64,7 @@ summary { cursor: pointer; }
 </div>
 <div class="card" id="differences" hidden>
   <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
-  <p>Averages of 200 runs; below is one of them, which can differ by chance. Both use their own default settings. Ours sends with stronger, slower error correction. How the official firmware notices a busy channel is modelled, which mostly affects its collisions in Crowded.</p>
+  <p>Averages of 200 runs; below is one of them, which can differ by chance. Both use their own default settings, with the radio settings of the Dutch mesh. The official firmware sends a longer preamble. How the official firmware notices a busy channel is modelled, which mostly affects its collisions in Crowded.</p>
 </div>
 <div id="runs"></div>
 <div class="card">
@@ -103,7 +103,7 @@ function el(parent, tag, attributes = {}, text) {
   if (text !== undefined) node.textContent = text;
   return parent.appendChild(node);
 }
-const label = node => node === scene.positions.length - 1 ? "Phone" : "R" + node;
+const label = node => node === scene.phone ? "Phone" : node > scene.phone ? "Spam" : "R" + node;
 const seconds = ms => (ms / 1000).toFixed(1) + " s";
 const kind = packet => packet.kind.replace(/(.)([A-Z])/g, "$1 $2");
 const title = packet => `${kind(packet)} #${packet.message + 1}, ${packet.hops} hop${packet.hops === 1 ? "" : "s"}`;
@@ -142,7 +142,7 @@ function drawMap({ map, run }) {
     el(map, "line", { x1, y1, x2, y2, stroke: `var(--${outcome})`, "stroke-width": 2, "stroke-dasharray": outcome === "Received" ? "none" : "5 5" });
   }
   scene.positions.forEach((_, node) => {
-    const [x, y] = place(node), sending = live.some(p => p.from === node), phone = node === scene.positions.length - 1;
+    const [x, y] = place(node), sending = live.some(p => p.from === node), phone = node >= scene.phone;
     el(map, "circle", { cx: x, cy: y, r: phone ? 20 : 15, fill: sending ? "var(--send)" : "var(--surface)", stroke: sending ? "var(--send)" : "var(--muted)", "stroke-width": 2 });
     el(map, "text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", style: `font-size:11px;font-weight:600${sending ? ";fill:#fff" : ""}` }, label(node));
   });
@@ -152,7 +152,7 @@ function drawMap({ map, run }) {
   }
 }
 
-const LEFT = 52, ROW = 24;
+const LEFT = 62, ROW = 24;
 const laneX = (lanes, ms) => LEFT + ms / length * (lanes.clientWidth - LEFT - 12);
 
 function drawLanes(panel) {
@@ -231,7 +231,7 @@ function load(index) {
     $("runs").append(part);
     return { run, map, lanes };
   });
-  $("differences").hidden = scene.runs.length < 2;
+  $("differences").hidden = scene.runs.length < 2 || !scene.runs[0].metrics.length;
   $("differences").querySelector("thead").replaceChildren(row(["", ...METRICS], "th"));
   $("differences").querySelector("tbody").replaceChildren(...scene.runs.map(run => row(
     [run.firmware, ...run.metrics.map((value, i) => value.toFixed(1) + UNITS[i])])));

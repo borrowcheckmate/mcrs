@@ -1,7 +1,7 @@
 //! Plays simulated runs back in a browser.
 use crate::{
     compare::{METRICS, averages},
-    hops,
+    hops, load,
     sim::{Firmware, Mesh},
 };
 use mcrs_protocol::Packet;
@@ -22,18 +22,29 @@ pub struct Scene {
     note: &'static str,
     range: f64,
     positions: &'static [(f64, f64)],
+    /// A second transmitter, which spams.
+    attacker: Option<(f64, f64)>,
     /// How many deliveries a perfect run has, as `compare` counts them.
     pub deliveries: usize,
     run: fn(&mut Mesh),
 }
 
 impl Scene {
-    fn links(&self) -> Vec<(usize, usize)> {
-        let nodes = self.positions.len();
+    /// The positions of every radio, with the attacker last.
+    fn radios(&self) -> Vec<(f64, f64)> {
+        self.positions
+            .iter()
+            .copied()
+            .chain(self.attacker)
+            .collect()
+    }
+
+    pub fn links(&self) -> Vec<(usize, usize)> {
+        let radios = self.radios();
         let mut links = Vec::new();
-        for b in 0..nodes {
+        for b in 0..radios.len() {
             for a in 0..b {
-                let ((ax, ay), (bx, by)) = (self.positions[a], self.positions[b]);
+                let ((ax, ay), (bx, by)) = (radios[a], radios[b]);
                 if (ax - bx).hypot(ay - by) < self.range {
                     links.push((a, b));
                 }
@@ -64,7 +75,12 @@ impl Scene {
 
     /// One run as the viewer shows it.
     fn run_json(&self, name: &str, firmware: Firmware) -> String {
-        let nodes = self.positions.len();
+        let nodes = self.radios().len();
+        // The attack is played the way it is measured.
+        let firmware = match self.attacker {
+            Some(_) => firmware.in_dutch_setup(),
+            None => firmware,
+        };
         let (mesh, start) = self.play(&[firmware], 1);
         let sent = mesh.world.sent.borrow();
         let mut payloads = Vec::new();
@@ -95,7 +111,8 @@ impl Scene {
             })
             .collect();
         // One run says little, so the differences are averages. They take a while.
-        let averages: Vec<_> = if PLAYED.len() > 1 {
+        // Their numbers would count spam as messages; `load` measures the attack.
+        let averages: Vec<_> = if PLAYED.len() > 1 && self.attacker.is_none() {
             averages(self, &[firmware])
                 .iter()
                 .map(|average| average.mean)
@@ -116,7 +133,7 @@ impl Scene {
             .map(|(name, firmware)| self.run_json(name, *firmware))
             .collect();
         let positions: Vec<_> = self
-            .positions
+            .radios()
             .iter()
             .map(|(x, y)| format!("[{x},{y}]"))
             .collect();
@@ -126,10 +143,11 @@ impl Scene {
             .map(|(a, b)| format!("[{a},{b}]"))
             .collect();
         format!(
-            r#"{{"name":"{}","note":"{}","range":{},"positions":[{}],"links":[{}],"runs":[{}]}}"#,
+            r#"{{"name":"{}","note":"{}","range":{},"phone":{},"positions":[{}],"links":[{}],"runs":[{}]}}"#,
             self.name,
             self.note,
             self.range,
+            self.transmitter(),
             positions.join(","),
             links.join(","),
             runs.join(",")
@@ -137,26 +155,29 @@ impl Scene {
     }
 }
 
+const VILLAGE: &[(f64, f64)] = &[
+    (1.6, 2.2),
+    (1.9, 4.6),
+    (3.9, 1.2),
+    (4.0, 3.4),
+    (3.8, 5.8),
+    (6.3, 2.2),
+    (6.2, 4.6),
+    (8.4, 1.1),
+    (8.6, 3.5),
+    (8.3, 5.9),
+    (10.8, 2.3),
+    (10.7, 4.9),
+    (0.0, 3.4),
+];
+
 pub const SCENES: [Scene; 4] = [
     Scene {
         name: "Village",
         note: "Two messages cross twelve repeaters, followed by an advert from R6.",
         range: 3.1,
-        positions: &[
-            (1.6, 2.2),
-            (1.9, 4.6),
-            (3.9, 1.2),
-            (4.0, 3.4),
-            (3.8, 5.8),
-            (6.3, 2.2),
-            (6.2, 4.6),
-            (8.4, 1.1),
-            (8.6, 3.5),
-            (8.3, 5.9),
-            (10.8, 2.3),
-            (10.7, 4.9),
-            (0.0, 3.4),
-        ],
+        positions: VILLAGE,
+        attacker: None,
         deliveries: 35,
         run: |mesh| {
             mesh.send_text(1);
@@ -172,6 +193,7 @@ pub const SCENES: [Scene; 4] = [
         note: "One message hops along repeaters that only reach their neighbours.",
         range: 2.5,
         positions: &[(2.0, 0.6), (4.0, 0.0), (6.0, 0.6), (8.0, 0.0), (0.0, 0.0)],
+        attacker: None,
         deliveries: 4,
         run: |mesh| {
             mesh.send_text(1);
@@ -191,6 +213,7 @@ pub const SCENES: [Scene; 4] = [
             (3.0, 0.3),
             (2.0, 2.0),
         ],
+        attacker: None,
         deliveries: 6,
         run: |mesh| {
             mesh.send_text(1);
@@ -209,6 +232,7 @@ pub const SCENES: [Scene; 4] = [
             (0.1, 1.4),
             (2.0, 2.0),
         ],
+        attacker: None,
         deliveries: 5,
         run: |mesh| {
             mesh.inject(&discover_neighbours_request(1).unwrap());
@@ -216,6 +240,31 @@ pub const SCENES: [Scene; 4] = [
         },
     },
 ];
+
+/// The radio that spams in the attack scene.
+pub const ATTACKER: usize = VILLAGE.len();
+
+/// The village with a spammer at the far end. `load` measures it.
+pub const ATTACK: Scene = Scene {
+    name: "Spam",
+    note: "A spammer fills the village with junk while the phone sends three messages.",
+    range: 3.1,
+    positions: VILLAGE,
+    attacker: Some((12.3, 3.6)),
+    deliveries: 0,
+    run: |mesh| {
+        for id in 0..24 {
+            if id % 8 == 4 {
+                mesh.send_text(id as u8);
+            }
+            let junk = load::message(b'S', id);
+            mesh.world
+                .transmit(ATTACKER, &junk, load::airtime_ms(junk.len()));
+            mesh.run_ms(1_500);
+        }
+        mesh.run_ms(30_000);
+    },
+};
 
 impl Scene {
     /// An animation of how the first message spreads, for the README.
@@ -321,7 +370,7 @@ path{{stroke:var(--link);stroke-width:1.5}}
 #[test]
 #[ignore = "writes a page to look at; run with --ignored"]
 fn write_viewer() {
-    let scenes: Vec<_> = SCENES.iter().map(Scene::to_json).collect();
+    let scenes: Vec<_> = SCENES.iter().chain([&ATTACK]).map(Scene::to_json).collect();
     let page = include_str!("../../../tools/mesh-viewer.html")
         .replace("/*SCENES*/", &scenes.join(",\n"))
         .replace("/*METRICS*/", &format!("{METRICS:?}"));

@@ -83,11 +83,11 @@ fn measure(scene: &Scene, firmware: &[Firmware], seed: u32) -> [f64; 4] {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Average {
     pub mean: f64,
-    error: f64,
+    pub error: f64,
 }
 
 impl Average {
-    fn of(values: &[f64]) -> Self {
+    pub fn of(values: &[f64]) -> Self {
         let count = values.len() as f64;
         let mean = values.iter().sum::<f64>() / count;
         let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (count - 1.0);

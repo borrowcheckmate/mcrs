@@ -27,6 +27,15 @@ pub enum Firmware {
 }
 
 impl Firmware {
+    /// The same firmware with the Dutch setup.
+    pub fn in_dutch_setup(self) -> Self {
+        match self {
+            Self::Ours | Self::OursDutch => Self::OursDutch,
+            #[cfg(official)]
+            Self::Official | Self::OfficialDutch => Self::OfficialDutch,
+        }
+    }
+
     pub fn is_dutch(self) -> bool {
         match self {
             Self::Ours => false,

@@ -33,6 +33,8 @@ use firmware::{DUTCH_REGIONS, NO_REGIONS, run_repeater};
 
 const SNR_QUARTERS: i16 = 20;
 const RSSI: i16 = -90;
+/// Four symbols at the Dutch settings, as `channel_status` needs.
+const DETECT_MS: u64 = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Transmission {
@@ -63,6 +65,8 @@ pub struct World {
     /// Pairs of nodes that hear each other.
     links: RefCell<BTreeSet<(usize, usize)>>,
     pub sent: RefCell<Vec<Transmission>>,
+    /// The longest airtime so far.
+    longest_ms: Cell<u64>,
 }
 
 impl World {
@@ -77,10 +81,18 @@ impl World {
         .await
     }
 
-    fn transmit(&self, from: usize, bytes: &[u8], airtime_ms: u32) -> u64 {
+    /// The first transmission that can still be on air at `time`. They are kept
+    /// in the order they started. Without this, long runs take minutes.
+    fn on_air_from(&self, sent: &[Transmission], time: u64) -> usize {
+        sent.partition_point(|packet| packet.start + self.longest_ms.get() < time)
+    }
+
+    pub fn transmit(&self, from: usize, bytes: &[u8], airtime_ms: u32) -> u64 {
         let start = self.now.get();
         let end = start + u64::from(airtime_ms);
         self.deadlines.borrow_mut().insert(end);
+        self.longest_ms
+            .set(self.longest_ms.get().max(u64::from(airtime_ms)));
         self.sent.borrow_mut().push(Transmission {
             from,
             start,
@@ -106,7 +118,9 @@ impl World {
             return None;
         }
         let mut outcome = Outcome::Received;
-        for (other_index, other) in sent.iter().enumerate() {
+        let near = self.on_air_from(&sent, packet.start)
+            ..sent.partition_point(|other| other.start < packet.end);
+        for (other_index, other) in near.clone().zip(&sent[near]) {
             if other_index == index || !other.overlaps(packet) {
                 continue;
             }
@@ -120,6 +134,22 @@ impl World {
         Some(outcome)
     }
 
+    /// When the last transmission that `node` notices on the channel ends.
+    pub fn busy_until(&self, node: usize) -> Option<u64> {
+        let now = self.now.get();
+        let sent = self.sent.borrow();
+        sent[self.on_air_from(&sent, now)..]
+            .iter()
+            .filter(|packet| {
+                // It notices its own at once, and others after half a scan.
+                packet.end > now
+                    && (packet.from == node
+                        || self.hears(node, packet.from) && packet.start + DETECT_MS <= now)
+            })
+            .map(|packet| packet.end)
+            .max()
+    }
+
     pub fn received(&self, node: usize, index: usize) -> bool {
         self.outcome(node, index) == Some(Outcome::Received)
     }
@@ -129,7 +159,9 @@ struct SimRadio {
     world: Rc<World>,
     node: usize,
     config: Option<RadioConfig>,
-    /// Transmissions already offered to the repeater.
+    /// Transmissions already offered to the repeater: all before `next`, and
+    /// these.
+    next: usize,
     handled: BTreeSet<usize>,
     inbox: VecDeque<usize>,
 }
@@ -140,28 +172,25 @@ impl SimRadio {
             world,
             node,
             config: None,
+            next: 0,
             handled: BTreeSet::new(),
             inbox: VecDeque::new(),
         }
     }
 
     fn collect(&mut self) {
-        let finished: Vec<usize> = self
-            .world
-            .sent
-            .borrow()
-            .iter()
-            .enumerate()
-            .filter(|(index, packet)| {
-                packet.end <= self.world.now.get() && !self.handled.contains(index)
-            })
-            .map(|(index, _)| index)
-            .collect();
-        for index in finished {
-            self.handled.insert(index);
-            if self.world.received(self.node, index) {
-                self.inbox.push_back(index);
+        let now = self.world.now.get();
+        let sent = self.world.sent.borrow();
+        for index in self.next..sent.len() {
+            if sent[index].end <= now && !self.handled.contains(&index) {
+                self.handled.insert(index);
+                if self.world.received(self.node, index) {
+                    self.inbox.push_back(index);
+                }
             }
+        }
+        while self.handled.remove(&self.next) {
+            self.next += 1;
         }
     }
 
@@ -221,11 +250,15 @@ impl Radio for SimRadio {
         let symbol_ms = u64::from(self.config().symbol_time_ms());
         let end = self.world.now.get() + 8 * symbol_ms;
         self.world.sleep_until(end).await;
-        let busy = self.world.sent.borrow().iter().any(|packet| {
-            self.world.hears(self.node, packet.from)
-                && packet.start + 4 * symbol_ms <= end
-                && packet.end > end
-        });
+        let sent = self.world.sent.borrow();
+        let busy = sent[self.world.on_air_from(&sent, end)..]
+            .iter()
+            .any(|packet| {
+                self.world.hears(self.node, packet.from)
+                    && packet.start + 4 * symbol_ms <= end
+                    && packet.end > end
+            });
+        drop(sent);
         Ok(if busy {
             ChannelStatus::Busy
         } else {
