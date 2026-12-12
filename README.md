@@ -225,4 +225,5 @@ The firmware has some opinionated defaults when compared to the official repeate
 
 ### Licence
 
-MIT. Copyright © 2026 Neil Alexander.
+MIT. Copyright © 2026 Neil Alexander, who wrote [MCRS](https://github.com/neilalexander/mcrs), and
+borrowcheckmate, for the changes in this fork.
