@@ -275,6 +275,8 @@ mod tests {
         for line in ["node.name=Dak", "region.default=nl-3", "region.nl-19=true"] {
             assert!(expected.lines().any(|found| found == line), "{expected}");
         }
+        // Those of a new repeater are not added.
+        assert!(!expected.contains("region.bx="), "{expected}");
         // The private key is not left behind in the spare area.
         let erased = |board: &Board| {
             let flash = board.0.borrow();
