@@ -1,15 +1,49 @@
 //! The chart of the README and its tables, as text. `table.rs` measures them.
-use super::Attack;
+use super::{Attack, Village};
 use std::fmt::Write;
 
-/// Real messages a minute, the spam and its rate, and what to call the case.
-pub const CASES: [(u64, Attack, u64, &str); 6] = [
-    (10, Attack::None, 0, "Normal traffic"),
-    (30, Attack::None, 0, "Busy traffic"),
-    (5, Attack::Replay(500), 25, "Replayed messages"),
-    (5, Attack::Replay(500), 100, "Many replayed messages"),
-    (5, Attack::Advert, 25, "Adverts of one node"),
-    (5, Attack::Junk, 25, "Junk messages"),
+/// The village, real messages a minute, the spam and its rate, and what to call
+/// the case.
+pub const CASES: [(Village, u64, Attack, u64, &str); 9] = [
+    (Village::Phone, 10, Attack::None, 0, "Normal traffic"),
+    (Village::Phone, 30, Attack::None, 0, "Busy traffic"),
+    (
+        Village::Spread,
+        30,
+        Attack::None,
+        0,
+        "Busy, from several places",
+    ),
+    (
+        Village::Mixed,
+        30,
+        Attack::None,
+        0,
+        "Busy, half official repeaters",
+    ),
+    (
+        Village::Spread,
+        45,
+        Attack::None,
+        0,
+        "Very busy, several places",
+    ),
+    (
+        Village::Phone,
+        5,
+        Attack::Replay(500),
+        25,
+        "Replayed messages",
+    ),
+    (
+        Village::Phone,
+        5,
+        Attack::Replay(500),
+        100,
+        "Many replayed messages",
+    ),
+    (Village::Phone, 5, Attack::Advert, 25, "Adverts of one node"),
+    (Village::Phone, 5, Attack::Junk, 25, "Junk messages"),
 ];
 
 /// The percentage delivered by the official firmware and by ours, of each case.
@@ -25,7 +59,7 @@ fn note(real: u64, rate: u64) -> String {
 fn labels() -> impl Iterator<Item = String> {
     CASES
         .iter()
-        .map(|&(real, _, rate, title)| format!("{title}, {}", note(real, rate)))
+        .map(|&(_, real, _, rate, title)| format!("{title}, {}", note(real, rate)))
 }
 
 /// As printed, so that the chart and the tables agree on every digit.
@@ -81,13 +115,16 @@ pub fn changes(base: Option<&str>, delivered: &Delivered) -> String {
         Changes of 1 point or more are bold.\n"
 }
 
-const SVG_START: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 460" role="img" aria-label="Real messages that arrive, official firmware and MCRS">
+/// The height of the chart.
+const HEIGHT: usize = 88 + 62 * CASES.len();
+
+const SVG_START: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 HEIGHT" role="img" aria-label="Real messages that arrive, official firmware and MCRS">
 <style>
 :root{--bg:#fff;--ink:#191919;--soft:#666;--grid:#e7e7e7;--official:#f47230;--ours:#257de0}
 @media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--soft:#9c9c9c;--grid:#303030;--official:#e76624;--ours:#338ced}}
 text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:var(--soft)}.title{font-size:16px;font-weight:600}.ours{fill:var(--ours)}.official{fill:var(--official)}line{stroke:var(--grid)}
 </style>
-<rect width="720" height="460" rx="8" fill="var(--bg)"/>
+<rect width="720" height="HEIGHT" rx="8" fill="var(--bg)"/>
 <text class="title" x="20" y="30">Real messages that arrive</text>
 <rect class="official" x="400" y="19" width="12" height="12" rx="2"/><text x="418" y="30">Official</text>
 <rect class="ours" x="500" y="19" width="12" height="12" rx="2"/><text x="518" y="30">MCRS</text>
@@ -95,16 +132,18 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 
 /// A bar for each firmware and case, 4 pixels a percent.
 pub fn svg(delivered: &Delivered) -> String {
-    let mut text = SVG_START.to_owned();
+    let mut text = SVG_START.replace("HEIGHT", &HEIGHT.to_string());
     for percent in [0, 25, 50, 75, 100] {
         let x = 250 + 4 * percent;
         writeln!(
             text,
-            r#"<line x1="{x}" y1="52" x2="{x}" y2="434"/><text class="soft" x="{x}" y="450" text-anchor="middle">{percent}%</text>"#
+            r#"<line x1="{x}" y1="52" x2="{x}" y2="{}"/><text class="soft" x="{x}" y="{}" text-anchor="middle">{percent}%</text>"#,
+            HEIGHT - 26,
+            HEIGHT - 10
         )
         .unwrap();
     }
-    for (index, (&(real, _, rate, title), values)) in CASES.iter().zip(delivered).enumerate() {
+    for (index, (&(_, real, _, rate, title), values)) in CASES.iter().zip(delivered).enumerate() {
         let top = 62 + 62 * index;
         writeln!(
             text,
