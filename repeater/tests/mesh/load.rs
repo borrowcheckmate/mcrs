@@ -4,7 +4,7 @@
 use crate::{
     group_text, in_region,
     sim::{Firmware, Mesh},
-    viewer::{ATTACK, ATTACKER},
+    viewer::{ATTACK, ATTACKER, SPREADERS},
 };
 use ed25519_dalek::{Signer, SigningKey};
 use mcrs_protocol::{
@@ -31,8 +31,22 @@ pub enum Attack {
     Replay(usize),
 }
 
+/// Where the real messages come from, and who repeats them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+// Only the official build measures the others.
+#[cfg_attr(not(official), allow(dead_code))]
+pub enum Village {
+    /// One phone.
+    Phone,
+    /// The phone and three other places.
+    Spread,
+    /// As `Spread`, and every other repeater runs the official firmware.
+    Mixed,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Load {
+    pub village: Village,
     pub real_per_minute: u64,
     pub attack: Attack,
     pub attack_per_minute: u64,
@@ -146,17 +160,18 @@ struct Sender {
 }
 
 impl Sender {
-    fn new(node: usize, per_minute: u64, start: u64, seed: u32) -> Self {
+    /// One packet every `interval_ms`, the first at a random point in the first
+    /// interval. `u64::MAX` never sends.
+    fn new(node: usize, interval_ms: u64, start: u64, seed: u32) -> Self {
         let mut random =
             Random((u64::from(seed) << 8 | node as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        let interval = 60_000 / per_minute.max(1);
-        let due = match per_minute {
-            0 => u64::MAX,
-            _ => start + random.below(interval),
+        let due = match interval_ms {
+            u64::MAX => u64::MAX,
+            _ => start + random.below(interval_ms),
         };
         Self {
             node,
-            interval,
+            interval: interval_ms,
             due,
             ready: due,
             count: 0,
@@ -167,7 +182,10 @@ impl Sender {
     /// Schedules the next packet, between half and one and a half interval on.
     fn sent(&mut self, end: u64) {
         self.count += 1;
-        self.due += self.interval / 2 + self.random.below(self.interval);
+        self.due = self
+            .due
+            .saturating_add(self.interval / 2)
+            .saturating_add(self.random.below(self.interval));
         self.ready = self.due.max(end);
     }
 }
@@ -175,26 +193,56 @@ impl Sender {
 /// Runs the traffic of `load` through the village and counts the real messages.
 pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
     let repeaters = ATTACK.transmitter();
-    let mut mesh = Mesh::running(&vec![firmware; repeaters], &ATTACK.links(), seed);
+    let spreaders = match load.village {
+        Village::Phone => &[],
+        Village::Spread | Village::Mixed => SPREADERS,
+    };
+    let firmwares: Vec<_> = (0..repeaters)
+        .map(|node| match (load.village, node % 2) {
+            #[cfg(official)]
+            (Village::Mixed, 0) => Firmware::OfficialDutch,
+            _ => firmware,
+        })
+        .collect();
+    let mut mesh = Mesh::running(&firmwares, &ATTACK.links_with(spreaders), seed);
     let start = mesh.world.now.get();
     let counted = start + load.warmup_ms..start + load.warmup_ms + load.measure_ms;
     // Traffic goes on while the last counted messages are still on their way.
     let stop = counted.end + load.window_ms;
-    let mut phone = Sender::new(repeaters, load.real_per_minute, start, seed);
+    // Together they send `real_per_minute` messages.
+    let phones: Vec<usize> = [repeaters]
+        .into_iter()
+        .chain(ATTACKER + 1..ATTACKER + 1 + spreaders.len())
+        .collect();
+    let phone_interval = match load.real_per_minute {
+        0 => u64::MAX,
+        _ => 60_000 * phones.len() as u64 / load.real_per_minute,
+    };
+    let mut senders: Vec<Sender> = phones
+        .iter()
+        .map(|&node| Sender::new(node, phone_interval, start, seed))
+        .collect();
     let attacks = match load.attack {
         Attack::None => 0,
         _ => load.attack_per_minute,
     };
-    let mut attacker = Sender::new(ATTACKER, attacks, start, seed);
+    let attack_interval = match attacks {
+        0 => u64::MAX,
+        _ => 60_000 / attacks,
+    };
+    senders.push(Sender::new(ATTACKER, attack_interval, start, seed));
     // When each real message was first sent, and its bytes to replay.
     let mut real: Vec<(u64, Vec<u8>)> = Vec::new();
     let mut replay = 0;
     loop {
-        let sender = if phone.ready <= attacker.ready {
-            &mut phone
-        } else {
-            &mut attacker
-        };
+        // The sender that is due first; a phone wins a tie against the attacker.
+        let index = senders
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, sender)| sender.ready)
+            .map(|(index, _)| index)
+            .unwrap();
+        let sender = &mut senders[index];
         if sender.ready >= stop {
             break;
         }
@@ -204,11 +252,7 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
             continue;
         }
         let now = mesh.world.now.get();
-        let bytes = if sender.node == repeaters {
-            let bytes = message(REAL, sender.count);
-            real.push((now, bytes.clone()));
-            Some(bytes)
-        } else {
+        let bytes = if sender.node == ATTACKER {
             match load.attack {
                 Attack::None => None,
                 Attack::Junk => Some(message(SPAM, sender.count)),
@@ -228,6 +272,10 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
                     })
                 }
             }
+        } else {
+            let bytes = message(REAL, real.len() as u32);
+            real.push((now, bytes.clone()));
+            Some(bytes)
         };
         let end = match bytes {
             Some(bytes) => mesh
@@ -279,6 +327,7 @@ mod table;
 #[test]
 fn real_messages_are_counted_and_spam_is_not() {
     let quiet = Load {
+        village: Village::Phone,
         real_per_minute: 6,
         attack: Attack::None,
         attack_per_minute: 12,
@@ -295,6 +344,13 @@ fn real_messages_are_counted_and_spam_is_not() {
     assert_eq!(spammed.messages, alone.messages);
     assert!(spammed.delivered <= 100.0, "{spammed:?}");
     assert!(spammed.airtime > 1.5 * alone.airtime, "{spammed:?}");
+    let village = Village::Spread;
+    let spread = measure(Firmware::OursDutch, Load { village, ..quiet }, 1);
+    assert!((1..=6).contains(&spread.messages), "{spread:?}");
+    assert!(
+        spread.delivered > 80.0 && spread.delivered <= 100.0,
+        "{spread:?}"
+    );
     assert_eq!(real_id(&message(REAL, 7)), Some(7));
     assert_eq!(real_id(&message(SPAM, 7)), None);
     assert_eq!(real_id(&advert(1, 1)), None);

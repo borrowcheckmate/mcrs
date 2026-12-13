@@ -1,5 +1,5 @@
 //! Runs the cases of the benchmark for both firmwares and prints them.
-use super::{Attack, Load, Measured, airtime_ms, chart, measure};
+use super::{Attack, Load, Measured, Village, airtime_ms, chart, measure};
 use crate::{compare::Average, sim::Firmware, viewer::ATTACK};
 use mcrs_repeater::app::config::AppConfig;
 use std::{
@@ -15,7 +15,9 @@ const FIRMWARE: [(&str, Firmware); 2] = [
     ("Official", Firmware::OfficialDutch),
     ("This fork", Firmware::OursDutch),
 ];
-const SEEDS: u32 = 5;
+/// The official firmware never changes between two versions of ours and takes four
+/// times as long to simulate, so it gets fewer.
+const SEEDS: [(Firmware, usize); 2] = [(Firmware::OfficialDutch, 5), (Firmware::OursDutch, 20)];
 const WARMUP_MS: u64 = 6 * 3_600_000;
 const MEASURE_MS: u64 = 3_600_000;
 const WINDOW_MS: u64 = 300_000;
@@ -34,8 +36,20 @@ const ATTACKS: [(Attack, &str); 5] = [
     (Attack::Replay(usize::MAX), "Replays of everything"),
 ];
 
-fn load(real_per_minute: u64, attack: Attack, attack_per_minute: u64) -> Load {
+/// The other villages, and the real messages a minute there.
+const VILLAGES: [(Village, &str); 2] = [
+    (Village::Spread, "from several places"),
+    (Village::Mixed, "from several places, half official"),
+];
+const VILLAGE_RATES: [u64; 4] = [10, 15, 30, 45];
+
+fn seeds(firmware: Firmware) -> usize {
+    SEEDS.iter().find(|(kind, _)| *kind == firmware).unwrap().1
+}
+
+fn load(village: Village, real_per_minute: u64, attack: Attack, attack_per_minute: u64) -> Load {
     Load {
+        village,
         real_per_minute,
         attack,
         attack_per_minute,
@@ -49,36 +63,42 @@ fn load(real_per_minute: u64, attack: Attack, attack_per_minute: u64) -> Load {
 fn cases() -> Vec<(Firmware, Load)> {
     RATES
         .iter()
-        .map(|&rate| load(rate, Attack::None, 0))
+        .map(|&rate| load(Village::Phone, rate, Attack::None, 0))
         .chain(ATTACKS.iter().flat_map(|&(attack, _)| {
             ATTACK_RATES
                 .iter()
-                .map(move |&rate| load(BUSY, attack, rate))
+                .map(move |&rate| load(Village::Phone, BUSY, attack, rate))
+        }))
+        .chain(VILLAGES.iter().flat_map(|&(village, _)| {
+            VILLAGE_RATES
+                .iter()
+                .map(move |&rate| load(village, rate, Attack::None, 0))
         }))
         .flat_map(|kind| FIRMWARE.map(|(_, firmware)| (firmware, kind)))
         .collect()
 }
 
-/// Measures the case and seed in `MESH_JOB`, for `run`.
+/// Measures the case in `MESH_JOB` with the seed in `MESH_SEED`, for `run`.
 #[test]
 #[ignore = "run by table"]
 fn job() {
     let Ok(job) = std::env::var("MESH_JOB") else {
         return;
     };
-    let job: u32 = job.parse().unwrap();
-    let (firmware, load) = cases()[(job / SEEDS) as usize];
-    let run = measure(firmware, load, job % SEEDS);
+    let (firmware, load) = cases()[job.parse::<usize>().unwrap()];
+    let seed = std::env::var("MESH_SEED").unwrap().parse().unwrap();
+    let run = measure(firmware, load, seed);
     println!(
         "\nmeasured {} {} {} {}",
         run.delivered, run.delay, run.airtime, run.messages
     );
 }
 
-fn run_job(job: usize) -> Measured {
+fn run_job(job: usize, seed: usize) -> Measured {
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["load::table::job", "--exact", "--ignored", "--nocapture"])
         .env("MESH_JOB", job.to_string())
+        .env("MESH_SEED", seed.to_string())
         .output()
         .unwrap();
     let text = String::from_utf8(output.stdout).unwrap();
@@ -99,31 +119,37 @@ fn run_job(job: usize) -> Measured {
 /// Measures the picked cases with every seed, on all processors. Each run is its
 /// own process, as the firmware's queues share one lock within a process.
 fn run(picked: &[usize]) -> Vec<Vec<Measured>> {
-    let seeds = SEEDS as usize;
-    let jobs = picked.len() * seeds;
+    let cases = cases();
+    let jobs: Vec<_> = picked
+        .iter()
+        .enumerate()
+        .flat_map(|(row, &case)| (0..seeds(cases[case].0)).map(move |seed| (row, case, seed)))
+        .collect();
     let next = AtomicUsize::new(0);
-    let results = Mutex::new(vec![None; jobs]);
+    let results = Mutex::new(vec![Vec::new(); picked.len()]);
     std::thread::scope(|scope| {
         for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
             scope.spawn(|| {
                 loop {
                     let job = next.fetch_add(1, Ordering::Relaxed);
-                    if job >= jobs {
+                    let Some(&(row, case, seed)) = jobs.get(job) else {
                         break;
-                    }
-                    let result = run_job(picked[job / seeds] * seeds + job % seeds);
-                    results.lock().unwrap()[job] = Some(result);
+                    };
+                    let result = run_job(case, seed);
+                    results.lock().unwrap()[row].push((seed, result));
                 }
             });
         }
     });
-    let results: Vec<_> = results
-        .into_inner()
-        .unwrap()
-        .into_iter()
-        .flatten()
-        .collect();
-    results.chunks(SEEDS as usize).map(<[_]>::to_vec).collect()
+    let mut results = results.into_inner().unwrap();
+    results
+        .iter_mut()
+        .map(|runs| {
+            // In the same order every time, so that the mean rounds the same.
+            runs.sort_by_key(|run| run.0);
+            runs.iter().map(|run| run.1).collect()
+        })
+        .collect()
 }
 
 fn mean(runs: &[Measured], value: fn(&Measured) -> f64) -> Average {
@@ -197,7 +223,10 @@ fn table() {
     let mut rows = results.chunks(FIRMWARE.len());
 
     let mut text = format!(
-        "Village, Dutch setup, {SEEDS} seeds: {} h of traffic, then {} h counted.\n\n{}\n",
+        "Village, Dutch setup, {} seeds for the official firmware and {} for this fork: \
+         {} h of traffic, then {} h counted.\n\n{}\n",
+        seeds(Firmware::OfficialDutch),
+        seeds(Firmware::OursDutch),
         WARMUP_MS / 3_600_000,
         MEASURE_MS / 3_600_000,
         header("Real messages a minute")
@@ -230,6 +259,18 @@ fn table() {
             writeln!(text, "| {name}, {rate} |{}", columns(rows.next().unwrap())).unwrap();
         }
     }
+    writeln!(
+        text,
+        "\nMessages that don't all come from one phone. Half official: the repeaters of this \
+         fork share the village with official ones.\n\n{}",
+        header("Real messages a minute")
+    )
+    .unwrap();
+    for (_, name) in VILLAGES {
+        for rate in VILLAGE_RATES {
+            writeln!(text, "| {rate}, {name} |{}", columns(rows.next().unwrap())).unwrap();
+        }
+    }
     let error = results
         .iter()
         .map(|runs| mean(runs, |run| run.delivered).error)
@@ -251,12 +292,17 @@ fn write_chart() {
     let all = cases();
     let picked: Vec<_> = chart::CASES
         .iter()
-        .flat_map(|&(real, attack, rate, _)| {
+        .flat_map(|&(village, real, attack, rate, _)| {
             all.iter()
                 .enumerate()
                 .filter_map(move |(index, (_, load))| {
-                    let kind = (load.real_per_minute, load.attack, load.attack_per_minute);
-                    (kind == (real, attack, rate)).then_some(index)
+                    let kind = (
+                        load.village,
+                        load.real_per_minute,
+                        load.attack,
+                        load.attack_per_minute,
+                    );
+                    (kind == (village, real, attack, rate)).then_some(index)
                 })
         })
         .collect();

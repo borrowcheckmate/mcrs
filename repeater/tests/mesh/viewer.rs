@@ -40,7 +40,14 @@ impl Scene {
     }
 
     pub fn links(&self) -> Vec<(usize, usize)> {
-        let radios = self.radios();
+        self.links_with(&[])
+    }
+
+    /// The links with `extra` radios added after the attacker, as node numbers
+    /// one past each position.
+    pub fn links_with(&self, extra: &[(f64, f64)]) -> Vec<(usize, usize)> {
+        let mut radios = self.radios();
+        radios.extend_from_slice(extra);
         let mut links = Vec::new();
         for b in 0..radios.len() {
             for a in 0..b {
@@ -243,6 +250,10 @@ pub const SCENES: [Scene; 4] = [
 
 /// The radio that spams in the attack scene.
 pub const ATTACKER: usize = VILLAGE.len();
+
+/// Radios that send real messages in several places of the village, as node
+/// numbers after `ATTACK`'s phone and attacker. `load` measures them.
+pub const SPREADERS: &[(f64, f64)] = &[(2.6, 5.0), (6.9, 4.1), (9.3, 4.1)];
 
 /// The village with a spammer at the far end. `load` measures it.
 pub const ATTACK: Scene = Scene {
