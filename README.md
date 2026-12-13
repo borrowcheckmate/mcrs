@@ -15,7 +15,7 @@ official firmware on one, and works together with the official MeshCore firmware
 [Problems](docs/src/problems.md)
 
 > [!WARNING]
-> This fork has no release yet, and its changes have only run in simulation, not on a real
+> This fork has no finished release yet, and its changes have only run in simulation, not on a real
 > board. Keep a USB cable at hand.
 
 ## What makes it different

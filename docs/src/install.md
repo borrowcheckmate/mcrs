@@ -4,10 +4,7 @@
 
 ## Get the firmware
 
-This fork has no releases yet. Until then:
-
-1. Open the newest successful run of [Build Images](https://github.com/borrowcheckmate/mcrs/actions/workflows/build-images.yml?query=branch%3Adevelop+is%3Asuccess). You have to be signed in to GitHub.
-2. Download the artifact for your board and unpack it.
+This fork has no finished releases yet, only a [development build](https://github.com/borrowcheckmate/mcrs/releases/tag/development) of the newest code. Download the file for your board there.
 
 To put your name, password and regions in the file before you install it, use the [setup page](setup.md). In Chrome or Edge on a computer it can also install the `-merged.bin` and `-dfu-ota.zip` files over USB.
 
