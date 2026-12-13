@@ -11,7 +11,8 @@ A repeater is a radio that passes messages on, so that they reach further. MCRS 
 official firmware on one, and works together with the official MeshCore firmware and apps.
 
 **[Get started](docs/src/start.md)** · [Switch from the official firmware](docs/src/switch.md) ·
-[Settings](CONFIG.md) · [Problems](docs/src/problems.md)
+[Setup page](https://borrowcheckmate.github.io/mcrs/tools/setup.html) · [Settings](CONFIG.md) ·
+[Problems](docs/src/problems.md)
 
 > [!WARNING]
 > This fork has no release yet, and its changes have only run in simulation, not on a real

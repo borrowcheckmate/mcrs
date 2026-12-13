@@ -9,6 +9,8 @@ This fork has no releases yet. Until then:
 1. Open the newest successful run of [Build Images](https://github.com/borrowcheckmate/mcrs/actions/workflows/build-images.yml?query=branch%3Adevelop+is%3Asuccess). You have to be signed in to GitHub.
 2. Download the artifact for your board and unpack it.
 
+To put your name, password and regions in the file before you install it, use the [setup page](https://borrowcheckmate.github.io/mcrs/tools/setup.html).
+
 | File | Use |
 | --- | --- |
 | `…-merged.bin` | First install on a Heltec V3, V4 or WSL3 |

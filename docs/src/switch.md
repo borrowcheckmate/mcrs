@@ -84,7 +84,7 @@ This way the partitions of the official firmware stay. MCRS keeps its settings i
 
 ## With the migration page
 
-`tools/migrate-repeater.html` in the repository copies the settings over USB. Download that file and open it in Chrome or Edge.
+The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeater.html) copies the settings over USB. Open it in Chrome or Edge.
 
 1. Connect the repeater while it still runs the official firmware, read its settings and download the backup.
 2. [Install MCRS](install.md).
