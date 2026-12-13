@@ -132,6 +132,7 @@ function preview() {
   const name = [...$('name').value.trim()];
   show('sign', (name.length > 22 ? `${name.slice(0, 21).join('')}…` : name.join('')) || 'Your repeater');
   const picked = setup.countries(profiles)[country()];
+  for (const part of document.querySelectorAll('[data-country]')) part.hidden = part.dataset.country !== country();
   show('radio-note', setup.describeRadio(picked.settings));
   const paste = setup.parsePaste($('paste').value);
   const wrong = paste.errors.length > 0;
