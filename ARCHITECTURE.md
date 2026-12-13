@@ -32,7 +32,7 @@ protocol/         MeshCore packets: encoding and decoding
 
 Seen packets are the signatures of the last packets a repeater repeated or sent, so that it doesn't repeat one again. Only newer ones push them out, never time. Their memory is taken once at the start, and each platform's `MemoryProfile` says how many it holds.
 
-A node may have 3 flooded adverts repeated, then one an hour. Its adverts count after their signature was checked, and each only once. Its advert also has to be newer than its last one, until 24 hours after its allowance is full again. Refused adverts are dropped before their signature is checked. `advert_limit.rs` remembers 512 nodes (8 KiB) by the first 8 bytes of their key. All other nodes share one limit, 240 at once and then 360 an hour, so that new keys don't help much. A full table forgets the node that is closest to its full allowance. The limit only affects forwarding.
+A node may have 3 flooded adverts repeated, then one an hour. Its adverts count after their signature was checked, and each only once. Its advert also has to be newer than its last one, until 24 hours after its allowance is full again. Refused adverts are dropped before their signature is checked, and counted once each for `stats-adverts`. With `advert.limit=count` they are only counted. `advert_limit.rs` remembers 512 nodes (8 KiB) by the first 8 bytes of their key. All other nodes share one limit, 240 at once and then 360 an hour, so that new keys don't help much. A full table forgets the node that is closest to its full allowance. The limit only affects forwarding.
 
 Other modules in `app/`:
 

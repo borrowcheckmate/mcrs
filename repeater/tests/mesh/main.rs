@@ -276,6 +276,35 @@ fn a_node_that_keeps_advertising_is_limited_and_others_are_not() {
 }
 
 #[test]
+fn counting_only_repeats_what_would_be_dropped_and_counts_the_same() {
+    for (command, repeated) in [
+        ("get advert.limit", &[10, 11, 12][..]),
+        ("set advert.limit count", &[10, 11, 12, 13, 5]),
+    ] {
+        let mut mesh = Mesh::running(&[Firmware::OursDutch; 3], &[(3, 0), (0, 1), (1, 2)], 1);
+        for node in 0..3 {
+            mesh.ask(node, command);
+        }
+        // Twice each, as a neighbour's copy would arrive.
+        for timestamp in [10, 11, 12, 13, 5] {
+            for _ in 0..2 {
+                mesh.inject(&load::advert(1, timestamp));
+                mesh.run_ms(5_000);
+            }
+        }
+        for node in 0..3 {
+            assert_eq!(repeated_adverts(&mesh, node), repeated, "{command}");
+        }
+        // The first repeater. Those behind it never hear what it drops.
+        let stats = mesh.ask(0, "stats-adverts");
+        assert!(
+            stats.contains(r#"{"node_limit":1,"not_newer":1,"new_limit":0}"#),
+            "{command}: {stats}"
+        );
+    }
+}
+
+#[test]
 fn a_busy_hour_of_different_nodes_is_repeated_in_full() {
     // 3000 nodes that advertise every 12 hours, and as many again at an event.
     const NODES: u32 = 500;

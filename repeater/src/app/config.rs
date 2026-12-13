@@ -60,6 +60,7 @@ pub struct AppConfig {
     lowvoltage: LowVoltageConfig,
     loop_detection: LoopDetection,
     multi_acks: bool,
+    advert_limit_drops: bool,
     path_hash_mode: u8,
     tier: u8,
     duty_cycle_percent: u8,
@@ -365,6 +366,7 @@ impl AppConfig {
             lowvoltage: stored.lowvoltage,
             loop_detection: stored.loop_detection,
             multi_acks: stored.multi_acks,
+            advert_limit_drops: stored.advert_limit_drops,
             path_hash_mode: stored.path_hash_mode,
             tier: stored.tier,
             duty_cycle_percent: stored.duty_cycle_percent,
@@ -613,6 +615,7 @@ impl AppConfig {
             }
             "loop.detect" => self.loop_detection = defaults.loop_detection,
             "multi.acks" => self.multi_acks = defaults.multi_acks,
+            "advert.limit" => self.advert_limit_drops = defaults.advert_limit_drops,
             "path.hash.mode" => self.path_hash_mode = defaults.path_hash_mode,
             "tier" => self.tier = defaults.tier,
             _ => return Err(ConfigError::UnknownSetting),
@@ -730,6 +733,15 @@ impl AppConfig {
 
     pub fn set_multi_acks(&mut self, enabled: bool) {
         self.multi_acks = enabled;
+    }
+
+    /// Whether the advert limit drops what it refuses, or only counts it.
+    pub fn advert_limit_drops(&self) -> bool {
+        self.advert_limit_drops
+    }
+
+    pub fn set_advert_limit_drops(&mut self, drops: bool) {
+        self.advert_limit_drops = drops;
     }
 
     pub fn loop_detection(&self) -> LoopDetection {
@@ -1031,6 +1043,7 @@ struct StoredAppConfig {
     lowvoltage: LowVoltageConfig,
     loop_detection: LoopDetection,
     multi_acks: bool,
+    advert_limit_drops: bool,
     path_hash_mode: u8,
     duty_cycle_percent: u8,
     #[cfg(feature = "mqtt")]
@@ -1090,6 +1103,7 @@ impl StoredAppConfig {
             },
             loop_detection: LoopDetection::default(),
             multi_acks: false,
+            advert_limit_drops: true,
             path_hash_mode: 0,
             duty_cycle_percent: 0,
             #[cfg(feature = "mqtt")]
@@ -1133,6 +1147,7 @@ impl StoredAppConfig {
             lowvoltage: config.lowvoltage,
             loop_detection: config.loop_detection,
             multi_acks: config.multi_acks,
+            advert_limit_drops: config.advert_limit_drops,
             path_hash_mode: config.path_hash_mode,
             duty_cycle_percent: config.duty_cycle_percent,
             #[cfg(feature = "mqtt")]
@@ -1333,6 +1348,9 @@ fn decode_config_layer(
                     "1" => true,
                     _ => return None,
                 };
+            }
+            "advert.limit" => {
+                config.advert_limit_drops = parse_advert_limit(&value)?;
             }
             "loop.detect" => {
                 config.loop_detection = LoopDetection::parse(&value)?;
@@ -1616,6 +1634,13 @@ fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> 
     if config.multi_acks != defaults.multi_acks {
         let _ = writeln!(&mut out, "multi.acks={}", u8::from(config.multi_acks));
     }
+    if config.advert_limit_drops != defaults.advert_limit_drops {
+        let _ = writeln!(
+            &mut out,
+            "advert.limit={}",
+            advert_limit_text(config.advert_limit_drops)
+        );
+    }
     if config.loop_detection != defaults.loop_detection {
         let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     }
@@ -1774,6 +1799,11 @@ fn encode_full_config_text_redacted(config: &StoredAppConfig, redact_secrets: bo
     let _ = writeln!(&mut out, "path.hash.mode={}", config.path_hash_mode);
     let _ = writeln!(&mut out, "tier={}", config.tier);
     let _ = writeln!(&mut out, "multi.acks={}", u8::from(config.multi_acks));
+    let _ = writeln!(
+        &mut out,
+        "advert.limit={}",
+        advert_limit_text(config.advert_limit_drops)
+    );
     let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     #[cfg(feature = "mqtt")]
     for (index, mqtt) in config.mqtt.iter().enumerate() {
@@ -2042,6 +2072,18 @@ pub fn parse_flood_max_hops(input: &str) -> Option<u8> {
     let hops = input.trim().parse::<u8>().ok()?;
     validate_flood_max_hops(hops).ok()?;
     Some(hops)
+}
+
+pub fn parse_advert_limit(input: &str) -> Option<bool> {
+    match input {
+        "drop" => Some(true),
+        "count" => Some(false),
+        _ => None,
+    }
+}
+
+pub fn advert_limit_text(drops: bool) -> &'static str {
+    if drops { "drop" } else { "count" }
 }
 
 pub fn parse_path_hash_mode(input: &str) -> Option<u8> {
@@ -3122,6 +3164,22 @@ mod tests {
                 .is_none()
             );
         }
+    }
+
+    #[test]
+    fn advert_limit_defaults_persists_and_resets() {
+        let mut config = AppConfig::from_stored(defaults(), "test");
+        assert!(config.advert_limit_drops());
+        // Settings saved before there was one.
+        let old = decode_config_text(b"version=1\n", &defaults()).unwrap();
+        assert!(old.advert_limit_drops);
+        config.set_advert_limit_drops(false);
+        let saved = encode_config_text(&StoredAppConfig::from_app_config(&config));
+        let decoded = decode_config_text(&saved, &defaults()).unwrap();
+        assert!(!AppConfig::from_stored(decoded, "storage").advert_limit_drops());
+        config.unset("advert.limit").unwrap();
+        assert!(config.advert_limit_drops());
+        assert!(decode_config_text(b"version=1\nadvert.limit=off\n", &defaults()).is_none());
     }
 
     #[test]

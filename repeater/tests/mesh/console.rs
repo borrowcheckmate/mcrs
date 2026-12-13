@@ -4,9 +4,9 @@ use std::{
     cell::RefCell, collections::VecDeque, convert::Infallible, future::poll_fn, rc::Rc, task::Poll,
 };
 
-/// CLI input that the test types into a node.
+/// CLI input that the test types into a node, and what the node answers.
 #[derive(Clone, Default)]
-pub struct SimConsole(pub Rc<RefCell<VecDeque<u8>>>);
+pub struct SimConsole(pub Rc<RefCell<VecDeque<u8>>>, pub Rc<RefCell<Vec<u8>>>);
 
 impl ErrorType for SimConsole {
     type Error = Infallible;
@@ -27,6 +27,7 @@ impl Read for SimConsole {
 
 impl Write for SimConsole {
     async fn write(&mut self, buffer: &[u8]) -> Result<usize, Infallible> {
+        self.1.borrow_mut().extend_from_slice(buffer);
         Ok(buffer.len())
     }
 
