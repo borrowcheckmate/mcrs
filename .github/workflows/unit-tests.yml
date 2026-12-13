@@ -211,6 +211,9 @@ jobs:
       - name: Test filling settings into images
         run: node --test tools/firmware-settings.test.mjs
 
+      - name: Test the setup page
+        run: node --test tools/setup.test.mjs
+
   mqtt:
     name: MQTT transport
     runs-on: ubuntu-latest

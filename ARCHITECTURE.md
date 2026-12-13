@@ -62,6 +62,8 @@ Every image has a block of 4124 bytes that a tool can fill with settings in the 
 
 `tools/firmware-settings.mjs` fills the block and reads it back, in the browser and in Node, without packages. It takes the released formats: the ESP32-S3 app and merged `.bin`, and the nRF52840 `.uf2` and DFU `.zip`. It corrects the checksums around the block, refuses damaged images and private keys, and returns a new image or an error.
 
+`tools/setup.html` is a page that fills in that block from a form, for someone who builds nothing. Its logic is in `tools/setup.mjs`, without DOM code: it turns the answers and pasted `region` and `set` commands into settings text. It reads each country's settings from `profiles/` at run time, so the whole repository has to be served by a web server. It asks no other server for anything and stores nothing. It is not published. `repeater/tests/setup_page.rs` gives the texts in `repeater/tests/setup-page/` to the firmware, and `tools/setup.test.mjs` keeps them equal to what the page makes.
+
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
 
 On ESP32, `store/partitions.rs` picks the place from the partition table. Our table has a partition for it. The official firmware's update page replaces only the app, so its table stays; then the slots go in its core dump partition, which neither our firmware nor a bootloader writes. Nothing older of ours is looked for there.
@@ -84,7 +86,7 @@ In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a share
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool, the simulated mesh page, and on PRs a comparison with the base branch |
+| `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool and setup page, the simulated mesh page, and on PRs a comparison with the base branch |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
 | `compare-official.yml` | Request | Compares with the official firmware on the simulated mesh |
 | `docs.yml` | PRs, `develop` | Builds the documentation in `docs/` with mdBook |

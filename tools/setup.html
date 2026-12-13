@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up an MCRS repeater</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#ffffff, #10171f);
+    --field: light-dark(#f3f6f8, #1b2530);
+    --ink: light-dark(#17212b, #eaf0f5);
+    --soft: light-dark(#51606e, #a3b3c1);
+    --line: light-dark(#8796a3, #5f7384);
+    --accent: light-dark(#1a66c4, #6bb0f7);
+    --on-accent: light-dark(#ffffff, #0b1a2a);
+    --chosen: light-dark(#e6f0fc, #183250);
+    --bad: light-dark(#b3261e, #ff9d94);
+    font: 16px/1.55 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--page); color: var(--ink); overflow-wrap: anywhere; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  header { position: relative; height: clamp(300px, 34vw, 380px); overflow: hidden; background: var(--sky); --sky: light-dark(#bcdcf2, #13263d); }
+  header svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  h1 { position: relative; max-width: 44rem; margin: 0 auto; padding: 1.6rem 1.25rem 0; font-size: clamp(2rem, 5vw, 2.9rem); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+  .far { fill: light-dark(#8fb3bf, #1d3a4a); }
+  .land { fill: light-dark(#9dbd68, #234034); }
+  .land2 { fill: light-dark(#86ab55, #1c352c); }
+  .water { fill: light-dark(#d9eefa, #3a6484); }
+  .brick { fill: light-dark(#b4553c, #6d3a2f); }
+  .white { fill: light-dark(#fffdf8, #dfe7ec); }
+  .window { fill: light-dark(#2d4254, #ffd27a); }
+  .dark { fill: light-dark(#23313d, #0b131b); }
+  .panel { fill: light-dark(#24508a, #2f66a8); }
+  .pole { stroke: light-dark(#23313d, #c8d4de); fill: none; stroke-linecap: round; }
+  .link { stroke: light-dark(#1a66c4, #6bb0f7); stroke-width: 1.5; stroke-dasharray: 2 6; stroke-linecap: round; fill: none; }
+  .ring { stroke: light-dark(#1a66c4, #6bb0f7); stroke-width: 2; fill: none; opacity: .5; transform-origin: 700px 132px; animation: ring 4s ease-out infinite; }
+  .ring + .ring { animation-delay: 2s; }
+  @keyframes ring { from { transform: scale(.15); opacity: .8; } to { transform: scale(1); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } .ring + .ring { transform: scale(.55); } }
+  #sign { font-size: 17px; font-weight: 600; fill: var(--ink); text-anchor: end; }
+
+  main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  .intro { font-size: 1.1rem; margin: 0 0 .5rem; }
+  fieldset { border: 0; margin: 0; padding: 2rem 0 0; }
+  legend { display: flex; align-items: center; gap: .7rem; padding: 0; font-size: 1.35rem; font-weight: 650; line-height: 1.2; float: left; width: 100%; margin-bottom: .8rem; }
+  legend + * { clear: both; }
+  legend b { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1rem; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0 1rem; }
+  .field { padding-top: .9rem; }
+  label { display: block; font-weight: 600; margin-bottom: .3rem; }
+  label span, small, .note { color: var(--soft); font-weight: 400; font-size: .92rem; }
+  small { display: block; margin-top: .35rem; }
+  input, textarea, button { font: inherit; color: inherit; }
+  input:not([type=radio]), textarea { display: block; width: 100%; min-height: 2.9rem; padding: .6rem .8rem; background: var(--field); border: 1px solid var(--line); border-radius: .5rem; }
+  textarea { font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
+  input[type=file] { padding: 1.1rem; border: 2px dashed var(--line); border-radius: .8rem; cursor: pointer; }
+  input[type=file]:hover { border-color: var(--accent); }
+  ::file-selector-button { font: inherit; font-weight: 600; margin-right: 1rem; padding: .6rem 1rem; border: 0; border-radius: .5rem; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  .choice { display: flex; align-items: center; gap: .7rem; margin: 0 0 .6rem; min-height: 3.4rem; padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .8rem; cursor: pointer; }
+  .choice:has(:checked) { background: var(--chosen); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+  #file-note:not(:empty), #regions:not(:empty) { margin: .8rem 0 0; padding: .7rem 1rem; border-radius: .5rem; background: var(--chosen); }
+  .error, .warn { color: var(--bad); white-space: pre-line; margin: .35rem 0 0; font-size: .95rem; }
+  [aria-invalid=true]:is(input, textarea) { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+  [hidden] { display: none !important; }
+  p:empty { display: none; }
+  ul { padding-left: 1.2rem; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; max-height: 8rem; overflow: auto; }
+  .main { display: block; width: 100%; margin-top: 2.2rem; padding: 1rem; border: 0; border-radius: .8rem; background: var(--accent); color: var(--on-accent); font-size: 1.1rem; font-weight: 650; cursor: pointer; }
+  .main:hover { filter: brightness(1.08); }
+  #done { margin-top: 1.5rem; padding: 1.3rem 1.4rem .6rem; border-radius: .8rem; background: var(--chosen); }
+  #done h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path class="far" d="M0 222V206q60-12 130-4t120-2l8-34 8 34q90 8 190 0v-10h14v-28l8-26 8 26v38q120 8 240 0t190 2l8-26 8 26q130-8 268-2v22z"/>
+    <path class="land" d="M0 218H1200V300H0z"/>
+    <path class="land2" d="M0 240 520 219H590L180 300H0zM760 219H830L1200 252V300H1010z"/>
+    <path class="water" d="M590 219h7L330 300H200zM752 219h6L1000 300H900z"/>
+    <path class="link" d="M700 132 492 138M700 132 266 168M700 132 932 176"/>
+    <circle class="ring" cx="700" cy="132" r="76"/>
+    <circle class="ring" cx="700" cy="132" r="76"/>
+    <path class="pole" stroke-width="5" d="M700 215V152"/>
+    <path class="pole" stroke-width="3" d="M700 152V126M700 176H722"/>
+    <path class="panel" d="M716 168h30l7 24H723z"/>
+    <path class="dark" d="M692 178h16v22h-16z"/>
+    <path class="brick" d="M638 290V244h12V230h13V216h13V203H724V216h13V230h13V244h12V290z"/>
+    <path class="white" d="M635 241h18v4H635zM647 227h18v4H647zM660 213h18v4H660zM673 200h54v4H673zM722 213h18v4H722zM735 227h18v4H735zM747 241h18v4H747z"/>
+    <path class="window" d="M691 220h18v18H691zM657 254h18v20H657zM725 254h18v20H725z"/>
+    <path class="dark" d="M690 256h20v34H690z"/>
+    <path class="land2" d="M600 288Q700 276 810 288V300H600z"/>
+    <text id="sign" x="680" y="174">Your repeater</text>
+  </svg>
+  <h1>Set up an MCRS repeater</h1>
+</header>
+<main>
+<p class="intro">Fill in this form and you get a firmware file with your settings in it, ready to install.</p>
+<p class="note">Everything happens on this computer. Nothing is sent or saved.</p>
+<p id="loading">Loading… If this text stays, open the page through a web server, not as a file.</p>
+
+<form id="form" novalidate hidden autocomplete="off">
+  <fieldset>
+    <legend><b>1</b> Firmware file</legend>
+    <label for="file">Choose the file for your board, or drop it here</label>
+    <input type="file" id="file" accept=".bin,.uf2,.zip" aria-describedby="file-note file-error">
+    <small><a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md" target="_blank" rel="noopener noreferrer">Where to get this file (new tab)</a></small>
+    <p id="file-note" role="status"></p>
+    <p class="error" id="file-error" role="alert"></p>
+  </fieldset>
+
+  <fieldset aria-describedby="radio-note">
+    <legend><b>2</b> Country</legend>
+    <div class="pair">
+      <label class="choice"><input type="radio" name="country" value="nl" checked> The Netherlands</label>
+      <label class="choice"><input type="radio" name="country" value="uk"> The United Kingdom</label>
+    </div>
+    <small id="radio-note" role="status"></small>
+  </fieldset>
+
+  <fieldset>
+    <legend><b>3</b> Your repeater</legend>
+    <div class="field">
+      <label for="name">Name <span>(everyone can see it)</span></label>
+      <input id="name" aria-describedby="name-error">
+      <p class="error" id="name-error"></p>
+    </div>
+    <div class="pair">
+      <div class="field">
+        <label for="password">New admin password</label>
+        <input type="password" id="password" autocomplete="new-password" aria-describedby="password-note password-error">
+        <p class="error" id="password-error"></p>
+      </div>
+      <div class="field">
+        <label for="password2">The same password again</label>
+        <input type="password" id="password2" autocomplete="new-password" aria-describedby="password2-error">
+        <p class="error" id="password2-error"></p>
+      </div>
+    </div>
+    <small id="password-note">At most 15 characters. You need it to change settings from the MeshCore app.</small>
+    <div class="pair">
+      <div class="field">
+        <label for="lat">Latitude <span>(optional, everyone can see it)</span></label>
+        <input id="lat" inputmode="decimal" placeholder="52.09" aria-describedby="lat-error">
+        <p class="error" id="lat-error"></p>
+      </div>
+      <div class="field">
+        <label for="lon">Longitude <span>(optional)</span></label>
+        <input id="lon" inputmode="decimal" placeholder="5.12" aria-describedby="lon-error">
+        <p class="error" id="lon-error"></p>
+      </div>
+    </div>
+    <div class="pair" id="wifi" hidden>
+      <div class="field">
+        <label for="wifiSsid">Wi-Fi name <span>(optional)</span></label>
+        <input id="wifiSsid" autocapitalize="off" aria-describedby="wifiSsid-error">
+        <p class="error" id="wifiSsid-error"></p>
+      </div>
+      <div class="field">
+        <label for="wifiPass">Wi-Fi password <span>(optional)</span></label>
+        <input type="password" id="wifiPass" autocomplete="new-password" aria-describedby="wifiPass-error">
+        <p class="error" id="wifiPass-error"></p>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend><b>4</b> Regions</legend>
+    <p>A repeater passes on messages for its regions. Look up your place in the
+      <a href="https://meshcore.envoyage.io/regions/" target="_blank" rel="noopener noreferrer">Envoyage region tool (new tab)</a> or the
+      <a href="https://dashboard-elburg.f3dp.nl/region-configurator/" target="_blank" rel="noopener noreferrer">Elburg region configurator (new tab)</a>, copy the commands and paste them here.</p>
+    <label for="paste">Commands <span>(optional)</span></label>
+    <textarea id="paste" rows="6" spellcheck="false" autocapitalize="off" aria-describedby="regions paste-error"></textarea>
+    <p class="error" id="paste-error" role="alert"></p>
+    <p id="regions" role="status"></p>
+    <p class="warn" id="unfinished"></p>
+    <p id="also"></p>
+    <div id="ignored" hidden>
+      <p>These lines are not used. Name and location go in the fields above.</p>
+      <ul></ul>
+    </div>
+  </fieldset>
+
+  <button class="main" type="submit">Make the file and download it</button>
+  <p class="error" id="form-error" role="alert"></p>
+</form>
+
+<section id="done" hidden tabindex="-1" aria-labelledby="done-title">
+  <h2 id="done-title">Your file is ready</h2>
+  <p id="done-name"></p>
+  <p><a id="again">Download it again</a></p>
+  <p><strong>Keep this file private.</strong> It holds your password. Delete it when you have installed it.</p>
+  <p>These settings only work on a repeater that has nothing saved by this firmware yet.
+    A repeater that already runs MCRS keeps its own settings.</p>
+  <p><a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md" target="_blank" rel="noopener noreferrer">How to install the file (new tab)</a></p>
+</section>
+</main>
+
+<script type="module">
+  import { fillSettings, readSettings } from './firmware-settings.mjs';
+  import * as setup from './setup.mjs';
+
+  const $ = (id) => document.getElementById(id);
+  const form = $('form');
+  const country = () => form.elements.country.value;
+  let profiles;
+  let image; // The chosen file: its bytes and what it is.
+  let chosen = 0;
+  let url;
+
+  const show = (id, text) => { $(id).textContent = text; };
+
+  function setError(field, message = '') {
+    show(`${field}-error`, message);
+    $(field).setAttribute('aria-invalid', Boolean(message));
+  }
+
+  function forget() {
+    $('done').hidden = true;
+    if (url) URL.revokeObjectURL(url);
+    url = undefined;
+  }
+
+  function preview() {
+    const name = [...$('name').value.trim()];
+    show('sign', (name.length > 22 ? `${name.slice(0, 21).join('')}…` : name.join('')) || 'Your repeater');
+    const picked = setup.countries(profiles)[country()];
+    show('radio-note', setup.describeRadio(picked.settings));
+    const paste = setup.parsePaste($('paste').value);
+    const wrong = paste.errors.length > 0;
+    setError('paste', wrong ? `${paste.errors.join('\n')}\nNothing from this text is used. Correct it or empty the field.` : '');
+    show('regions', wrong ? '' : setup.describeRegions(setup.regionsFor(picked, paste)));
+    show('unfinished', !wrong && paste.unfinished ? "The text does not end with 'region save'. Check that you copied all of it." : '');
+    const also = Object.entries(paste.settings).map(([key, value]) => `${key} = ${value}`);
+    show('also', !wrong && also.length ? `Also sets: ${also.join(', ')}.` : '');
+    $('ignored').hidden = wrong || !paste.ignored.length;
+    $('ignored').querySelector('ul').replaceChildren(
+      ...paste.ignored.map((line) => Object.assign(document.createElement('li'), { textContent: line })),
+    );
+  }
+
+  async function choose() {
+    const turn = ++chosen;
+    const file = $('file').files[0];
+    image = undefined;
+    setError('file');
+    show('file-note', file ? 'Reading…' : '');
+    $('wifi').hidden = true;
+    if (!file) return;
+    try {
+      // Far larger than any firmware: don't read a film into memory.
+      if (file.size > 32 * 1024 * 1024) throw new Error('This file is too big to be firmware.');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const settings = await readSettings(bytes);
+      if (turn !== chosen) return;
+      image = { bytes, ...setup.recognise(bytes, file.name) };
+      $('wifi').hidden = !image.esp;
+      const board = image.board ? `Board, going by the file name: ${image.board}.` : 'Check yourself that it is for your board.';
+      const old = settings ? ' It already has settings. They will be replaced.' : '';
+      show('file-note', `Recognised: ${image.what}. ${board}${old}`);
+    } catch (error) {
+      if (turn !== chosen) return;
+      show('file-note', '');
+      setError('file', error.message);
+    }
+  }
+
+  async function make(event) {
+    event.preventDefault();
+    forget();
+    show('form-error', '');
+    const value = (id) => $(id).value;
+    const wifi = image?.esp;
+    const { text, errors } = setup.buildSettings(profiles, {
+      country: country(),
+      name: value('name'),
+      password: value('password'),
+      password2: value('password2'),
+      lat: value('lat'),
+      lon: value('lon'),
+      wifiSsid: wifi ? value('wifiSsid') : '',
+      wifiPass: wifi ? value('wifiPass') : '',
+      paste: value('paste'),
+    });
+    for (const id of ['name', 'password', 'password2', 'lat', 'lon', 'wifiSsid', 'wifiPass']) setError(id, errors[id]);
+    preview();
+    if (!image) setError('file', $('file-error').textContent || 'Choose the firmware file first.');
+    const bad = form.querySelector('[aria-invalid=true]');
+    if (bad) {
+      show('form-error', 'Something is not right yet. Look at the red text above.');
+      bad.focus();
+      return;
+    }
+    try {
+      const filled = await fillSettings(image.bytes, text);
+      const name = setup.downloadName(image, value('name'));
+      url = URL.createObjectURL(new Blob([filled], { type: 'application/octet-stream' }));
+      Object.assign($('again'), { href: url, download: name });
+      $('again').click();
+      show('done-name', `File name: ${name}`);
+      $('done').hidden = false;
+      $('done').focus();
+    } catch (error) {
+      show('form-error', error.message);
+    }
+  }
+
+  try {
+    const texts = await Promise.all(
+      setup.PROFILE_FILES.map(async (name) => {
+        const response = await fetch(new URL(`../profiles/${name}`, import.meta.url));
+        if (!response.ok) throw new Error(`profiles/${name}: ${response.status}`);
+        return [name, await response.text()];
+      }),
+    );
+    profiles = Object.fromEntries(texts);
+    $('file').addEventListener('change', choose);
+    form.addEventListener('input', () => { forget(); show('form-error', ''); preview(); });
+    form.addEventListener('submit', make);
+    preview();
+    $('loading').hidden = true;
+    form.hidden = false;
+    // The browser may bring back the file after a reload.
+    choose();
+  } catch (error) {
+    show('loading', `The page could not load the settings of the countries (${error.message}). Serve the whole repository, not only the tools folder.`);
+  }
+</script>
+</body>
+</html>
