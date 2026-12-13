@@ -3,6 +3,7 @@ use super::{SimPlatform, SimRadio, World, random_seed};
 use crate::console::SimConsole;
 use mcrs_repeater::{
     Repeater,
+    app::settings_block,
     platform::{
         NoBattery, NoButton, NoDisplay, Storage,
         led::NoLed,
@@ -18,6 +19,9 @@ pub enum Firmware {
     Ours,
     /// Ours with the regions of the Dutch setup.
     OursDutch,
+    /// Ours as installed: nothing saved yet, and an image with this text filled
+    /// into its block of settings.
+    Filled(&'static str),
     /// The official repeater with its default settings.
     #[cfg(official)]
     Official,
@@ -31,6 +35,7 @@ impl Firmware {
     pub fn in_dutch_setup(self) -> Self {
         match self {
             Self::Ours | Self::OursDutch => Self::OursDutch,
+            Self::Filled(_) => self,
             #[cfg(official)]
             Self::Official | Self::OfficialDutch => Self::OfficialDutch,
         }
@@ -38,7 +43,7 @@ impl Firmware {
 
     pub fn is_dutch(self) -> bool {
         match self {
-            Self::Ours => false,
+            Self::Ours | Self::Filled(_) => false,
             Self::OursDutch => true,
             #[cfg(official)]
             Self::Official => false,
@@ -57,17 +62,31 @@ pub const DUTCH_REGIONS: &str = include_str!("../../../../profiles/new-repeater.
 #[cfg(official)]
 pub const DUTCH_COMMANDS: &str = include_str!("../official/dutch.txt");
 
-struct SimStorage(&'static str);
+/// What a node finds in flash and in its image.
+pub enum SimStorage {
+    Saved(&'static str),
+    Filled(&'static str),
+}
 
 impl Storage for SimStorage {
     fn read(&mut self, _: &str, buffer: &mut [u8]) -> Result<usize, storage::Error> {
-        let settings = self.0.as_bytes();
+        let Self::Saved(settings) = self else {
+            return Err(storage::Error::NotFound);
+        };
+        let settings = settings.as_bytes();
         buffer[..settings.len()].copy_from_slice(settings);
         Ok(settings.len())
     }
 
     fn write_atomic(&mut self, _: &str, _: &[u8]) -> Result<(), storage::Error> {
         Ok(())
+    }
+
+    fn settings_block(&mut self) -> Vec<u8> {
+        match self {
+            Self::Saved(_) => settings_block::image(),
+            Self::Filled(text) => settings_block::filled(text.as_bytes()).unwrap(),
+        }
     }
 }
 
@@ -82,7 +101,7 @@ pub async fn run_repeater(
     node: usize,
     seed: u32,
     mut console: SimConsole,
-    settings: &'static str,
+    storage: SimStorage,
 ) {
     let platform = SimPlatform {
         world: world.clone(),
@@ -93,7 +112,7 @@ pub async fn run_repeater(
     let mut radio = SimRadio::new(world, node);
     Repeater::new(
         platform,
-        SimStorage(settings),
+        storage,
         &mut radio,
         &mut console,
         &mut NoDisplay,

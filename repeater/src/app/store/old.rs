@@ -22,12 +22,13 @@ impl<F: NorFlash> SettingsStore<F> {
     /// The old settings, if there are any. `hidden` is the address of a slot to
     /// read as erased, to see whether they depend on it.
     pub(super) fn old(&mut self, hidden: Option<u32>) -> Result<Option<Vec<u8>>, Error> {
+        let block = (self.block)();
         match self.area {
             Area::Nrf {
                 spare,
                 start,
                 blocks,
-            } => nrf(&mut self.flash, spare, start, blocks),
+            } => nrf(&mut self.flash, spare, start, blocks, &block),
             Area::Esp {
                 start,
                 old_blocks,
@@ -39,7 +40,7 @@ impl<F: NorFlash> SettingsStore<F> {
                 {
                     return Ok(Some(config));
                 }
-                Ok(official.and_then(|area| official_esp(&mut self.flash, area)))
+                Ok(official.and_then(|area| official_esp(&mut self.flash, area, &block)))
             }
         }
     }
@@ -61,6 +62,7 @@ fn nrf(
     spare: u32,
     start: u32,
     blocks: usize,
+    block: &[u8],
 ) -> Result<Option<Vec<u8>>, Error> {
     // A takeover that lost power.
     if let Some(slot) = slots::read(flash, spare)? {
@@ -92,12 +94,17 @@ fn nrf(
     }
     let mut pages = vec![0; OFFICIAL_LEN];
     flash.read(start, &mut pages).map_err(|_| Error::Io)?;
-    Ok(official_settings(|name| littlefs1::read(&pages, name)).map(String::into_bytes))
+    let official = official_settings(block, |name| littlefs1::read(&pages, name));
+    Ok(official.map(String::into_bytes))
 }
 
 /// A failure to read them must not stop the repeater from starting.
-fn official_esp(flash: &mut impl NorFlash, (start, len): (u32, u32)) -> Option<Vec<u8>> {
-    official_settings(|name| {
+fn official_esp(
+    flash: &mut impl NorFlash,
+    (start, len): (u32, u32),
+    block: &[u8],
+) -> Option<Vec<u8>> {
+    official_settings(block, |name| {
         let dir = if name == "_main.id" { "/identity" } else { "" };
         spiffs::read(flash, start, len, &format!("{dir}/{name}"))
     })
@@ -120,7 +127,10 @@ fn converted(flash: &mut impl NorFlash, spare: u32) -> Result<Option<Vec<u8>>, E
     Ok((littlefs1::crc(&config) == check).then_some(config))
 }
 
-fn official_settings(mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>) -> Option<String> {
+fn official_settings(
+    block: &[u8],
+    mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>,
+) -> Option<String> {
     let mut read = |name: &str| match file(name) {
         Ok(file) => file,
         Err(Error::NotFound) => Vec::new(),
@@ -141,12 +151,15 @@ fn official_settings(mut file: impl FnMut(&str) -> Result<Vec<u8>, Error>) -> Op
         regions: &read("regions2"),
         contacts: &read("s_contacts"),
     };
-    let Some((config, lost)) = AppConfig::import_official(&files) else {
+    let Some((mut config, lost)) = AppConfig::import_official(&files) else {
         error!("storage: the official firmware's private key is damaged");
         return None;
     };
     for setting in &lost {
         warn!("storage: not taken over: {}", setting.as_str());
+    }
+    if let Err(reason) = config.apply_settings_block(block) {
+        warn!("storage: settings in the image not used: {}", reason);
     }
     Some(config.export_config(false))
 }

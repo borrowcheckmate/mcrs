@@ -39,6 +39,7 @@ Other modules in `app/`:
 | Module | Purpose |
 | --- | --- |
 | `config.rs` | Settings, their text format and validation |
+| `settings_block.rs` | Settings filled into a finished image |
 | `store.rs`, `store/` | Settings in flash, and taking over those of earlier versions |
 | `identity.rs`, `crypto.rs` | Keys, signatures and encrypted payloads |
 | `remote.rs`, `acl.rs` | Remote logins, sessions and roles |
@@ -56,6 +57,8 @@ Other modules in `app/`:
 5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear.
 
 Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both. Without a profile, a repeater that has no stored settings also gets the regions in `profiles/new-repeater.conf`.
+
+Every image has a block of 4124 bytes that a tool can fill with settings in the same format, without a build of its own. `settings_block.rs` describes its layout; it is empty as built. It wins from all of the above and from the settings of the official firmware, but not from stored ones. A repeater without stored settings applies it at the start and saves the result in full, so a later image with an empty block keeps it. Takeover applies it before saving, and `erase config` brings it back. A block that names a region replaces the regions of `new-repeater.conf`. A damaged block, or one with a wrong or unknown setting or a private key, is ignored as a whole and reported on the console at every start.
 
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
 

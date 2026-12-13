@@ -90,6 +90,27 @@ fn all_linked(repeaters: usize) -> Vec<(usize, usize)> {
 }
 
 #[test]
+fn a_new_repeater_starts_with_the_settings_in_its_image() {
+    let text = "node.name=Filled\nregion.nl=true\nregion.nl-ut=true\nregion.default=nl-ut\n";
+    let mut mesh = Mesh::running(&[Firmware::Filled(text)], &[(1, 0)], 1);
+    assert!(mesh.ask(0, "get name").contains("> Filled"));
+    let regions = mesh.ask(0, "region list allowed");
+    assert!(regions.contains("nl-ut"), "{regions}");
+    // Those of a new repeater are not added.
+    assert!(!regions.contains("bx"), "{regions}");
+}
+
+#[test]
+fn a_repeater_with_wrong_settings_in_its_image_starts_without_them() {
+    let text = "node.name=Filled\nidentity.seed=00\n";
+    let mut mesh = Mesh::running(&[Firmware::Filled(text)], &[(1, 0)], 1);
+    assert!(mesh.ask(0, "get name").contains("> Repeater-"));
+    // With the regions of a new repeater, which a profile replaces.
+    #[cfg(not(mcrs_profile))]
+    assert!(mesh.ask(0, "region list allowed").contains("bx"));
+}
+
+#[test]
 fn a_flood_crosses_a_line_of_repeaters() {
     let mut mesh = Mesh::new(3, &[(3, 0), (0, 1), (1, 2)], 1);
     mesh.inject(&group_text(7));

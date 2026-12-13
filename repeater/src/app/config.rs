@@ -3,6 +3,7 @@ use super::{
     identity::{self, Identity, PrivateKey},
     official::OfficialFiles,
     regions::{RegionError, RegionMap},
+    settings_block,
 };
 use alloc::{format, string::String, vec::Vec};
 use core::fmt::{self, Write};
@@ -302,16 +303,31 @@ impl AppConfig {
         Some((Self::from_stored(config, "official firmware"), lost))
     }
 
+    /// Puts the settings of the image's `block` on top of these, see
+    /// [`settings_block`]. Changes nothing if it says what is wrong.
+    pub fn apply_settings_block(&mut self, block: &[u8]) -> Result<(), &'static str> {
+        if let Some(stored) = StoredAppConfig::from_app_config(self).with_settings_block(block)? {
+            *self = Self::from_stored(stored, self.identity_label);
+        }
+        Ok(())
+    }
+
     fn read_boot_config<S: crate::platform::Storage>(
         storage: &mut S,
         defaults: &StoredAppConfig,
     ) -> Option<StoredAppConfig> {
         let mut buffer = [0u8; APP_CONFIG_MAX_LEN];
-        storage
+        let saved = storage
             .read(APP_CONFIG_KEY, &mut buffer)
             .ok()
-            .and_then(|len| buffer.get(..len))
-            .and_then(|data| decode_config_text(data, defaults))
+            .and_then(|len| buffer.get(..len));
+        match saved {
+            Some(data) if data != UNPROVISIONED_CONFIG_TEXT => decode_config_text(data, defaults),
+            _ => defaults
+                .with_settings_block(&storage.settings_block())
+                .ok()
+                .flatten(),
+        }
     }
 
     pub fn load_or_create<S>(storage: &mut S, defaults: Self) -> Self
@@ -321,7 +337,13 @@ impl AppConfig {
         let default_identity_label = defaults.identity_label;
         let default_stored = StoredAppConfig::from_app_config(&defaults);
 
-        let (stored, identity_label) = match load_config_file(storage, &default_stored) {
+        let block = storage.settings_block();
+        // Said at every start, whether or not there are saved settings.
+        if let Err(reason) = default_stored.with_settings_block(&block) {
+            settings_block::report(reason);
+        }
+
+        let (stored, identity_label) = match load_config_file(storage, &default_stored, &block) {
             Some((stored, needs_rewrite)) => {
                 if needs_rewrite {
                     let _ = write_config_file(storage, &stored);
@@ -329,9 +351,16 @@ impl AppConfig {
                 (stored, "storage")
             }
             None => {
-                let new = default_stored
+                let usual = default_stored
                     .apply_profile_text(super::NEW_REPEATER_CONFIG)
-                    .unwrap_or(default_stored);
+                    .unwrap_or_else(|| default_stored.clone());
+                let base = if settings_block::brings_regions(&block) {
+                    &default_stored
+                } else {
+                    &usual
+                };
+                let filled = base.with_settings_block(&block).ok().flatten();
+                let new = filled.unwrap_or(usual);
                 let _ = write_config_file(storage, &new);
                 (new, default_identity_label)
             }
@@ -1121,6 +1150,22 @@ impl StoredAppConfig {
         decode_config_layer(overlay.as_bytes(), self, ConfigSource::Profile)
     }
 
+    /// These settings with those of the image's block on top, `None` if it is
+    /// empty, or what is wrong with it.
+    fn with_settings_block(&self, block: &[u8]) -> Result<Option<Self>, &'static str> {
+        let text = settings_block::text(block)?;
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let config = self
+            .apply_profile_text(text)
+            .ok_or("a setting is wrong or unknown")?;
+        if encode_config_text(&config).len() > APP_CONFIG_MAX_LEN {
+            return Err("its settings are too long to save");
+        }
+        Ok(Some(config))
+    }
+
     fn from_app_config(config: &AppConfig) -> Self {
         Self {
             tier: config.tier,
@@ -1159,6 +1204,7 @@ impl StoredAppConfig {
 fn load_config_file<S>(
     storage: &mut S,
     defaults: &StoredAppConfig,
+    block: &[u8],
 ) -> Option<(StoredAppConfig, bool)>
 where
     S: crate::platform::Storage,
@@ -1167,7 +1213,13 @@ where
     let len = storage.read(APP_CONFIG_KEY, &mut buffer).ok()?;
     let data = buffer.get(..len)?;
 
-    let config = decode_config_text(data, defaults)?;
+    // `erase config` leaves no settings, so the image's block applies again.
+    let filled = if data == UNPROVISIONED_CONFIG_TEXT {
+        defaults.with_settings_block(block).ok().flatten()
+    } else {
+        None
+    };
+    let config = decode_config_text(data, filled.as_ref().unwrap_or(defaults))?;
     let encoded = encode_config_text(&config);
     Some((config, data != encoded.as_slice()))
 }
