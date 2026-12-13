@@ -52,18 +52,26 @@
   legend b { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1rem; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0 1rem; }
   .field { padding-top: .9rem; }
+  .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); gap: 0 .6rem; }
+  fieldset > .choice, details .choice { margin: .9rem 0 0; }
+  .devices .choice { margin: 0 0 .6rem; }
+  summary { cursor: pointer; }
+  #more > summary { margin-top: 2rem; font-size: 1.35rem; font-weight: 650; }
+  #own > summary { margin-top: .9rem; font-weight: 600; }
+  #unpick { display: block; margin-top: .9rem; }
+  #release:not(:empty) { margin: 0 0 .8rem; }
   label { display: block; font-weight: 600; margin-bottom: .3rem; }
   label span, small, .note { color: var(--soft); font-weight: 400; font-size: .92rem; }
   small { display: block; margin-top: .35rem; }
   input, textarea, button { font: inherit; color: inherit; }
-  input:not([type=radio]), textarea { display: block; width: 100%; min-height: 2.9rem; padding: .6rem .8rem; background: var(--field); border: 1px solid var(--line); border-radius: .5rem; }
+  input:not([type=radio], [type=checkbox]), textarea { display: block; width: 100%; min-height: 2.9rem; padding: .6rem .8rem; background: var(--field); border: 1px solid var(--line); border-radius: .5rem; }
   textarea { font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
   input[type=file] { padding: 1.1rem; border: 2px dashed var(--line); border-radius: .8rem; cursor: pointer; }
   input[type=file]:hover { border-color: var(--accent); }
   ::file-selector-button { font: inherit; font-weight: 600; margin-right: 1rem; padding: .6rem 1rem; border: 0; border-radius: .5rem; background: var(--accent); color: var(--on-accent); cursor: pointer; }
   .choice { display: flex; align-items: center; gap: .7rem; margin: 0 0 .6rem; min-height: 3.4rem; padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .8rem; cursor: pointer; }
   .choice:has(:checked) { background: var(--chosen); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+  .choice input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
   #file-note:not(:empty), #regions:not(:empty) { margin: .8rem 0 0; padding: .7rem 1rem; border-radius: .5rem; background: var(--chosen); }
   .error, .warn { color: var(--bad); white-space: pre-line; margin: .35rem 0 0; font-size: .95rem; }
   [aria-invalid=true]:is(input, textarea) { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
@@ -114,17 +122,34 @@
 <p id="loading">Loading… If this text stays, open the page through a web server, not as a file.</p>
 
 <form id="form" novalidate hidden autocomplete="off">
+  <fieldset aria-describedby="device-error">
+    <legend><b>1</b> Your device</legend>
+    <div class="devices" id="devices"></div>
+    <p class="error" id="device-error" role="alert"></p>
+  </fieldset>
+
   <fieldset>
-    <legend><b>1</b> Firmware file</legend>
-    <label for="file">Choose the file for your board, or drop it here</label>
-    <input type="file" id="file" accept=".bin,.uf2,.zip" aria-describedby="file-note file-error">
-    <small><a href="https://borrowcheckmate.github.io/mcrs/install.html" target="_blank" rel="noopener noreferrer">Where to get this file (new tab)</a></small>
+    <legend><b>2</b> Firmware file</legend>
+    <p id="release" role="status" hidden></p>
+    <div class="pair" id="kinds" hidden>
+      <label class="choice"><input type="radio" name="kind" value="0" checked><span></span></label>
+      <label class="choice"><input type="radio" name="kind" value="1"><span></span></label>
+    </div>
+    <details id="own" open>
+      <summary hidden>Use a file I downloaded myself</summary>
+      <div class="field">
+        <label for="file">Choose the file for your board, or drop it here</label>
+        <input type="file" id="file" accept=".bin,.uf2,.zip" aria-describedby="file-note file-error">
+        <small><a href="https://borrowcheckmate.github.io/mcrs/install.html" target="_blank" rel="noopener noreferrer">Where to get this file (new tab)</a></small>
+        <button class="second" type="button" id="unpick" hidden>Use the file from this website instead</button>
+      </div>
+    </details>
     <p id="file-note" role="status"></p>
     <p class="error" id="file-error" role="alert"></p>
   </fieldset>
 
   <fieldset aria-describedby="radio-note">
-    <legend><b>2</b> Country</legend>
+    <legend><b>3</b> Country</legend>
     <div class="pair">
       <label class="choice"><input type="radio" name="country" value="nl" checked> The Netherlands</label>
       <label class="choice"><input type="radio" name="country" value="uk"> The United Kingdom</label>
@@ -133,7 +158,7 @@
   </fieldset>
 
   <fieldset>
-    <legend><b>3</b> Your repeater</legend>
+    <legend><b>4</b> Your repeater</legend>
     <div class="field">
       <label for="name">Name <span>(everyone can see it)</span></label>
       <input id="name" aria-describedby="name-error">
@@ -179,7 +204,31 @@
   </fieldset>
 
   <fieldset>
-    <legend><b>4</b> Regions</legend>
+    <legend><b>5</b> Power, antenna and battery</legend>
+    <div class="pair">
+      <div class="field">
+        <label for="power">Power out of the board <span>(dBm)</span></label>
+        <input id="power" inputmode="numeric" aria-describedby="power-note power-error">
+        <p class="error" id="power-error"></p>
+        <small id="power-note" role="status"></small>
+      </div>
+      <div class="field">
+        <label for="antenna">Antenna gain <span>(dBi)</span></label>
+        <input id="antenna" inputmode="decimal" aria-describedby="antenna-note antenna-error">
+        <p class="error" id="antenna-error"></p>
+        <small id="antenna-note">How much the antenna strengthens the signal; see its description. 2 is a common small antenna.</small>
+      </div>
+    </div>
+    <p id="radiated" role="status"></p>
+    <p class="warn" id="over" role="status"></p>
+    <small>This is information, not legal advice. The limits are in the
+      <a href="https://wetten.overheid.nl/BWBR0036378" target="_blank" rel="noopener noreferrer">Dutch rules, row H4 (new tab)</a> and in
+      <a href="https://www.ofcom.org.uk/siteassets/resources/documents/spectrum/interface-requirements/ir-2030.pdf" target="_blank" rel="noopener noreferrer">Ofcom IR 2030, row 1/19 (new tab)</a>.</small>
+    <label class="choice"><input type="checkbox" id="lowVoltage"><span id="lowVoltage-text"></span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend><b>6</b> Regions</legend>
     <p>A repeater passes on messages for its regions. Look up your place in the
       <a href="https://meshcore.envoyage.io/regions/" target="_blank" rel="noopener noreferrer">Envoyage region tool (new tab)</a> or the
       <a href="https://dashboard-elburg.f3dp.nl/region-configurator/" target="_blank" rel="noopener noreferrer">Elburg region configurator (new tab)</a>, copy the commands and paste them here.</p>
@@ -195,7 +244,62 @@
     </div>
   </fieldset>
 
-  <button class="main" type="submit">Make the file and download it</button>
+  <details id="more">
+    <summary>More settings</summary>
+    <div class="field">
+      <label for="owner">Owner information <span>(optional, everyone can see it)</span></label>
+      <input id="owner" aria-describedby="owner-note owner-error">
+      <p class="error" id="owner-error"></p>
+      <small id="owner-note">For example your name and how to reach you. A | starts a new line.</small>
+    </div>
+    <div class="pair">
+      <div class="field">
+        <label for="advert">Announce nearby <span>(every … minutes)</span></label>
+        <input id="advert" inputmode="numeric" aria-describedby="advert-note advert-error">
+        <p class="error" id="advert-error"></p>
+        <small id="advert-note">To repeaters and people that hear it directly. 0 is never, and less than 60 becomes 60.</small>
+      </div>
+      <div class="field">
+        <label for="floodAdvert">Announce to the whole mesh <span>(every … hours)</span></label>
+        <input id="floodAdvert" inputmode="numeric" aria-describedby="floodAdvert-note floodAdvert-error">
+        <p class="error" id="floodAdvert-error"></p>
+        <small id="floodAdvert-note">This uses much airtime, so not often. 0 is never.</small>
+      </div>
+    </div>
+    <label class="choice" id="rx"><input type="checkbox" id="rxAmplifier" checked><span>Receive amplifier on. Only the V4.3 can switch it.</span></label>
+    <div id="network">
+      <label class="choice"><input type="checkbox" id="telnet"><span>Commands over Wi-Fi (Telnet). No password is asked, so only on a network you trust.</span></label>
+      <p>MQTT sends the packets the repeater hears to a server over Wi-Fi. This page sets one server. The other two, and signing in with the repeater's own key, are set with
+        <a href="https://borrowcheckmate.github.io/mcrs/settings.html" target="_blank" rel="noopener noreferrer">commands (new tab)</a>.</p>
+      <div class="pair">
+        <div class="field">
+          <label for="mqttHost">MQTT server <span>(optional)</span></label>
+          <input id="mqttHost" autocapitalize="off" aria-describedby="mqttHost-error">
+          <p class="error" id="mqttHost-error"></p>
+        </div>
+        <div class="field">
+          <label for="mqttIata">Location code <span>(optional, such as an airport code)</span></label>
+          <input id="mqttIata" autocapitalize="characters" aria-describedby="mqttIata-error">
+          <p class="error" id="mqttIata-error"></p>
+        </div>
+        <div class="field">
+          <label for="mqttUser">MQTT user name <span>(optional)</span></label>
+          <input id="mqttUser" autocapitalize="off" aria-describedby="mqttUser-error">
+          <p class="error" id="mqttUser-error"></p>
+        </div>
+        <div class="field">
+          <label for="mqttPass">MQTT password <span>(optional)</span></label>
+          <input type="password" id="mqttPass" autocomplete="new-password" aria-describedby="mqttPass-error">
+          <p class="error" id="mqttPass-error"></p>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <button class="main" type="submit" id="make">Make the file and download it</button>
+  <p id="busy" role="status"></p>
+  <p class="error" id="download-error" role="alert"></p>
+  <button class="second" type="submit" id="retry" hidden>Try again</button>
   <p class="error" id="form-error" role="alert"></p>
 </form>
 
@@ -245,145 +349,12 @@
       <li>Press its <span class="reset-name"></span> twice, quickly. It shows up as a USB drive, which can take a few seconds.</li>
       <li>Copy <strong id="uf2-name"></strong> to that drive. The board restarts by itself.</li>
     </ol>
-    <p>To install from this page instead, choose the file that ends in -dfu-ota.zip.</p>
+    <p>To install from this page instead, choose the other kind of file in step 2, or one that ends in -dfu-ota.zip.</p>
   </div>
   <p><a href="https://borrowcheckmate.github.io/mcrs/install.html" target="_blank" rel="noopener noreferrer">How to install the file (new tab)</a></p>
 </section>
 </main>
 
-<script type="module">
-  import { fillSettings, readSettings } from './firmware-settings.mjs';
-  import * as setup from './setup.mjs';
-  import { installPanel } from './install-ui.mjs';
-  import { NRF_BOARDS } from './install.mjs';
-
-  const $ = (id) => document.getElementById(id);
-  const form = $('form');
-  const offerInstall = installPanel(form);
-  const country = () => form.elements.country.value;
-  let profiles;
-  let image; // The chosen file: its bytes and what it is.
-  let chosen = 0;
-  let url;
-
-  const show = (id, text) => { $(id).textContent = text; };
-
-  function setError(field, message = '') {
-    show(`${field}-error`, message);
-    $(field).setAttribute('aria-invalid', Boolean(message));
-  }
-
-  function forget() {
-    $('done').hidden = true;
-    if (url) URL.revokeObjectURL(url);
-    url = undefined;
-  }
-
-  function preview() {
-    const name = [...$('name').value.trim()];
-    show('sign', (name.length > 22 ? `${name.slice(0, 21).join('')}…` : name.join('')) || 'Your repeater');
-    const picked = setup.countries(profiles)[country()];
-    show('radio-note', setup.describeRadio(picked.settings));
-    const paste = setup.parsePaste($('paste').value);
-    const wrong = paste.errors.length > 0;
-    setError('paste', wrong ? `${paste.errors.join('\n')}\nNothing from this text is used. Correct it or empty the field.` : '');
-    show('regions', wrong ? '' : setup.describeRegions(setup.regionsFor(picked, paste)));
-    show('unfinished', !wrong && paste.unfinished ? "The text does not end with 'region save'. Check that you copied all of it." : '');
-    const also = Object.entries(paste.settings).map(([key, value]) => `${key} = ${value}`);
-    show('also', !wrong && also.length ? `Also sets: ${also.join(', ')}.` : '');
-    $('ignored').hidden = wrong || !paste.ignored.length;
-    $('ignored').querySelector('ul').replaceChildren(
-      ...paste.ignored.map((line) => Object.assign(document.createElement('li'), { textContent: line })),
-    );
-  }
-
-  async function choose() {
-    const turn = ++chosen;
-    const file = $('file').files[0];
-    image = undefined;
-    setError('file');
-    show('file-note', file ? 'Reading…' : '');
-    $('wifi').hidden = true;
-    if (!file) return;
-    try {
-      // Far larger than any firmware: don't read a film into memory.
-      if (file.size > 32 * 1024 * 1024) throw new Error('This file is too big to be firmware.');
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const settings = await readSettings(bytes);
-      if (turn !== chosen) return;
-      image = { bytes, ...setup.recognise(bytes, file.name) };
-      $('wifi').hidden = !image.esp;
-      const board = image.board ? `Board, going by the file name: ${NRF_BOARDS[image.board]?.name ?? image.board}.` : 'Check yourself that it is for your board.';
-      const old = settings ? ' It already has settings. They will be replaced.' : '';
-      show('file-note', `Recognised: ${image.what}. ${board}${old}`);
-    } catch (error) {
-      if (turn !== chosen) return;
-      show('file-note', '');
-      setError('file', error.message);
-    }
-  }
-
-  async function make(event) {
-    event.preventDefault();
-    forget();
-    show('form-error', '');
-    const value = (id) => $(id).value;
-    const wifi = image?.esp;
-    const { text, errors } = setup.buildSettings(profiles, {
-      country: country(),
-      name: value('name'),
-      password: value('password'),
-      password2: value('password2'),
-      lat: value('lat'),
-      lon: value('lon'),
-      wifiSsid: wifi ? value('wifiSsid') : '',
-      wifiPass: wifi ? value('wifiPass') : '',
-      paste: value('paste'),
-    });
-    for (const id of ['name', 'password', 'password2', 'lat', 'lon', 'wifiSsid', 'wifiPass']) setError(id, errors[id]);
-    preview();
-    if (!image) setError('file', $('file-error').textContent || 'Choose the firmware file first.');
-    const bad = form.querySelector('[aria-invalid=true]');
-    if (bad) {
-      show('form-error', 'Something is not right yet. Look at the red text above.');
-      bad.focus();
-      return;
-    }
-    try {
-      const filled = await fillSettings(image.bytes, text);
-      const name = setup.downloadName(image, value('name'));
-      url = URL.createObjectURL(new Blob([filled], { type: 'application/octet-stream' }));
-      Object.assign($('again'), { href: url, download: name });
-      $('again').click();
-      show('done-name', `File name: ${name}`);
-      offerInstall({ ...image, bytes: filled }, name);
-      $('done').hidden = false;
-      $('done').focus();
-    } catch (error) {
-      show('form-error', error.message);
-    }
-  }
-
-  try {
-    const texts = await Promise.all(
-      setup.PROFILE_FILES.map(async (name) => {
-        const response = await fetch(new URL(`../profiles/${name}`, import.meta.url));
-        if (!response.ok) throw new Error(`profiles/${name}: ${response.status}`);
-        return [name, await response.text()];
-      }),
-    );
-    profiles = Object.fromEntries(texts);
-    $('file').addEventListener('change', choose);
-    form.addEventListener('input', () => { forget(); show('form-error', ''); preview(); });
-    form.addEventListener('submit', make);
-    preview();
-    $('loading').hidden = true;
-    form.hidden = false;
-    // The browser may bring back the file after a reload.
-    choose();
-  } catch (error) {
-    show('loading', `The page could not load the settings of the countries (${error.message}). Serve the whole repository, not only the tools folder.`);
-  }
-</script>
+<script type="module" src="./setup-ui.mjs"></script>
 </body>
 </html>

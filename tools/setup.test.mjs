@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
+import * as power from './power.mjs';
 import * as setup from './setup.mjs';
 
 const { buildSettings, countries, parsePaste, LIMITS } = setup;
@@ -22,8 +23,14 @@ const answers = (more) => ({
   lat: '',
   lon: '',
   paste: '',
+  device: 'heltec-v3',
+  power: '22',
+  antenna: '2',
+  lowVoltage: false,
   ...more,
 });
+/** As the page fills them in when `device` is chosen. */
+const onDevice = (device, more) => answers({ device, ...setup.defaultsFor(device), ...more });
 const build = (more) => buildSettings(profiles, answers(more));
 const lines = (more) => build(more).text.split('\n');
 
@@ -64,6 +71,7 @@ region save`;
 const fixtures = {
   nl: answers(),
   'nl-pasted': answers({
+    device: 'heltec-wsl3',
     name: 'Dak #2 = Ω',
     password: 'a=b #c \\n',
     password2: 'a=b #c \\n',
@@ -73,10 +81,31 @@ const fixtures = {
     wifiPass: 'wachtwoord #=\\',
     paste: `${envoyage}\nset tx 20\nset owner.info Post|Utrecht\nset advert.interval 180\nset loop.detect moderate`,
   }),
-  uk: answers({ country: 'uk' }),
+  uk: onDevice('rak4631', { country: 'uk' }),
+  'heltec-v4': onDevice('heltec-v4', {
+    wifiSsid: 'Thuis',
+    wifiPass: 'wachtwoord',
+    telnet: true,
+    owner: 'Jan|Utrecht',
+    advert: '120',
+    floodAdvert: '0',
+    rxAmplifier: false,
+    mqttHost: 'mqtts://mqtt.example.org:8883',
+    mqttUser: 'dak',
+    mqttPass: 'a=b #c',
+    mqttIata: 'AMS',
+  }),
+  'heltec-t096': onDevice('heltec-t096'),
+  'solar-p1': onDevice('solar-p1'),
+  'xiao-nrf52840': onDevice('xiao-nrf52840', { country: 'uk', power: '10' }),
 };
 
 describe('the firmware gets what the page makes', () => {
+  test('every device has a case', () => {
+    const covered = new Set(Object.values(fixtures).map((given) => given.device));
+    assert.deepEqual([...covered].sort(), Object.keys(setup.DEVICES).sort());
+  });
+
   for (const [name, given] of Object.entries(fixtures)) {
     test(name, () => {
       const path = `../repeater/tests/setup-page/${name}.conf`;
@@ -158,6 +187,7 @@ describe('answers', () => {
     assert.equal(LIMITS.wifiPassMax, constant('MAX_WIFI_PASSWORD_LEN'));
     assert.equal(LIMITS.regionName, constant('MAX_REGION_NAME_LEN'));
     assert.equal(LIMITS.regions, constant('MAX_REGIONS'));
+    assert.equal(LIMITS.mqtt, constant('MAX_MQTT_VALUE_LEN'));
     assert.ok(LIMITS.password <= constant('MAX_REMOTE_PASSWORD_LEN'));
 
     const twice = (password) => ({ password, password2: password });
@@ -188,6 +218,110 @@ describe('answers', () => {
     assert.ok(build({ lat: '91', lon: '0' }).errors.lat);
     assert.ok(build({ lat: '1e1', lon: '181' }).errors.lat);
     assert.ok(build({ lat: '1', lon: '181' }).errors.lon);
+  });
+});
+
+describe('transmit power', () => {
+  const chip = (device, more) => lines({ device, ...more }).find((line) => line.startsWith('radio.tx_power_dbm='));
+  const shown = (device, output, antenna, pasted, country = 'nl') =>
+    power.describePower(setup.DEVICES[device], country, { output, antenna, pasted });
+
+  test('22 dBm leaves every board unless changed', () => {
+    for (const device of Object.keys(setup.DEVICES)) assert.equal(setup.defaultsFor(device).power, '22', device);
+  });
+
+  test('the chip sends less behind an amplifier', () => {
+    assert.equal(chip('heltec-v3'), 'radio.tx_power_dbm=22');
+    assert.equal(chip('heltec-v4'), 'radio.tx_power_dbm=10');
+    assert.equal(chip('heltec-t096'), 'radio.tx_power_dbm=9');
+    assert.equal(chip('heltec-v4', { power: '12' }), 'radio.tx_power_dbm=0');
+    assert.equal(chip('heltec-v3', { power: '-9' }), 'radio.tx_power_dbm=-9');
+  });
+
+  test('only where the gain is known', () => {
+    for (const [device, given] of [
+      ['heltec-v3', '23'],
+      ['heltec-v3', '-10'],
+      ['heltec-v4', '23'],
+      ['heltec-v4', '11'],
+      ['heltec-t096', '12'],
+      ['heltec-v4', '14.5'],
+      ['heltec-v4', ''],
+    ]) {
+      assert.ok(build({ device, power: given }).errors.power, `${device} ${given}`);
+    }
+    assert.ok(build({ device: '' }).errors.device);
+    assert.ok(build({ device: 'toString' }).errors.device);
+    assert.ok(build({ antenna: 'big' }).errors.antenna);
+  });
+
+  test('the range is what the firmware accepts', () => {
+    const [, least, most] = read('../repeater/src/app/config.rs').match(
+      /\((-?\d+)\.\.=(\d+)\)\.contains\(&self\.transmit_power_dbm\)/,
+    );
+    assert.deepEqual(power.outputRange(setup.DEVICES['heltec-v3']), [Number(least), Number(most)]);
+  });
+
+  test('radiated power and the limit of 500 mW e.r.p.', () => {
+    const fine = shown('heltec-v3', '22', '7');
+    assert.match(fine.radiated, /26\.[89] dBm e\.r\.p\..*the Netherlands is 27 dBm \(500 mW\)/);
+    assert.equal(fine.warning, '');
+    assert.match(shown('heltec-v3', '22', '8').warning, /above the limit of the Netherlands.*21 dBm or less/);
+    assert.match(shown('heltec-v3', '22', '7,5', undefined, 'uk').warning, /United Kingdom/);
+    assert.match(shown('heltec-v4', '22', '20').warning, /less gain/);
+    // The warning does not block.
+    assert.ok(build({ antenna: '12' }).text);
+  });
+
+  test('a pasted set tx is the chip value and wins', () => {
+    assert.equal(chip('heltec-v4', { paste: 'set tx 5' }), 'radio.tx_power_dbm=5');
+    assert.match(shown('heltec-v4', '22', '2', '5').radiated, /17 dBm out of the board/);
+    const unknown = shown('heltec-v4', '22', '2', '20');
+    assert.equal(unknown.radiated, '');
+    assert.match(unknown.warning, /does not know/);
+  });
+});
+
+describe('devices', () => {
+  test('low-voltage protection is suggested for the solar boards only', () => {
+    for (const device of Object.keys(setup.DEVICES)) {
+      assert.equal(setup.defaultsFor(device).lowVoltage, device === 'solar-p1', device);
+    }
+    assert.ok(lines(onDevice('solar-p1')).includes('lowvoltage.enabled=true'));
+    assert.ok(lines().includes('lowvoltage.enabled=false'));
+  });
+
+  test('another device keeps what was changed by hand', () => {
+    assert.deepEqual(setup.defaultsFor('solar-p1', new Set(['power'])), { antenna: '2', lowVoltage: true });
+    assert.deepEqual(setup.defaultsFor('heltec-v3', new Set(['power', 'antenna', 'lowVoltage'])), {});
+  });
+
+  test('a board only gets what it has', () => {
+    const all = fixtures['heltec-v4'];
+    const text = lines({ ...all, device: 'rak4631' }).join('\n');
+    assert.doesNotMatch(text, /wifi|mqtt|fem/);
+    assert.match(text, /owner\.info=Jan\|Utrecht/);
+    assert.doesNotMatch(lines({ ...all, device: 'heltec-v3' }).join('\n'), /fem/);
+  });
+
+  test('a file for another device is refused', () => {
+    const esp = { esp: true, board: 'heltec-v4' };
+    assert.match(setup.wrongFile(esp, 'heltec-v3'), /for a Heltec V4, .*chose a Heltec V3.*mcrs-heltec-v3-<version>-merged/);
+    assert.equal(setup.wrongFile(esp, 'heltec-v4'), null);
+    assert.equal(setup.wrongFile({ esp: true, board: null }, 'heltec-v3'), null);
+    assert.match(setup.wrongFile({ esp: false, board: null }, 'heltec-v3'), /another kind of board/);
+    assert.match(setup.wrongFile({ esp: false, board: 'rak4631' }, 'solar-p1'), /mcrs-solar-p1-<version>\.uf2/);
+    assert.match(setup.wrongFile({ esp: true, board: null }, 'xiao-nrf52840'), /another kind of board/);
+  });
+
+  test('what only Wi-Fi boards have', () => {
+    assert.ok(build({ telnet: true }).errors.wifiSsid);
+    assert.ok(build({ mqttHost: 'broker' }).errors.wifiSsid);
+    assert.ok(build({ wifiSsid: 'net', mqttUser: 'x' }).errors.mqttHost);
+    assert.ok(build({ wifiSsid: 'net', mqttHost: 'a b' }).errors.mqttHost);
+    assert.ok(build({ owner: 'x'.repeat(120) }).errors.owner);
+    assert.ok(build({ advert: '-1' }).errors.advert);
+    assert.ok(build({ floodAdvert: 'x' }).errors.floodAdvert);
   });
 });
 

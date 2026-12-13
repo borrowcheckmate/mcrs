@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BOARDS, IMAGE_END, install, md5, refuse } from './install.mjs';
+import { BOARDS, download, IMAGE_END, install, KINDS, loadIndex, md5, NRF_BOARDS, publishedFile, refuse, releaseFile } from './install.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
 const nodeMd5 = (bytes) => createHash('md5').update(bytes).digest('hex');
@@ -244,4 +244,108 @@ test('the library is the one that was taken in', () => {
   const found = createHash('sha256').update(read('./vendor/esptool-js/bundle.js')).digest('hex');
   assert.equal(found, written);
   assert.equal(found, 'd6a4b0b7c9b747a7370cfa976164a962f56332d5faa7c3b45cdb95a2a8b1d456');
+});
+
+const published = [
+  ...Object.keys(BOARDS).flatMap((board) => KINDS.esp.map((kind) => `mcrs-${board}-1a2b${kind}`)),
+  ...Object.keys(NRF_BOARDS).flatMap((board) => KINDS.nrf.map((kind) => `mcrs-${board}-1a2b${kind}`)),
+];
+const answer = (body, ok = true) => async () => ({
+  ok,
+  status: ok ? 200 : 404,
+  json: async () => JSON.parse(body),
+  arrayBuffer: async () => new TextEncoder().encode(body).buffer,
+});
+
+test('every board and kind has its file in the index', async () => {
+  const index = await loadIndex(answer(JSON.stringify({ version: '1a2b', files: published })), 'index.json');
+  assert.equal(index.version, '1a2b');
+  for (const board of Object.keys(BOARDS)) {
+    assert.equal(releaseFile(index, board, KINDS.esp[0]), `mcrs-${board}-1a2b-merged.bin`);
+    assert.equal(releaseFile(index, board, KINDS.esp[1]), `mcrs-${board}-1a2b-upgrade.bin`);
+  }
+  for (const board of Object.keys(NRF_BOARDS)) {
+    assert.equal(releaseFile(index, board, KINDS.nrf[0]), `mcrs-${board}-1a2b-dfu-ota.zip`);
+    assert.equal(releaseFile(index, board, KINDS.nrf[1]), `mcrs-${board}-1a2b.uf2`);
+  }
+  assert.equal(releaseFile(index, 'heltec-v2', KINDS.esp[0]), null);
+  assert.equal(releaseFile(null, 'heltec-v3', KINDS.esp[0]), null);
+});
+
+test('a missing or broken index is as none', async () => {
+  const offline = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  for (const fetch of [answer('{}', false), answer('<html>'), answer('{"files":[]}'), answer('null'), offline]) {
+    assert.equal(await loadIndex(fetch, 'index.json'), null);
+  }
+  const odd = await loadIndex(answer('{"version":"1","files":["../secret","https://x/y","a.uf2",null]}'), 'index.json');
+  assert.deepEqual(odd.files, ['a.uf2']);
+});
+
+test('a failed download throws', async () => {
+  assert.deepEqual([...(await download(answer('ab'), 'x'))], [97, 98]);
+  await assert.rejects(download(answer('', false), 'x'), /404/);
+});
+
+const INDEX_URL = 'https://example.test/firmware/index.json';
+const OLD = { version: '1a2b', files: ['mcrs-heltec-v3-1a2b-merged.bin'] };
+const OLD_NAME = 'mcrs-heltec-v3-1a2b-merged.bin';
+
+/** A fetch that answers `files` by name and `index` for the index, and records the asks. */
+function web({ index, files = {} }) {
+  const asked = [];
+  const fetch = async (url) => {
+    const name = String(url).split('/').pop();
+    asked.push(name);
+    if (name === 'index.json') return answer(JSON.stringify(index))();
+    return answer(files[name] ?? '', files[name] !== undefined)();
+  };
+  return { fetch, asked };
+}
+
+test('a file that is still there is downloaded without reading the index again', async () => {
+  const { fetch, asked } = web({ index: OLD, files: { [OLD_NAME]: 'bytes' } });
+  const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
+  assert.equal(got.index, OLD);
+  assert.equal(got.file.name, OLD_NAME);
+  assert.deepEqual([...got.file.bytes], [...new TextEncoder().encode('bytes')]);
+  assert.deepEqual(asked, [OLD_NAME]);
+});
+
+test('a replaced file is downloaded from the new index, once', async () => {
+  const fresh = { version: '3c4d', files: ['mcrs-heltec-v3-3c4d-merged.bin'] };
+  const { fetch, asked } = web({ index: fresh, files: { 'mcrs-heltec-v3-3c4d-merged.bin': 'new' } });
+  const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
+  assert.equal(got.index.version, '3c4d');
+  assert.equal(got.file.name, 'mcrs-heltec-v3-3c4d-merged.bin');
+  assert.deepEqual([...got.file.bytes], [...new TextEncoder().encode('new')]);
+  assert.deepEqual(asked, [OLD_NAME, 'index.json', 'mcrs-heltec-v3-3c4d-merged.bin']);
+});
+
+test('an index that did not change does not ask for the same file again', async () => {
+  const { fetch, asked } = web({ index: OLD });
+  const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
+  assert.equal(got.file, null);
+  assert.deepEqual(got.index, OLD);
+  assert.deepEqual(asked, [OLD_NAME, 'index.json']);
+});
+
+test('an index that can not be read keeps the old one', async () => {
+  const fetch = async (url) => {
+    if (String(url).split('/').pop() === 'index.json') throw new TypeError('Failed to fetch');
+    return answer('', false)();
+  };
+  const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
+  assert.equal(got.file, null);
+  assert.equal(got.index, OLD);
+});
+
+test('a second file that fails as well gives no file', async () => {
+  const fresh = { version: '3c4d', files: ['mcrs-heltec-v3-3c4d-merged.bin'] };
+  const { fetch, asked } = web({ index: fresh });
+  const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
+  assert.equal(got.file, null);
+  assert.equal(got.index.version, '3c4d');
+  assert.deepEqual(asked, [OLD_NAME, 'index.json', 'mcrs-heltec-v3-3c4d-merged.bin']);
 });

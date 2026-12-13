@@ -5,19 +5,89 @@
 import { DfuError, touch, transfer } from './dfu.mjs';
 import { readPackage } from './firmware-settings.mjs';
 
-/** Flash of the chip per board, as `--flash-size` in the Makefile. */
+// The devices, by the name in their file names: the ESP32-S3 boards here, the
+// nRF52840 boards below. `flashMB` is as `--flash-size` in the Makefile.
+//
+// `amplifierDb` is what the amplifier behind the radio chip adds, from the
+// board files of the official firmware: variants/heltec_v4/platformio.ini (10
+// gives 22 dBm) and variants/heltec_t096/platformio.ini (9 gives about 22).
+// Meshtastic's LoRaFEMInterface.cpp has 11 (V4.2) and 13 (V4.3) for the V4 and
+// 14 for the T096. Never measured here.
+//
+// `rxSwitch`: has `radio.fem.rxgain`, as board/heltec_v4.rs, on the V4.3 only.
 export const BOARDS = {
   'heltec-v3': { name: 'Heltec V3', flashMB: 8 },
-  'heltec-v4': { name: 'Heltec V4', flashMB: 16 },
+  'heltec-v4': { name: 'Heltec V4', flashMB: 16, amplifierDb: 12, rxSwitch: true },
   'heltec-wsl3': { name: 'Heltec WSL3', flashMB: 8 },
 };
 
+// `models` share one file. `solar`: made to run on a battery and a panel.
 export const NRF_BOARDS = {
   rak4631: { name: 'RAK4631' },
-  'solar-p1': { name: 'Solar P1 or P1 Pro' },
+  'solar-p1': { name: 'Solar P1 or P1 Pro', models: ['Solar P1', 'Solar P1 Pro'], solar: true },
   'xiao-nrf52840': { name: 'XIAO nRF52840' },
-  'heltec-t096': { name: 'Heltec T096' },
+  'heltec-t096': { name: 'Heltec T096', amplifierDb: 13 },
 };
+
+/** The board a file is for, going by its name, or `null`. */
+export function boardOf(fileName) {
+  const boards = Object.keys({ ...BOARDS, ...NRF_BOARDS }).join('|');
+  return fileName.match(new RegExp(boards, 'i'))?.[0].toLowerCase() ?? null;
+}
+
+// The newest images are published next to the page: firmware/index.json,
+// `{ "version": "…", "files": ["…"] }`, with the files beside it. By the end of
+// their names, the kind for a first install comes first.
+export const KINDS = { esp: ['-merged.bin', '-upgrade.bin'], nrf: ['-dfu-ota.zip', '.uf2'] };
+
+/** The published files, or `null` if there are none, as on a local server. */
+export async function loadIndex(fetch, url) {
+  try {
+    const response = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return null;
+    const { version, files } = await response.json();
+    if (typeof version !== 'string' || !Array.isArray(files)) return null;
+    // Names only: no path may lead somewhere else.
+    return { version, files: files.filter((name) => typeof name === 'string' && /^[\w.-]+$/.test(name)) };
+  } catch {
+    return null;
+  }
+}
+
+export function releaseFile(index, device, kind) {
+  return index?.files.find((name) => boardOf(name) === device && name.endsWith(kind)) ?? null;
+}
+
+export async function download(fetch, url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * Downloads the published file `name` for `device` and `kind`. When that file
+ * is gone, because the website published a new version while the page was
+ * open, the index at `indexUrl` is read once more, and if it now names another
+ * file for the same device and kind, that one is downloaded instead. The index
+ * is read at most once per call, so that nothing can loop. Returns the index in
+ * effect, the newly read one when there was one and otherwise the old one, with
+ * the file that was downloaded, or `null` when none could be.
+ */
+export async function publishedFile(fetch, indexUrl, index, name, device, kind) {
+  try {
+    return { index, file: { name, bytes: await download(fetch, new URL(name, indexUrl)) } };
+  } catch {
+    const fresh = await loadIndex(fetch, indexUrl);
+    const next = fresh ?? index; // An unreadable index keeps the old one.
+    const other = releaseFile(next, device, kind);
+    if (!other || other === name) return { index: next, file: null };
+    try {
+      return { index: next, file: { name: other, bytes: await download(fetch, new URL(other, indexUrl)) } };
+    } catch {
+      return { index: next, file: null };
+    }
+  }
+}
 
 // The boards that may be behind a USB vendor and product ID, by the board files
 // of board/, of the bootloaders and of the official firmware. A RAK4631 and the
