@@ -46,6 +46,7 @@ Other modules in `app/`:
 | `discovery.rs`, `neighbours.rs` | Adverts, discovery and the neighbour list |
 | `advert_limit.rs` | How often adverts are repeated |
 | `regions.rs` | Regions and their flood rules |
+| `ota_page.rs` | Who may use the update page a board serves over Wi-Fi: the `Origin` and `Host` decision, without allocation |
 | `mqtt.rs`, `mqtt/` | Packet reporting, with the `mqtt` feature |
 
 ### A packet's way through
@@ -66,6 +67,8 @@ Every image has a block of 4124 bytes that a tool can fill with settings in the 
 
 Below the finished file, `tools/install-ui.mjs` installs a merged ESP32-S3 image or an nRF52840 DFU package over Web Serial, and says how to copy a `.uf2`. The steps are in `tools/install.mjs`, without DOM code and with the loader as an argument. It refuses another chip, or a flash size that is not the board's, writes only the image's own range at 0x0, never erases the whole flash, and has the loader compare the MD5. The loader is Espressif's `esptool-js` in `tools/vendor/esptool-js/`, unchanged, with its flasher stubs inside, and only loaded when someone installs. The tests run it against `tools/simulated-chip.mjs`, which answers the chip's serial protocol; no real board has run it.
 
+Below a finished `-upgrade.bin`, the same file also offers "Update over Wi-Fi": one button that sends the file to the update page the repeater serves after `ota start`. The steps are in `tools/wifi-update.mjs`, without DOM code and with `fetch` as an argument: it takes only a private IPv4 address, asks `/status` first and refuses an answer that is not from an MCRS update page, sends the file to `/update`, and restarts the board through `/reboot` only after an accepted upload. Chrome and Edge from version 142 let the page reach a device on the local network after the owner allows it, with `fetch(url, { targetAddressSpace: 'local' })`; other browsers refuse, and then the file is downloaded and uploaded on the repeater's own page. Sending from the setup page has not been tried on a real board.
+
 On nRF52840 the same steps send only the application to the serial DFU of the Adafruit bootloader, with `tools/dfu.mjs`, written after `adafruit-nrfutil`. A 1200 baud touch restarts firmware built on the Adafruit core into that mode, and ours answers it the same way, so a running repeater goes there without a double reset. When the firmware doesn't start, or `usb.console` is off, it still takes a double reset. The bootloader erases and writes only the pages of the image, which leaves our settings. It has no reply for a failed update: the port going away after the last message is the sign of success. The tests run against `tools/simulated-bootloader.mjs`; no real board has run it either.
 
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
@@ -78,7 +81,7 @@ Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads,
 
 `platform/esp32` and `platform/nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both give `store.rs` their flash.
 
-- `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots. It marks itself as working after the first watchdog check, or before a restart on purpose. Until then the official bootloader goes back to the previous app if it crashes.
+- `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots. It marks itself as working after the first watchdog check, or before a restart on purpose. Until then the official bootloader goes back to the previous app if it crashes. While updates are on, the page serves plain HTTP, and only `/update`, `/reboot` and `/status` are taken from the board itself (an IPv4 `Host`) or from `https://borrowcheckmate.github.io`, as `app/ota_page.rs` decides; any other `Origin` gets 403 before the body is read, and the setup page may read the answers. It sends no header that needs a CORS preflight, which the page does not answer, and pauses between requests, as the board takes one connection at a time. A failed upload leaves the old firmware selected: only a finished, verified image is activated.
 - `nrf52840`: USB console, sleep and battery. Updates go through the bootloader, which firmware must not overwrite; `memory.x` sets the bounds. GPREGRET tells the bootloader which update mode to start: `ota start` for Bluetooth, `ota start usb` for a USB drive and a serial port, the 1200 baud touch for only the port.
 - `peripherals`: the SX1262 radio and SSD1306 display, for any chip.
 

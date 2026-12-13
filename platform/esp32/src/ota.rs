@@ -2,8 +2,12 @@ use crate::{
     EspPlatform, EspStorage, OtaError, begin_ota_update, finish_ota_update, ota_partitions,
     write_ota_update,
 };
+use defmt::warn;
 use embedded_io_async::{Read, Write};
-use mcrs_repeater::{Platform as _, VERSION, app::AppContext};
+use mcrs_repeater::{
+    Platform as _, VERSION,
+    app::{AppContext, ota_page},
+};
 
 const HEADER_BUFFER_LEN: usize = 1024;
 const BODY_BUFFER_LEN: usize = 1024;
@@ -91,8 +95,26 @@ where
     let (header_len, body_start) = read_header(connection, &mut header).await?;
     let request = &header[..header_len];
 
+    // Who may use the page is decided before any of the body is read or the
+    // flash is touched.
+    let setup_page = match ota_page::decide(request) {
+        ota_page::Answer::Serve { setup_page } => setup_page,
+        ota_page::Answer::Refused(why) => {
+            warn!("OTA: refused a request: {}", why);
+            write_response(
+                connection,
+                "403 Forbidden",
+                "text/plain",
+                b"Error - not allowed from this website. Open this page by the IP address of the repeater.\n",
+                false,
+            )
+            .await?;
+            return Ok(());
+        }
+    };
+
     if request.starts_with(b"GET / ") || request.starts_with(b"GET /HTTP/") {
-        write_response(connection, "200 OK", "text/html", INDEX_HTML).await?;
+        write_response(connection, "200 OK", "text/html", INDEX_HTML, setup_page).await?;
         return Ok(());
     }
 
@@ -105,7 +127,14 @@ where
             status.next.unwrap_or("unavailable"),
             status.next_size,
         );
-        write_response(connection, "200 OK", "text/plain", body.as_bytes()).await?;
+        write_response(
+            connection,
+            "200 OK",
+            "text/plain",
+            body.as_bytes(),
+            setup_page,
+        )
+        .await?;
         return Ok(());
     }
 
@@ -115,13 +144,21 @@ where
             "200 OK",
             "text/plain",
             b"Rebooting. Start OTA again to reconnect to this page.\n",
+            setup_page,
         )
         .await?;
         context.platform.reboot();
     }
 
     if !request.starts_with(b"POST /update ") && !request.starts_with(b"POST /update?") {
-        write_response(connection, "404 Not Found", "text/plain", b"Not found\n").await?;
+        write_response(
+            connection,
+            "404 Not Found",
+            "text/plain",
+            b"Not found\n",
+            setup_page,
+        )
+        .await?;
         return Ok(());
     }
 
@@ -135,11 +172,25 @@ where
                 bytes,
                 b" bytes; reboot to apply\n",
             );
-            write_response(connection, "200 OK", "text/plain", &response[..len]).await?;
+            write_response(
+                connection,
+                "200 OK",
+                "text/plain",
+                &response[..len],
+                setup_page,
+            )
+            .await?;
         }
         Err(error) => {
             let body = ota_error_body(error);
-            write_response(connection, "400 Bad Request", "text/plain", body).await?;
+            write_response(
+                connection,
+                "400 Bad Request",
+                "text/plain",
+                body,
+                setup_page,
+            )
+            .await?;
             return Err(error);
         }
     }
@@ -203,6 +254,7 @@ async fn write_response<C>(
     status: &str,
     content_type: &str,
     body: &[u8],
+    cors: bool,
 ) -> Result<(), HttpOtaError>
 where
     C: Write,
@@ -211,9 +263,17 @@ where
     write_all_io(connection, status.as_bytes()).await?;
     write_all_io(
         connection,
-        b"\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: ",
+        b"\r\nConnection: close\r\nCache-Control: no-store\r\n",
     )
     .await?;
+    if cors {
+        // Only the setup page's origin gets these, so that it can read the
+        // answers, errors included.
+        write_all_io(connection, b"Access-Control-Allow-Origin: ").await?;
+        write_all_io(connection, ota_page::SETUP_PAGE_ORIGIN.as_bytes()).await?;
+        write_all_io(connection, b"\r\nVary: Origin\r\n").await?;
+    }
+    write_all_io(connection, b"Content-Type: ").await?;
     write_all_io(connection, content_type.as_bytes()).await?;
     write_all_io(connection, b"\r\nContent-Length: ").await?;
     write_usize(connection, body.len()).await?;

@@ -357,6 +357,23 @@
     <p id="ble">This file also updates a repeater over Bluetooth.
       <a href="https://borrowcheckmate.github.io/mcrs/install.html#nrf-boards" target="_blank" rel="noopener noreferrer">How to do that (new tab)</a></p>
   </div>
+  <div id="wifi-update" hidden>
+    <h3>Update over Wi-Fi</h3>
+    <ol>
+      <li>On the repeater, run <code>ota start</code> (over USB, Telnet or the app). It then serves an update page on its Wi-Fi address; without Wi-Fi settings it makes its own network.</li>
+      <li>Connect this computer to the same network as the repeater, or to the network the repeater made.</li>
+      <li>Fill in the address that the repeater answered, for example <code>192.168.4.1</code>:</li>
+    </ol>
+    <div class="field">
+      <label for="wifi-addr">Address of the repeater</label>
+      <input id="wifi-addr" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="192.168.4.1" aria-describedby="wifi-error">
+      <p class="error" id="wifi-error" role="alert"></p>
+    </div>
+    <p>The file is ready, so no internet is needed any more. Keep this page open while it is sent.</p>
+    <p>This works in Chrome or Edge on a computer: choose "Allow" when the browser asks. If it does not work, download the file and upload it on the repeater's own page at that address.</p>
+    <button class="main" type="button" id="wifi-send">Send the file over Wi-Fi</button>
+    <p><span id="wifi-status" role="status"></span></p>
+  </div>
   <div id="uf2" hidden>
     <h3>Install over USB</h3>
     <ol>

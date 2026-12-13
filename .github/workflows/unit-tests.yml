@@ -217,6 +217,9 @@ jobs:
       - name: Test installing over USB
         run: node --test tools/install.test.mjs tools/install.chip.test.mjs tools/dfu.test.mjs
 
+      - name: Test updating over Wi-Fi
+        run: node --test tools/wifi-update.test.mjs
+
   mqtt:
     name: MQTT transport
     runs-on: ubuntu-latest
