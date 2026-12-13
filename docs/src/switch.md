@@ -90,7 +90,7 @@ The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeat
 2. [Install MCRS](install.md).
 3. Connect again, fill in an admin password, and apply the backup. The page checks that the identity is the same.
 
-The page also keeps the backup in the browser, readable for anyone who uses that browser. Press "Forget stored backup" when you are done.
+The page keeps nothing in the browser unless you turn on "Keep the backup in this browser". Then anyone who uses that browser can read it, with the private key. Press "Forget stored backup" when you are done. It does not write to the new repeater before the backup is downloaded or kept.
 
 ## By hand
 

@@ -329,7 +329,7 @@
     1 · Read
    </h2>
    <p>
-    Connect the original MeshCore repeater or load a saved backup. Close other serial terminals. Use desktop Chrome or Edge. Your backup stays in this browser.
+    Connect the original MeshCore repeater or load a saved backup. Close other serial terminals. Use desktop Chrome or Edge. Nothing is stored in this browser unless you choose it below.
    </p>
    <label>
     Baud
@@ -346,8 +346,14 @@
     <input accept="application/json,.json" id="file" type="file"/>
    </label>
    <p>
-    <small>
-     Backups and the supplied admin password are saved automatically in this browser’s localStorage (plaintext) and restored when you return.
+    <label>
+     <input id="store" type="checkbox"/>
+     Keep the backup in this browser. Anyone who uses this browser can then read it, with the private key and the admin password.
+    </label>
+   </p>
+   <p>
+    <small hidden="" id="stored-note">
+     A backup is stored in this browser. Turn the checkbox above off, or press "Forget stored backup", to remove it.
     </small>
     <button id="forget">
      Forget stored backup
@@ -489,7 +495,9 @@
       role = null,
       applied = false,
       events = [],
-      targetConfig = null;
+      targetConfig = null,
+      stored = false,
+      downloaded = false;
     const secretKey = k => /prv\.key|password|wifi\.pass|bridge\.secret|export config all/.test(k);
 
     function log(text, secret = false) {
@@ -508,7 +516,7 @@
 
     function state() {
       for (const id of ['source', 'target', 'download', 'apply', 'reboot', 'verify', 'file', 'password',
-          'baud', 'forget'
+          'baud', 'forget', 'store'
         ]) $(id).disabled = busy;
       $('apply').disabled = busy || !backup || role !== 'target' || !link;
       $('download').disabled = busy || !backup;
@@ -675,17 +683,38 @@
       return b;
     }
 
+    function renderStored() {
+      $('stored-note').hidden = !stored;
+    }
+
     function save(announce = true) {
-      if (!backup) return;
+      if (!backup || !$('store').checked) return false;
       try {
-        const stored = {
+        const payload = {
           ...backup,
           adminPassword: $('password').value
         };
-        localStorage.setItem(STORE, JSON.stringify(stored));
-        if (announce) log('Saved plaintext secret backup and admin password in localStorage.');
+        localStorage.setItem(STORE, JSON.stringify(payload));
+        stored = true;
+        if (announce) log('Stored the backup and admin password as plaintext in this browser.');
       } catch (e) {
-        log('ERROR: Could not save backup in localStorage: ' + e.message);
+        stored = false;
+        log('ERROR: Could not store the backup in this browser: ' + e.message);
+      }
+      renderStored();
+      return stored;
+    }
+
+    function forgetStored() {
+      stored = false;
+      renderStored();
+      try {
+        localStorage.removeItem(STORE);
+        log('Removed the stored backup from this browser. Downloaded files and the open page remain.');
+        return true;
+      } catch (e) {
+        log('ERROR: Could not remove the stored backup: ' + e.message);
+        return false;
       }
     }
 
@@ -1156,6 +1185,7 @@
       for (const command of ['get acl', 'region', 'region default', 'region home']) b.raw[command ===
         'get acl' ? 'acl' : command] = await link.command(command);
       backup = validate(b);
+      downloaded = false;
       save();
       renderPlan();
       log('Extraction complete. Source was read only. Download the secret backup before flashing.');
@@ -1178,6 +1208,8 @@
     }
     async function apply() {
       applied = false;
+      if (!stored && !downloaded) throw Error(
+        'The backup is only in this open page. Download it as a file, or keep it in this browser, before applying; otherwise closing the page loses the private key');
       if (role !== 'target') throw Error('Connect MCRS first');
       if (!$('password').value) throw Error('Supply an admin password before applying');
       const p = plan(backup, $('password').value);
@@ -1261,6 +1293,7 @@
       const b = structuredClone(backup);
       if ($('password').value) b.adminPassword = $('password').value;
       download('meshcore-secret-backup.json', JSON.stringify(b, null, 2));
+      downloaded = true;
       log('Requested secret JSON backup download.');
     });
     $('file').onchange = () => run(async () => {
@@ -1270,6 +1303,7 @@
       const b = validate(JSON.parse(await file.text()));
       backup = b;
       applied = false;
+      downloaded = true;
       if (typeof b.adminPassword === 'string') $('password').value = b.adminPassword;
       save();
       renderPlan();
@@ -1279,29 +1313,53 @@
       renderLog();
       renderPlan();
     };
+    $('store').onchange = () => run(async () => {
+      if ($('store').checked) {
+        if (!backup) {
+          log('No backup yet. It will be stored in this browser when one is read or loaded.');
+          $('status').textContent = 'No backup to store yet.';
+          return;
+        }
+        $('status').textContent = save() ? 'Backup stored in this browser as plaintext.' :
+          'Could not store the backup in this browser.';
+        return;
+      }
+      if (forgetStored()) $('status').textContent = 'Stored backup removed from this browser.';
+    });
     $('password').oninput = () => {
       save(false);
       renderPlan();
     };
     $('forget').onclick = () => run(async () => {
-      localStorage.removeItem(STORE);
-      log('Removed localStorage backup. Downloaded files and in-memory data remain.');
+      if (forgetStored()) {
+        $('store').checked = false;
+        $('status').textContent = 'Stored backup removed from this browser.';
+      }
     });
     $('clear').onclick = () => {
       events = [];
       renderLog();
     };
+    window.addEventListener('beforeunload', e => {
+      if (backup && !stored && !downloaded) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
     try {
       const saved = localStorage.getItem(STORE);
       if (saved) {
         backup = validate(JSON.parse(saved));
         if (typeof backup.adminPassword === 'string') $('password').value = backup.adminPassword;
+        $('store').checked = true;
+        stored = true;
         renderPlan();
-        log('Restored plaintext secret backup from localStorage.');
+        log('Restored the backup stored in this browser. It holds the private key as plaintext; turn the checkbox off to remove it.');
       }
     } catch (e) {
       log('Stored backup could not be restored: ' + e.message);
     }
+    renderStored();
     renderEffective();
     state();
   </script>
