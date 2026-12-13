@@ -200,6 +200,17 @@ jobs:
           } > comment.md
           gh pr comment "$PR" --edit-last --create-if-none --body-file comment.md
 
+  tools:
+    name: Settings tool
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # Node and Python come with the runner.
+      - name: Test filling settings into images
+        run: node --test tools/firmware-settings.test.mjs
+
   mqtt:
     name: MQTT transport
     runs-on: ubuntu-latest
