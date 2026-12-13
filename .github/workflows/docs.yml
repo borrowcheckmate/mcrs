@@ -33,8 +33,29 @@ jobs:
           "$RUNNER_TEMP/mdbook" build docs --dest-dir "$RUNNER_TEMP/book" 2>&1 | tee build.log
           ! grep -E 'WARN|ERROR' build.log
 
+      - name: Add the web pages
+        run: |
+          mkdir "$RUNNER_TEMP/book/tools"
+          cp tools/{setup,migrate-repeater}.html tools/{setup,firmware-settings}.mjs "$RUNNER_TEMP/book/tools"
+          cp -r profiles "$RUNNER_TEMP/book"
+
       - name: Upload
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-pages-artifact@v4
         with:
-          name: documentation
           path: ${{ runner.temp }}/book
+
+  publish:
+    name: Publish
+    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
