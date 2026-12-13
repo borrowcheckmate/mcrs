@@ -33,13 +33,19 @@
     }
 
     button,
-    input {
+    input,
+    select {
       font: inherit;
       padding: 9px;
       border: 1px solid #59717f;
       border-radius: 5px;
       background: #243b49;
       color: inherit;
+      margin: 4px
+    }
+
+    progress {
+      width: 100%;
       margin: 4px
     }
 
@@ -299,7 +305,7 @@
    MeshCore → MCRS repeater migration
   </h1>
   <p>
-   Read the original repeater, keep a backup, flash or connect the replacement, then apply and verify its settings. All processing stays in this page; no libraries, servers or network requests.
+   Read the original repeater, keep a backup, install the replacement, then check and apply its settings. All processing stays in this page; it asks the web for nothing but the published firmware when you install.
   </p>
   <p class="warn">
    Backups contain the full private key and other secrets. Keep the original repeater offline after cloning its identity. Writes are immediate and are not atomic; a failure can leave a partially migrated target.
@@ -317,9 +323,15 @@
     </b>
     Review
    </a>
-   <a href="#apply-step">
+   <a href="#install-step">
     <b>
      3
+    </b>
+    Install
+   </a>
+   <a href="#apply-step">
+    <b>
+     4
     </b>
     Apply
    </a>
@@ -413,27 +425,58 @@
     <pre id="plan">Read MeshCore or load a backup to see the migration commands.</pre>
    </details>
   </section>
-  <section id="apply-step">
+  <section id="install-step">
    <h2>
-    3 · Apply
+    3 · Install MCRS
    </h2>
    <p>
-    Next, install MCRS on your repeater. Download your configuration backup first, then get the firmware for your board from the
-    <a href="https://github.com/neilalexander/mcrs/releases" rel="noopener noreferrer" target="_blank">
-     MCRS GitHub releases page
-    </a>
-    and follow the
+    Install MCRS on the repeater from this page. The file is the one published for your board, and it goes on exactly as published: no settings of yours are filled into it.
+   </p>
+   <p class="warn" hidden="" id="no-firmware">
+    This copy of the page has no list of published firmware, so it can not install here. Install MCRS by hand, as the
     <a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md" rel="noopener noreferrer" target="_blank">
      installation instructions
     </a>
-    .
+    say, then come back and connect the repeater below.
    </p>
    <p>
-    After installing MCRS, return here and connect the repeater to apply your saved configuration. Connecting reads its current settings and fills in retained values in Review.
+    <label>
+     Board
+     <select id="board">
+      <option value="">Choose your board</option>
+     </select>
+    </label>
+   </p>
+   <button hidden="" id="update-mode">
+    Restart into update mode
+   </button>
+   <button id="install">
+    Install MCRS
+   </button>
+   <p>
+    <small>
+     The flash is not erased: MCRS reads the official settings from it at its first start.
+    </small>
+   </p>
+   <progress hidden="" id="install-bar" max="1">
+   </progress>
+   <p id="install-status" role="status">
+   </p>
+   <p class="warn" id="install-error">
+   </p>
+  </section>
+  <section id="apply-step">
+   <h2>
+    4 · Apply
+   </h2>
+   <p>
+    Connect the repeater again; the port may have changed, so choose it once more. The page reads its identity and settings and compares them with the backup.
    </p>
    <button id="target">
     Connect MCRS target
    </button>
+   <p id="check-result" role="status">
+   </p>
    <p>
     <label>
      Target admin password
@@ -461,6 +504,15 @@
      Settings are saved individually to MCRS’s configuration. Target-only settings and unrelated ACL/region entries are retained. Complete flat region tables and admin ACLs are migrated; other roles and region hierarchies need manual review. Identity and radio settings take effect after reboot. Reconnect and verify the active public key afterwards.
     </small>
    </p>
+   <p>
+    <small>
+     Going back to the official firmware? Install it again and give the repeater the backup with <code>set prv.key</code>, as the
+     <a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/switch.md" rel="noopener noreferrer" target="_blank">
+      documentation
+     </a>
+     says.
+    </small>
+   </p>
   </section>
   <section>
    <h2>
@@ -474,10 +526,15 @@
    </button>
    <pre aria-live="polite" id="log"></pre>
   </section>
-  <script>
+  <script type="module">
     'use strict';
+    import { enterUpdateMode, install, installNrf, loadEsp, loadIndex, NRF_BOARDS, publishedFile, releaseFile, STEPS } from './install.mjs';
+    import { DEVICES, recognise } from './setup.mjs';
+    import { compareBackup, fileKind, sameValue } from './switch.mjs';
     const $ = id => document.getElementById(id),
-      STORE = 'mcrs-migration-v1';
+      STORE = 'mcrs-migration-v1',
+      FIRMWARE = new URL('../firmware/', import.meta.url),
+      INDEX = new URL('index.json', FIRMWARE);
     const core = ['prv.key', 'public.key', 'name', 'radio', 'tx', 'lat', 'lon', 'repeat',
       'advert.interval', 'flood.advert.interval', 'af'
     ];
@@ -497,7 +554,10 @@
       events = [],
       targetConfig = null,
       stored = false,
-      downloaded = false;
+      downloaded = false,
+      index = null,
+      image = null,
+      imageBoard = '';
     const secretKey = k => /prv\.key|password|wifi\.pass|bridge\.secret|export config all/.test(k);
 
     function log(text, secret = false) {
@@ -516,12 +576,13 @@
 
     function state() {
       for (const id of ['source', 'target', 'download', 'apply', 'reboot', 'verify', 'file', 'password',
-          'baud', 'forget', 'store'
+          'baud', 'forget', 'store', 'board', 'install', 'update-mode'
         ]) $(id).disabled = busy;
       $('apply').disabled = busy || !backup || role !== 'target' || !link;
       $('download').disabled = busy || !backup;
       $('reboot').disabled = busy || !applied || role !== 'target';
       $('verify').disabled = busy || !backup || role !== 'target';
+      $('install').disabled = $('update-mode').disabled = busy || !backup || !index || !$('board').value;
     }
     async function run(fn) {
       if (busy) return;
@@ -1192,20 +1253,8 @@
       $('status').textContent = 'Source extracted; download a backup.';
     }
 
-    function equal(key, a, b) {
-      if (['prv.key', 'public.key'].includes(key)) return a.toLowerCase() === b.toLowerCase();
-      if (key === 'radio') {
-        const x = a.split(',').map(Number),
-          y = b.split(',').map(Number);
-        return x.length === 4 && y.length === 4 && x.every((n, i) => Number.isFinite(n) && Math.abs(n -
-          y[i]) < (i === 0 ? .0011 : i === 1 ? .1 : .001));
-      }
-      if (['tx', 'lat', 'lon', 'advert.interval', 'flood.advert.interval', 'dutycycle', 'multi.acks',
-          'path.hash.mode', 'flood.max.unscoped', 'flood.max.advert'
-        ].includes(key)) return Number.isFinite(Number(a)) && Math.abs(Number(a) - Number(b)) <
-      .0000011;
-      return a === b;
-    }
+    // The same comparison switch.mjs uses against the target's answers.
+    const equal = sameValue;
     async function apply() {
       applied = false;
       if (!stored && !downloaded) throw Error(
@@ -1262,6 +1311,100 @@
       $('status').textContent = 'Stored settings verified. Reboot required.';
     }
 
+    // The published file for the chosen board, downloaded once.
+    async function firmware() {
+      const board = $('board').value;
+      if (image && imageBoard === board) return image;
+      if (!index) throw Error(
+        'This copy of the page has no list of published firmware, so it can not install. Install MCRS by hand, as the installation instructions say'
+      );
+      const kind = fileKind(board);
+      const name = releaseFile(index, board, kind);
+      if (!name) throw Error('The published firmware has no file for a ' + DEVICES[board].name +
+        '. Install MCRS by hand, as the installation instructions say');
+      log('Downloading ' + name + '…');
+      const got = await publishedFile(fetch, INDEX, index, name, board, kind);
+      // A newly read index replaces the old one, as on the setup page.
+      if (got.index !== index) index = got.index;
+      if (!got.file) throw Error(name +
+        ' could not be downloaded. Check your internet connection and try again');
+      image = {
+        name: got.file.name,
+        bytes: got.file.bytes,
+        ...recognise(got.file.bytes, got.file.name)
+      };
+      imageBoard = board;
+      log('Downloaded ' + got.file.name + ' (' + got.file.bytes.length + ' bytes)');
+      return image;
+    }
+
+    // Nothing is installed before the backup is downloaded or kept.
+    function installLock() {
+      if (!navigator.serial || !isSecureContext) throw Error(
+        'WebSerial requires desktop Chrome/Edge and HTTPS or localhost');
+      if (!backup) throw Error('Read the source or load a backup first');
+      if (!stored && !downloaded) throw Error(
+        'The backup is only in this open page. Download it as a file, or keep it in this browser, before installing; otherwise closing the page loses the private key'
+      );
+    }
+
+    function onInstallProgress(step, part) {
+      $('install-bar').hidden = step !== 'write';
+      if (step === 'write') $('install-bar').value = part;
+      const text = STEPS[step] ?? '';
+      $('install-status').textContent = step === 'write' ? text + ' ' + Math.floor(part * 100) + '%' :
+        text;
+    }
+
+    async function installFirmware() {
+      installLock();
+      const made = await firmware();
+      // The port the source was read on has to be free for the install.
+      await disconnect();
+      if (made.esp) {
+        const { restarted } = await install({
+          serial: navigator.serial,
+          load: loadEsp,
+          image: made,
+          onProgress: onInstallProgress
+        });
+        $('install-status').textContent = 'Installed, and checked against the file. ' + (restarted ?
+          'The board was restarted; if nothing happens, press RST once.' :
+          'Press RST once to start the board.');
+      } else {
+        await installNrf({
+          serial: navigator.serial,
+          image: made,
+          onProgress: onInstallProgress
+        });
+        $('install-status').textContent = 'Installed: the board took the file and restarted with it.';
+      }
+      log('Installed ' + made.name +
+        '. The flash was not erased, so MCRS reads the official settings at its first start. Connect the repeater again in Apply below.'
+      );
+      $('status').textContent = 'MCRS installed. Connect the repeater again in Apply.';
+    }
+
+    // What the target answers now, against the backup.
+    async function checkTarget() {
+      const answers = {};
+      for (const key of Object.keys(backup.values)) answers[key] = await link.get(key);
+      const cmp = compareBackup(backup, answers);
+      let text;
+      if (cmp.identity === 'other') {
+        text = 'The repeater has another identity than the backup. Apply to install the whole backup, the key included.';
+        log('CHECK: another identity than the backup; the whole backup can be applied, the key included.');
+      } else if (cmp.differing.length) {
+        text = 'Same identity, but these settings differ: ' + cmp.differing.join(', ') + '. Apply to set them.';
+        log('CHECK: same identity; differing settings: ' + cmp.differing.join(', ') + '.');
+      } else {
+        text = 'Same identity, and the settings are those of the backup. Regions and admins are not compared: check them with "get acl" and "region". If they are right, there is nothing to apply.';
+        log('CHECK: same identity and settings; regions and admins not compared.');
+      }
+      $('check-result').textContent = text;
+      $('status').textContent = text;
+    }
+
     function download(name, text) {
       const url = URL.createObjectURL(new Blob([text], {
         type: 'text/plain'
@@ -1272,9 +1415,48 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    for (const [id, board] of Object.entries(DEVICES)) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = board.name;
+      $('board').append(option);
+    }
+    $('board').onchange = () => {
+      $('update-mode').hidden = !Object.hasOwn(NRF_BOARDS, $('board').value);
+      state();
+    };
     $('source').onclick = () => run(extract);
-    $('target').onclick = () => run(() => connect('target'));
+    $('target').onclick = () => run(async () => {
+      await connect('target');
+      if (backup) await checkTarget();
+    });
     $('apply').onclick = () => run(apply);
+    $('install').onclick = () => run(async () => {
+      $('install-error').textContent = '';
+      $('install-status').textContent = '';
+      try {
+        await installFirmware();
+      } catch (e) {
+        $('install-error').textContent = e.message;
+        throw e;
+      }
+    });
+    $('update-mode').onclick = () => run(async () => {
+      installLock();
+      $('install-error').textContent = '';
+      try {
+        const made = await firmware();
+        await enterUpdateMode({
+          serial: navigator.serial,
+          image: made
+        });
+        $('install-status').textContent =
+          'Asked the board to restart into update mode. Now install and choose its new port.';
+      } catch (e) {
+        $('install-error').textContent = e.message;
+        throw e;
+      }
+    });
     $('verify').onclick = () => run(async () => {
       const key = await link.get('public.key');
       if (!key || !equal('public.key', key, backup.values['public.key'])) throw Error(
@@ -1359,8 +1541,13 @@
     } catch (e) {
       log('Stored backup could not be restored: ' + e.message);
     }
+    // Without the list of published firmware this copy of the page can not
+    // install; the rest of the page works as before.
     renderStored();
     renderEffective();
+    state();
+    index = await loadIndex(fetch, INDEX);
+    $('no-firmware').hidden = Boolean(index);
     state();
   </script>
  </body>

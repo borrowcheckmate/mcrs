@@ -40,6 +40,18 @@ export function boardOf(fileName) {
 // their names, the kind for a first install comes first.
 export const KINDS = { esp: ['-merged.bin', '-upgrade.bin'], nrf: ['-dfu-ota.zip', '.uf2'] };
 
+// What `onProgress` reports as a step, for a page to show.
+export const STEPS = {
+  connect: 'Connecting to the board…',
+  erase: 'Preparing the board. Leave the cable in and this page open.',
+  write: 'Writing. Leave the cable in and this page open.',
+  verify: 'Checking what was written…',
+  restart: 'Restarting the board…',
+};
+
+// The loader for an ESP32, downloaded only when someone installs.
+export const loadEsp = () => import('./vendor/esptool-js/bundle.js');
+
 /** The published files, or `null` if there are none, as on a local server. */
 export async function loadIndex(fetch, url) {
   try {

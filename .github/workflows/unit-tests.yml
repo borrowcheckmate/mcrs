@@ -220,6 +220,9 @@ jobs:
       - name: Test updating over Wi-Fi
         run: node --test tools/wifi-update.test.mjs
 
+      - name: Test the migration page
+        run: node --test tools/switch.test.mjs
+
   mqtt:
     name: MQTT transport
     runs-on: ubuntu-latest
