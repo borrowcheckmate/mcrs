@@ -17,6 +17,20 @@ const NEW_INTERVAL_S: u32 = 10;
 /// How long after its allowance is full again a node may go back in time, as
 /// one does whose clock was wrong or has reset.
 const FORGET_S: u32 = 24 * 3600;
+/// Enough to outlast the copies of one advert, which arrive within seconds.
+const REFUSED_REMEMBERED: usize = 32;
+
+/// Adverts refused since startup, by why. Each counts once, however many
+/// copies of it are heard.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Refused {
+    /// Its node is over its own limit.
+    pub node_limit: u32,
+    /// Not newer than the last one of its node.
+    pub not_newer: u32,
+    /// The limit that nodes which aren't remembered share is used up.
+    pub new_limit: u32,
+}
 
 struct Node {
     /// The start of the public key. Too long to make another key that matches.
@@ -28,6 +42,10 @@ struct Node {
 pub(crate) struct AdvertLimiter {
     nodes: Vec<Node>,
     new_full_at_s: u32,
+    refused: Refused,
+    /// The last refused adverts, by node and timestamp.
+    recent: [Option<([u8; 8], u32)>; REFUSED_REMEMBERED],
+    next_recent: usize,
 }
 
 /// Whether a bucket, kept as the time at which it is full again, has one left.
@@ -57,22 +75,42 @@ impl AdvertLimiter {
         Self {
             nodes: Vec::with_capacity(NODES),
             new_full_at_s: 0,
+            refused: Refused::default(),
+            recent: [None; REFUSED_REMEMBERED],
+            next_recent: 0,
         }
     }
 
-    /// Whether to repeat an advert. Counts nothing, so it can be asked before
-    /// the slow signature check.
+    /// Whether to repeat an advert. Takes nothing from an allowance, so it can
+    /// be asked before the slow signature check.
     pub fn allows(&mut self, public_key: &[u8; PUB_KEY_SIZE], timestamp: u32, now_ms: u64) -> bool {
         let now_s = seconds(now_ms);
         let key = short_key(public_key);
-        match self.nodes.iter_mut().find(|node| node.key == key) {
+        let refusal = match self.nodes.iter_mut().find(|node| node.key == key) {
             Some(node) => {
-                has_one(&mut node.full_at_s, now_s, NODE_BURST, NODE_INTERVAL_S)
-                    && (timestamp > node.timestamp
-                        || now_s >= node.full_at_s.saturating_add(FORGET_S))
+                let has_one = has_one(&mut node.full_at_s, now_s, NODE_BURST, NODE_INTERVAL_S);
+                if timestamp <= node.timestamp && now_s < node.full_at_s.saturating_add(FORGET_S) {
+                    Some(&mut self.refused.not_newer)
+                } else {
+                    (!has_one).then_some(&mut self.refused.node_limit)
+                }
             }
-            None => has_one(&mut self.new_full_at_s, now_s, NEW_BURST, NEW_INTERVAL_S),
+            None => (!has_one(&mut self.new_full_at_s, now_s, NEW_BURST, NEW_INTERVAL_S))
+                .then_some(&mut self.refused.new_limit),
+        };
+        let Some(counter) = refusal else {
+            return true;
+        };
+        if !self.recent.contains(&Some((key, timestamp))) {
+            *counter = counter.saturating_add(1);
+            self.recent[self.next_recent] = Some((key, timestamp));
+            self.next_recent = (self.next_recent + 1) % REFUSED_REMEMBERED;
         }
+        false
+    }
+
+    pub fn refused(&self) -> Refused {
+        self.refused
     }
 
     /// Counts an advert that `allows` let through, once its signature is verified.
@@ -129,6 +167,34 @@ mod tests {
                 advert(limiter, node, timestamp, now_ms)
             })
             .count()
+    }
+
+    #[test]
+    fn each_reason_is_counted_once_per_advert() {
+        let mut limiter = AdvertLimiter::new();
+        for timestamp in [10, 11, 12] {
+            assert!(advert(&mut limiter, 0, timestamp, 0));
+        }
+        // Two copies each. An old one is old, even from a node over its limit.
+        for timestamp in [13, 13, 5, 5] {
+            assert!(!advert(&mut limiter, 0, timestamp, 0));
+        }
+        for node in 1..NEW_BURST {
+            assert!(advert(&mut limiter, node, 1, 0));
+        }
+        for node in [1000, 1000, 1001] {
+            assert!(!advert(&mut limiter, node, 1, 0));
+        }
+        let expected = Refused {
+            node_limit: 1,
+            not_newer: 1,
+            new_limit: 2,
+        };
+        assert_eq!(limiter.refused(), expected);
+
+        limiter.refused.not_newer = u32::MAX;
+        assert!(!advert(&mut limiter, 0, 6, 0));
+        assert_eq!(limiter.refused().not_newer, u32::MAX);
     }
 
     #[test]

@@ -1698,7 +1698,7 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         false
     };
 
-    let Some((unscoped, max_unscoped_hops, max_advert_hops, loop_detection)) = context
+    let Some((unscoped, max_unscoped_hops, max_advert_hops, loop_detection, limit_drops)) = context
         .with_config(|config| {
             config.regions().match_flood_region(&packet).map(|region| {
                 (
@@ -1706,6 +1706,7 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
                     config.flood_max_unscoped_hops(),
                     config.flood_max_advert_hops(),
                     config.loop_detection(),
+                    config.advert_limit_drops(),
                 )
             })
         })
@@ -1739,17 +1740,20 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         Payload::Advert(advert) if !context.is_seen_or_pending(signature) => {
             let now_ms = context.platform.now_millis();
             // Asked first, so that refused copies don't cost a signature check.
-            if !context.advert_limiter.borrow_mut().allows(
+            let allowed = context.advert_limiter.borrow_mut().allows(
                 &advert.public_key,
                 advert.timestamp,
                 now_ms,
-            ) {
+            );
+            if !allowed && limit_drops {
                 return ForwardDecision::Drop("old or too frequent advert");
             }
             if !advert.verify_signature() {
                 return ForwardDecision::Drop("invalid advert signature");
             }
-            Some((advert.public_key, advert.timestamp, now_ms))
+            // A refused advert that is repeated anyway still costs nothing, so
+            // that only counting gives the numbers that dropping would.
+            allowed.then_some((advert.public_key, advert.timestamp, now_ms))
         }
         _ => None,
     };

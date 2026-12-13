@@ -481,6 +481,14 @@ impl Mesh {
         input.push_back(b'\r');
     }
 
+    /// What the node's console says to a command.
+    pub fn ask(&mut self, node: usize, line: &str) -> String {
+        self.consoles[node].1.borrow_mut().clear();
+        self.type_line(node, line);
+        self.run_ms(1_000);
+        String::from_utf8(self.consoles[node].1.borrow().clone()).unwrap()
+    }
+
     pub fn inject(&self, bytes: &[u8]) {
         self.world.transmit(self.nodes.len(), bytes, 400);
     }

@@ -1101,6 +1101,14 @@ async fn handle_command<P: Platform, S: Storage>(
             }
         }
         "status" => status_text(context),
+        // Apart from `status`, which is too long to reach remote management in full.
+        "stats-adverts" => {
+            let refused = context.advert_limiter.borrow().refused();
+            format!(
+                "{{\"node_limit\":{},\"not_newer\":{},\"new_limit\":{}}}",
+                refused.node_limit, refused.not_newer, refused.new_limit
+            )
+        }
         "board" => String::from(context.platform.model()),
         "ver" | "version" => String::from(FIRMWARE_VERSION),
         _ => String::from("CLI: unknown command; use help"),
@@ -1309,6 +1317,14 @@ async fn handle_get_command<P: Platform, S: Storage>(
         "multi.acks" => {
             context
                 .with_config(|config| format!("> {}", u8::from(config.multi_acks())))
+                .await
+        }
+        "advert.limit" => {
+            context
+                .with_config(|config| {
+                    let drops = config.advert_limit_drops();
+                    format!("> {}", super::config::advert_limit_text(drops))
+                })
                 .await
         }
         "loop.detect" => {
@@ -1764,6 +1780,22 @@ async fn handle_set_command<P: Platform, S: Storage>(
             .await
         {
             Ok(()) => String::from("OK"),
+            Err(error) => format!("Error: {}", error),
+        };
+    }
+
+    if let Some(value) = config.strip_prefix("advert.limit ").map(str::trim) {
+        let Some(drops) = super::config::parse_advert_limit(value) else {
+            return String::from("Error, expected drop or count");
+        };
+        return match context
+            .update_config(|config| {
+                config.set_advert_limit_drops(drops);
+                Ok(())
+            })
+            .await
+        {
+            Ok(()) => format!("OK - advert.limit now: {}", value),
             Err(error) => format!("Error: {}", error),
         };
     }

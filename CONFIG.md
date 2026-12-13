@@ -178,7 +178,18 @@ Telnet has the same privilege level as the serial console and requires no additi
 | `set flood.max.advert <hops>` | `3` | Integer `0`–`63` | Maximum hops for flooded node advertisements. |
 | `set path.hash.mode <mode>` | `1` | `0` = 1 byte, `1` = 2 bytes, `2` = 3 bytes | Size of node identifiers in this repeater’s advert paths. Larger identifiers reduce collisions but use more space. |
 | `set multi.acks <state>` | `0` | `0`, `1` | Adds a multipart copy when forwarding direct ACKs, followed by the ordinary ACK 300 ms later. Incoming multipart ACKs are supported with either setting. |
+| `set advert.limit <mode>` | `drop` | `drop`, `count` | What happens to flood adverts that come too often or are old: not passed on, or passed on and only counted. |
 | `set loop.detect <mode>` | `minimal` | `off`, `minimal`, `moderate`, `strict` | Stops forwarding packets that appear to have visited this repeater already. `strict` rejects on the first match; `minimal` tolerates more matches with short identifiers. |
+
+`stats-adverts` shows how many adverts the advert limit has refused since startup, for example
+`{"node_limit":12,"not_newer":3,"new_limit":0}`:
+
+- `node_limit`: its node is over its own limit.
+- `not_newer`: not newer than the last one of its node.
+- `new_limit`: the limit that nodes it doesn't remember share is used up.
+
+Each advert counts once, however often it is heard. With `advert.limit` set to `count`, the numbers
+are what `drop` would give.
 
 ### Low voltage
 
@@ -227,7 +238,8 @@ The firmware has some opinionated defaults when compared to the official repeate
   It is useful to know about repeaters nearby and to be able to see neighbours
   in repeater telemetry, but we avoid sending information about them too often.
 * Of one node, a repeater passes on 3 flood adverts, then one an hour. Adverts that are not newer than
-  its last one are dropped. A node whose clock went back may have to wait a day. This can't be changed.
+  its last one are dropped. A node whose clock went back may have to wait a day. The limits can't be
+  changed, but `set advert.limit count` only counts what they would drop.
 * The default flood max for flood adverts, both scoped and unscoped, is 3 hops. This is configurable
   but the default should prevent the spread of flood adverts from going too far.
 * The default flood max for unscoped traffic is 5 hops.
