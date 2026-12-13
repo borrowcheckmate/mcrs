@@ -143,9 +143,9 @@ export const MESSAGES = {
     'cable or another USB port.',
   load: 'The part of this page that talks to the board could not be loaded. Reload the page and try again.',
   'nrf-no-answer':
-    'The board did not answer and nothing was changed. It is probably not in update mode: press ' +
-    'its reset button twice, quickly, until a USB drive appears. Then try again and choose the ' +
-    'port of the board.',
+    'The board did not answer and nothing was changed. It is probably not in update mode: use ' +
+    'the "Restart it into update mode" button on this page, or press its reset button twice, ' +
+    'quickly, until a USB drive appears. Then try again and choose the port of the board.',
   'nrf-lost':
     'The connection broke off, for example because the cable came loose. The repeater will not ' +
     'run until an update is complete, but its update mode and settings are still there. Plug it ' +

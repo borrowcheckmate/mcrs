@@ -103,6 +103,14 @@ pub trait Platform {
 
     fn ota_status(&self) -> OtaStatus;
 
+    /// Starts the board's USB update mode, if it has one, which
+    /// [`Platform::ota_status`] then reports as
+    /// [`OtaStatus::PendingBootloader`]. Returns whether the board has one;
+    /// the default is for boards without.
+    fn start_ota_usb(&self) -> bool {
+        false
+    }
+
     /// Whether the board supports Wi-Fi, independently of connection state.
     fn supports_wifi(&self) -> bool {
         false
@@ -113,8 +121,13 @@ pub trait Platform {
     /// Boards without Wi-Fi report no connection.
     fn wifi_status(
         &self,
-    ) -> impl Future<Output = Option<(alloc::string::String, Option<core::net::Ipv4Addr>, Option<i32>)>>
-    {
+    ) -> impl Future<
+        Output = Option<(
+            alloc::string::String,
+            Option<core::net::Ipv4Addr>,
+            Option<i32>,
+        )>,
+    > {
         async { None }
     }
 }
@@ -131,6 +144,64 @@ pub enum OtaStatus {
     Serving(SocketAddrV4),
     /// Pending reset into bootloader
     PendingBootloader,
+}
+
+/// The rate at which closing a USB serial port restarts the board into its
+/// bootloader's update mode, as the Adafruit nRF52 core answers it.
+pub const DFU_TOUCH_BAUD: u32 = 1200;
+
+/// Decides from the state of a USB serial line whether the board should
+/// restart into the bootloader's update mode: the port must have been open,
+/// be closed now, and be set to [`DFU_TOUCH_BAUD`]. A bus reset or an unplug
+/// closes the port at the default rate instead, so it does not count.
+#[derive(Default)]
+pub struct DfuTouch {
+    was_open: bool,
+}
+
+impl DfuTouch {
+    pub const fn new() -> Self {
+        Self { was_open: false }
+    }
+
+    /// One change of the line state: `open` is DTR, `baud` the rate the host
+    /// set. Returns whether to restart into the update mode.
+    pub fn line_state(&mut self, open: bool, baud: u32) -> bool {
+        let touch = self.was_open && !open && baud == DFU_TOUCH_BAUD;
+        self.was_open = open;
+        touch
+    }
+}
+
+#[test]
+fn a_normal_close_at_another_rate_does_not_touch() {
+    let mut touch = DfuTouch::new();
+    assert!(!touch.line_state(true, 115_200));
+    assert!(!touch.line_state(false, 115_200));
+}
+
+#[test]
+fn a_rate_of_1200_set_before_the_port_opens_does_not_touch() {
+    let mut touch = DfuTouch::new();
+    assert!(!touch.line_state(false, DFU_TOUCH_BAUD));
+    assert!(!touch.line_state(true, DFU_TOUCH_BAUD));
+}
+
+#[test]
+fn opening_and_closing_at_1200_touches() {
+    let mut touch = DfuTouch::new();
+    assert!(!touch.line_state(true, DFU_TOUCH_BAUD));
+    assert!(touch.line_state(false, DFU_TOUCH_BAUD));
+}
+
+#[test]
+fn a_bus_reset_or_unplug_while_open_does_not_touch() {
+    let mut touch = DfuTouch::new();
+    assert!(!touch.line_state(true, DFU_TOUCH_BAUD));
+    // A bus reset, also on an unplug, closes the port at the default rate.
+    assert!(!touch.line_state(false, 8000));
+    // A rate set while the port is closed does not touch either.
+    assert!(!touch.line_state(false, DFU_TOUCH_BAUD));
 }
 
 /// Keeps small files, such as the configuration, across reboots.

@@ -954,6 +954,20 @@ async fn handle_command<P: Platform, S: Storage>(
                 ota_status_text(status)
             }
         }
+        "ota start usb" => {
+            if !request.privilege.is_privileged() {
+                denied_text()
+            } else if !context.platform.start_ota_usb() {
+                String::from("Error: this board has no USB update mode")
+            } else {
+                let status = context.platform.ota_status();
+                // The bootloader starts at the next reboot, once the reply is out
+                if status == OtaStatus::PendingBootloader {
+                    post_reply = Some(PostReplyAction::Reboot);
+                }
+                ota_status_text(status)
+            }
+        }
         "ota stop" => {
             if !request.privilege.is_privileged() {
                 denied_text()
@@ -2494,8 +2508,10 @@ impl CliRequest {
 fn command_requires_local_access(command: &str) -> bool {
     let mut words = command.split_ascii_whitespace();
     matches!(
-        (words.next(), words.next()),
-        (Some("export"), Some("config")) | (Some("get"), Some("prv.key"))
+        (words.next(), words.next(), words.next()),
+        (Some("export"), Some("config"), _)
+            | (Some("get"), Some("prv.key"), _)
+            | (Some("ota"), Some("start"), Some("usb"))
     )
 }
 
@@ -2532,6 +2548,152 @@ mod tests {
     use super::{
         Bandwidth, CodingRate, RadioConfig, SpreadingFactor, split_cli_correlation_prefix,
     };
+
+    /// A test board with a USB update mode, as the nRF52840 boards have.
+    struct UsbOtaPlatform {
+        inner: super::super::crypto::tests::TestPlatform,
+        status: core::cell::Cell<crate::platform::OtaStatus>,
+    }
+
+    impl crate::platform::Platform for UsbOtaPlatform {
+        type Delay = super::super::crypto::tests::TestDelay;
+        fn model(&self) -> &'static str {
+            self.inner.model()
+        }
+        fn memory_profile(&self) -> crate::memory::MemoryProfile {
+            self.inner.memory_profile()
+        }
+        fn identity_seed(&self) -> [u8; 32] {
+            self.inner.identity_seed()
+        }
+        fn delay(&self) -> Self::Delay {
+            self.inner.delay()
+        }
+        fn now_millis(&self) -> u64 {
+            self.inner.now_millis()
+        }
+        fn now_seconds(&self) -> u32 {
+            self.inner.now_seconds()
+        }
+        fn set_wall_clock(&self, unix_seconds: u32) {
+            self.inner.set_wall_clock(unix_seconds)
+        }
+        fn set_wall_clock_if_forward(&self, unix_seconds: u32) -> bool {
+            self.inner.set_wall_clock_if_forward(unix_seconds)
+        }
+        fn random_u32(&self) -> u32 {
+            self.inner.random_u32()
+        }
+        fn reboot(&self) -> ! {
+            self.inner.reboot()
+        }
+        fn start_ota(&self) {
+            self.inner.start_ota()
+        }
+        fn stop_ota(&self) {
+            self.status.set(crate::platform::OtaStatus::Stopped);
+        }
+        fn ota_status(&self) -> crate::platform::OtaStatus {
+            self.status.get()
+        }
+        fn start_ota_usb(&self) -> bool {
+            self.status
+                .set(crate::platform::OtaStatus::PendingBootloader);
+            true
+        }
+    }
+
+    #[test]
+    fn ota_start_usb_requires_local_access() {
+        use super::{CliPrivilege, CliRequest};
+        for command in ["ota start usb", "ota  start   usb"] {
+            assert!(CliRequest::serial().allows_command(command), "{command}");
+            assert!(CliRequest::tcp().allows_command(command), "{command}");
+            for privilege in [
+                CliPrivilege::PasswordedRemote,
+                CliPrivilege::AnonymousRemote,
+            ] {
+                assert!(
+                    !CliRequest::remote(privilege, 0).allows_command(command),
+                    "{command}"
+                );
+            }
+        }
+        // `ota start` itself stays available over the radio.
+        assert!(CliRequest::remote(CliPrivilege::PasswordedRemote, 0).allows_command("ota start"));
+    }
+
+    #[test]
+    fn ota_start_usb_is_denied_over_the_radio() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let request = super::CliRequest::remote(super::CliPrivilege::PasswordedRemote, 0);
+        let response = ready(super::handle_command("ota start usb", &context, request)).unwrap();
+        assert_eq!(
+            response.text,
+            "CLI: denied, command requires serial or telnet"
+        );
+        assert!(response.post_reply.is_none());
+    }
+
+    #[test]
+    fn ota_start_usb_on_a_board_without_it_is_an_error() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let response = ready(super::handle_command(
+            "ota start usb",
+            &context,
+            super::CliRequest::serial(),
+        ))
+        .unwrap();
+        assert_eq!(response.text, "Error: this board has no USB update mode");
+        assert!(response.post_reply.is_none());
+    }
+
+    #[test]
+    fn ota_start_usb_replies_then_reboots_and_status_and_stop_stay_right() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(
+            UsbOtaPlatform {
+                inner: TestPlatform,
+                status: core::cell::Cell::new(crate::platform::OtaStatus::Stopped),
+            },
+            config,
+            crate::platform::NoStorage,
+        );
+        let response = ready(super::handle_command(
+            "ota start usb",
+            &context,
+            super::CliRequest::serial(),
+        ))
+        .unwrap();
+        assert_eq!(response.text, "OTA: rebooting into the bootloader");
+        assert_eq!(response.post_reply, Some(super::PostReplyAction::Reboot));
+        let response = ready(super::handle_command(
+            "ota status",
+            &context,
+            super::CliRequest::serial(),
+        ))
+        .unwrap();
+        assert_eq!(response.text, "OTA: rebooting into the bootloader");
+        let response = ready(super::handle_command(
+            "ota stop",
+            &context,
+            super::CliRequest::serial(),
+        ))
+        .unwrap();
+        assert_eq!(response.text, "OTA: stopped");
+        let response = ready(super::handle_command(
+            "ota status",
+            &context,
+            super::CliRequest::serial(),
+        ))
+        .unwrap();
+        assert_eq!(response.text, "OTA: stopped");
+    }
 
     #[test]
     fn hibernate_duration_accepts_whole_minutes_up_to_31_days() {

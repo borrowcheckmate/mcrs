@@ -40,8 +40,10 @@ espflash erase-flash
 
 ## nRF boards
 
-1. Connect the board over USB and press its reset button twice, quickly. It shows up as a USB drive.
-2. Copy the `.uf2` file to that drive. The board restarts by itself.
+1. Connect the board over USB and put it in its update mode:
+   - If it runs MCRS, run `ota start usb`.
+   - Otherwise, or when that doesn't work, press its reset button twice, quickly.
+2. It shows up as a USB drive. Copy the `.uf2` file to it. The board restarts by itself.
 
 To update over Bluetooth, run `ota start` and send the `.zip` file with the nRF Device Firmware Update app. This needs the [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX). The repeater stops working until the update is done, so have a way to reach the board in case it fails.
 
