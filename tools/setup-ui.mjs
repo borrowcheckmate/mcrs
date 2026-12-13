@@ -2,7 +2,7 @@
 
 import { fillSettings, readSettings } from './firmware-settings.mjs';
 import { installPanel } from './install-ui.mjs';
-import { BOARDS, download, KINDS, loadIndex, releaseFile } from './install.mjs';
+import { BOARDS, KINDS, loadIndex, publishedFile, releaseFile } from './install.mjs';
 import { describePower } from './power.mjs';
 import * as setup from './setup.mjs';
 
@@ -19,6 +19,7 @@ const CHECKS = ['lowVoltage', 'rxAmplifier', 'telnet'];
 /** The fields a device fills in that the owner changed by hand. */
 const changed = new Set();
 const FIRMWARE = new URL('../firmware/', import.meta.url);
+const INDEX = new URL('index.json', FIRMWARE);
 const KIND_TEXT = {
   esp: ['First install, over USB', "Update over Wi-Fi, from the repeater's update page"],
   nrf: ['Over USB from this page, or update over Bluetooth', 'A .uf2 file that you copy to the board'],
@@ -199,10 +200,18 @@ async function getRelease(name) {
   $('make').disabled = true;
   show('busy', `Downloading ${name}…`);
   try {
-    const bytes = await download(fetch, new URL(name, FIRMWARE));
-    const file = { bytes, name, settings: await readSettings(bytes), ...setup.recognise(bytes, name) };
-    if (!name.endsWith(`${file.suffix}.${file.ext}`)) throw new Error('not what its name says');
-    fetched.set(name, file);
+    const kind = KINDS[deviceType()][form.elements.kind.value];
+    const got = await publishedFile(fetch, INDEX, index, name, device(), kind);
+    // A newly read index replaces the old one: step 2 and a next try follow it.
+    if (got.index !== index) {
+      index = got.index;
+      showRelease();
+    }
+    if (!got.file) throw new Error('no published file');
+    const { name: gotName, bytes } = got.file;
+    const file = { bytes, name: gotName, settings: await readSettings(bytes), ...setup.recognise(bytes, gotName) };
+    if (!gotName.endsWith(`${file.suffix}.${file.ext}`)) throw new Error('not what its name says');
+    fetched.set(gotName, file);
     return file;
   } catch {
     show(
@@ -269,7 +278,7 @@ try {
     }),
   );
   profiles = Object.fromEntries(texts);
-  index = await loadIndex(fetch, new URL('index.json', FIRMWARE));
+  index = await loadIndex(fetch, INDEX);
   if (index) {
     $('release').hidden = false;
     $('own').open = false;

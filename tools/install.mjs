@@ -64,6 +64,31 @@ export async function download(fetch, url) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/**
+ * Downloads the published file `name` for `device` and `kind`. When that file
+ * is gone, because the website published a new version while the page was
+ * open, the index at `indexUrl` is read once more, and if it now names another
+ * file for the same device and kind, that one is downloaded instead. The index
+ * is read at most once per call, so that nothing can loop. Returns the index in
+ * effect, the newly read one when there was one and otherwise the old one, with
+ * the file that was downloaded, or `null` when none could be.
+ */
+export async function publishedFile(fetch, indexUrl, index, name, device, kind) {
+  try {
+    return { index, file: { name, bytes: await download(fetch, new URL(name, indexUrl)) } };
+  } catch {
+    const fresh = await loadIndex(fetch, indexUrl);
+    const next = fresh ?? index; // An unreadable index keeps the old one.
+    const other = releaseFile(next, device, kind);
+    if (!other || other === name) return { index: next, file: null };
+    try {
+      return { index: next, file: { name: other, bytes: await download(fetch, new URL(other, indexUrl)) } };
+    } catch {
+      return { index: next, file: null };
+    }
+  }
+}
+
 // The boards that may be behind a USB vendor and product ID, by the board files
 // of board/, of the bootloaders and of the official firmware. A RAK4631 and the
 // official firmware of the T096 use the same, as do the Seeed boards.
