@@ -15,20 +15,20 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 <line x1="650" y1="52" x2="650" y2="434"/><text class="soft" x="650" y="450" text-anchor="middle">100%</text>
 <text x="20" y="79">Normal traffic</text><text class="soft" x="20" y="96">10 messages a minute</text>
 <path class="official" d="M250 62h395.2q4 0 4 4v10q0 4 -4 4h-395.2z"/><text x="656.2" y="76">99.8%</text>
-<path class="ours" d="M250 82h395.2q4 0 4 4v10q0 4 -4 4h-395.2z"/><text x="656.2" y="96">99.8%</text>
+<path class="ours" d="M250 82h395.6q4 0 4 4v10q0 4 -4 4h-395.6z"/><text x="656.6" y="96">99.9%</text>
 <text x="20" y="141">Busy traffic</text><text class="soft" x="20" y="158">30 messages a minute</text>
 <path class="official" d="M250 124h304.8q4 0 4 4v10q0 4 -4 4h-304.8z"/><text x="565.8" y="138">77.2%</text>
-<path class="ours" d="M250 144h292.4q4 0 4 4v10q0 4 -4 4h-292.4z"/><text x="553.4" y="158">74.1%</text>
+<path class="ours" d="M250 144h291.2q4 0 4 4v10q0 4 -4 4h-291.2z"/><text x="552.2" y="158">73.8%</text>
 <text x="20" y="203">Replayed messages</text><text class="soft" x="20" y="220">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 186h238.0q4 0 4 4v10q0 4 -4 4h-238.0z"/><text x="499.0" y="200">60.5%</text>
-<path class="ours" d="M250 206h391.2q4 0 4 4v10q0 4 -4 4h-391.2z"/><text x="652.2" y="220">98.8%</text>
+<path class="ours" d="M250 206h392.8q4 0 4 4v10q0 4 -4 4h-392.8z"/><text x="653.8" y="220">99.2%</text>
 <text x="20" y="265">Many replayed messages</text><text class="soft" x="20" y="282">100 a minute, next to 5 real ones</text>
 <path class="official" d="M250 248h188.8q4 0 4 4v10q0 4 -4 4h-188.8z"/><text x="449.8" y="262">48.2%</text>
-<path class="ours" d="M250 268h362.4q4 0 4 4v10q0 4 -4 4h-362.4z"/><text x="623.4" y="282">91.6%</text>
+<path class="ours" d="M250 268h364.8q4 0 4 4v10q0 4 -4 4h-364.8z"/><text x="625.8" y="282">92.2%</text>
 <text x="20" y="327">Adverts of one node</text><text class="soft" x="20" y="344">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 310h330.0q4 0 4 4v10q0 4 -4 4h-330.0z"/><text x="591.0" y="324">83.5%</text>
-<path class="ours" d="M250 330h390.4q4 0 4 4v10q0 4 -4 4h-390.4z"/><text x="651.4" y="344">98.6%</text>
+<path class="ours" d="M250 330h389.6q4 0 4 4v10q0 4 -4 4h-389.6z"/><text x="650.6" y="344">98.4%</text>
 <text x="20" y="389">Junk messages</text><text class="soft" x="20" y="406">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 372h232.0q4 0 4 4v10q0 4 -4 4h-232.0z"/><text x="493.0" y="386">59.0%</text>
-<path class="ours" d="M250 392h248.8q4 0 4 4v10q0 4 -4 4h-248.8z"/><text x="509.8" y="406">63.2%</text>
+<path class="ours" d="M250 392h237.2q4 0 4 4v10q0 4 -4 4h-237.2z"/><text x="498.2" y="406">60.3%</text>
 </svg>
