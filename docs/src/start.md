@@ -14,6 +14,7 @@ MCRS is a firmware for MeshCore repeaters: radios that pass messages on, so that
 | Heltec T096 | Tested |
 | RAK4631 | Tested |
 | Seeed Solar P1 | Tested |
+| Seeed Solar P1 Pro | Not tested. The same board as the P1, with a GPS that stays off |
 | Seeed XIAO nRF52840 | Tested |
 
 "Tested" is what the original project, [neilalexander/mcrs](https://github.com/neilalexander/mcrs), reports. The changes of this fork have only run in simulation so far.

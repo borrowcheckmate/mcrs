@@ -74,6 +74,7 @@ Read this as a comparison, not as a prediction for a real mesh. The
 | Heltec V3, Heltec T096, RAK4631, Seeed Solar P1, Seeed XIAO nRF52840 | Tested |
 | Heltec V4 | V4.3 tested, other revisions not |
 | Heltec WSL3 | Not tested |
+| Seeed Solar P1 Pro | Not tested. It uses the firmware of the P1 |
 
 "Tested" is what the original project reports, without the changes of this fork.
 

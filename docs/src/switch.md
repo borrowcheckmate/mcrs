@@ -2,7 +2,7 @@
 
 Your repeater has a private key, which is its identity. Without that key it comes back as a new node.
 
-- **nRF boards** (RAK4631, Solar P1, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS.
+- **nRF boards** (RAK4631, Solar P1 and P1 Pro, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS.
 - **Heltec V3, V4 and WSL3** do the same, in one of two ways. Install the `-merged.bin` file over USB **without erasing the flash first**: do not choose "erase" in a flash tool. Or, without opening the case, [use the update page of the official firmware](switch.md#through-the-official-update-page).
 
 This has only been tested in simulation, not on a real board.
