@@ -40,8 +40,9 @@ How many real messages reach the repeaters of a simulated village, with the offi
 1.19.0 and with MCRS. Both use the settings of the Dutch mesh.
 
 <p align="center">
-  <img src="docs/src/performance.svg" width="720" alt="Bar chart of the messages that arrive with both firmwares. The numbers are in the simulated mesh page.">
+  <img src="docs/src/performance.svg" width="720" alt="Bar chart of the messages that arrive with both firmwares. The numbers are in the table linked below.">
 </p>
+<p align="center"><a href="docs/src/performance.md">The numbers of the chart as a table</a></p>
 
 * **Normal traffic:** both deliver practically everything.
 * **Replayed messages:** MCRS keeps working, while the official firmware loses a third or more.

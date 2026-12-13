@@ -111,12 +111,65 @@ jobs:
           end=$(openssl rand -hex 16)
           { echo "results<<$end"; cat results.md; echo "$end"; } >> "$GITHUB_OUTPUT"
 
+  # Reports only, so a failure to measure warns and stays green.
+  official:
+    name: Simulated mesh, against the official firmware
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      results: ${{ steps.results.outputs.results }}
+    steps:
+      # The merge of the pull request into its base, and that base.
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo
+            target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ github.job }}-
+
+      - name: Measure
+        id: measure
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          git show HEAD^1:docs/src/performance.md > "$RUNNER_TEMP/base.md" || true
+          MESH_BEFORE="$RUNNER_TEMP/base.md" MESH_CHANGES="$RUNNER_TEMP/changes.md" \
+            tools/compare-official.sh chart
+
+      - name: Write the results
+        id: results
+        env:
+          MEASURED: ${{ steps.measure.outcome }}
+        run: |
+          if [ "$MEASURED" = success ]; then
+            cp "$RUNNER_TEMP/changes.md" results.md
+          else
+            echo "::warning::Could not measure against the official firmware, see the log"
+            echo "No comparison with the official firmware: it could not be measured. See the log of this job." > results.md
+          fi
+          cat results.md >> "$GITHUB_STEP_SUMMARY"
+          end=$(openssl rand -hex 16)
+          { echo "results<<$end"; cat results.md; echo "$end"; } >> "$GITHUB_OUTPUT"
+
   # Apart from the other jobs, so that only this one may write and it runs no
   # code from the pull request. From another fork, GitHub doesn't allow it.
   comment:
     name: Show the results
     if: always() && github.event.pull_request.head.repo.full_name == github.repository
-    needs: [test, compare, mqtt]
+    needs: [test, compare, official, mqtt]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -127,6 +180,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           RESULTS: ${{ needs.compare.outputs.results }}
+          OFFICIAL: ${{ needs.official.outputs.results }}
           MESH_URL: ${{ needs.test.outputs.mesh-url }}
           TESTS: ${{ needs.test.result }}
           MQTT: ${{ needs.mqtt.result }}
@@ -135,6 +189,8 @@ jobs:
         run: |
           {
             echo "${RESULTS:-No comparison of the simulated mesh, see the [run]($RUN_URL).}"
+            echo
+            echo "${OFFICIAL:-No comparison with the official firmware, see the [run]($RUN_URL).}"
             echo
             if [ -n "$MESH_URL" ]; then
               echo "**[▶ Play back the simulated mesh in your browser]($MESH_URL)**"

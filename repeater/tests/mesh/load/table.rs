@@ -1,5 +1,5 @@
 //! Runs the cases of the benchmark for both firmwares and prints them.
-use super::{Attack, Load, Measured, airtime_ms, measure};
+use super::{Attack, Load, Measured, airtime_ms, chart, measure};
 use crate::{compare::Average, sim::Firmware, viewer::ATTACK};
 use mcrs_repeater::app::config::AppConfig;
 use std::{
@@ -96,10 +96,11 @@ fn run_job(job: usize) -> Measured {
     }
 }
 
-/// Measures every case with every seed, on all processors. Each run is its own
-/// process, as the firmware's queues share one lock within a process.
-fn run(cases: usize) -> Vec<Vec<Measured>> {
-    let jobs = cases * SEEDS as usize;
+/// Measures the picked cases with every seed, on all processors. Each run is its
+/// own process, as the firmware's queues share one lock within a process.
+fn run(picked: &[usize]) -> Vec<Vec<Measured>> {
+    let seeds = SEEDS as usize;
+    let jobs = picked.len() * seeds;
     let next = AtomicUsize::new(0);
     let results = Mutex::new(vec![None; jobs]);
     std::thread::scope(|scope| {
@@ -110,7 +111,7 @@ fn run(cases: usize) -> Vec<Vec<Measured>> {
                     if job >= jobs {
                         break;
                     }
-                    let result = run_job(job);
+                    let result = run_job(picked[job / seeds] * seeds + job % seeds);
                     results.lock().unwrap()[job] = Some(result);
                 }
             });
@@ -192,7 +193,7 @@ fn limits() -> String {
 #[test]
 #[ignore = "run by tools/compare-official.sh load"]
 fn table() {
-    let results = run(cases().len());
+    let results = run(&(0..cases().len()).collect::<Vec<_>>());
     let mut rows = results.chunks(FIRMWARE.len());
 
     let mut text = format!(
@@ -240,4 +241,38 @@ fn table() {
     )
     .unwrap();
     std::fs::write(std::env::var("MESH_AFTER").unwrap(), text).unwrap();
+}
+
+/// Writes the chart and its table to the directory `MESH_AFTER`. With
+/// `MESH_CHANGES`, also the changes from the table in `MESH_BEFORE` to there.
+#[test]
+#[ignore = "run by tools/compare-official.sh chart"]
+fn write_chart() {
+    let all = cases();
+    let picked: Vec<_> = chart::CASES
+        .iter()
+        .flat_map(|&(real, attack, rate, _)| {
+            all.iter()
+                .enumerate()
+                .filter_map(move |(index, (_, load))| {
+                    let kind = (load.real_per_minute, load.attack, load.attack_per_minute);
+                    (kind == (real, attack, rate)).then_some(index)
+                })
+        })
+        .collect();
+    let delivered: Vec<_> = run(&picked)
+        .chunks(FIRMWARE.len())
+        .map(|row| std::array::from_fn(|firmware| mean(&row[firmware], |run| run.delivered).mean))
+        .collect();
+    // Fails when a case of the chart is not in the list above.
+    let delivered: chart::Delivered = delivered.try_into().unwrap();
+    let pages = std::path::PathBuf::from(std::env::var("MESH_AFTER").unwrap());
+    std::fs::write(pages.join("performance.svg"), chart::svg(&delivered)).unwrap();
+    std::fs::write(pages.join("performance.md"), chart::markdown(&delivered)).unwrap();
+    if let Ok(path) = std::env::var("MESH_CHANGES") {
+        let base = std::env::var("MESH_BEFORE")
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path).ok());
+        std::fs::write(path, chart::changes(base.as_deref(), &delivered)).unwrap();
+    }
 }
