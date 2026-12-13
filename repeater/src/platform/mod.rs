@@ -141,6 +141,12 @@ pub trait Storage {
     /// Replaces the file `key`. A power cut leaves either the old or the new
     /// contents.
     fn write_atomic(&mut self, key: &str, data: &[u8]) -> Result<(), storage::Error>;
+
+    /// The image's block of settings, see [`crate::app::settings_block`]. Only
+    /// tests give another one.
+    fn settings_block(&mut self) -> alloc::vec::Vec<u8> {
+        crate::app::settings_block::image()
+    }
 }
 
 /// What the status screen shows.

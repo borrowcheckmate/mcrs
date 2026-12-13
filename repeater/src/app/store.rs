@@ -9,7 +9,7 @@ mod tests;
 
 pub use slots::SLOT_LEN;
 
-use super::config::APP_CONFIG_KEY;
+use super::{config::APP_CONFIG_KEY, settings_block};
 use crate::platform::{Storage, storage::Error};
 use alloc::{vec, vec::Vec};
 use defmt::{info, warn};
@@ -40,6 +40,7 @@ pub struct SettingsStore<F> {
     area: Area,
     slots: Vec<u32>,
     writable: bool,
+    block: fn() -> Vec<u8>,
 }
 
 impl<F: NorFlash> SettingsStore<F> {
@@ -84,6 +85,7 @@ impl<F: NorFlash> SettingsStore<F> {
             area,
             slots,
             writable: false,
+            block: settings_block::image,
         }
     }
 
@@ -207,5 +209,9 @@ impl<F: NorFlash> Storage for SettingsStore<F> {
             return Err(Error::NotAvailable);
         }
         self.save(data)
+    }
+
+    fn settings_block(&mut self) -> Vec<u8> {
+        (self.block)()
     }
 }

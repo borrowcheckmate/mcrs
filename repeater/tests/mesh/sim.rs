@@ -29,7 +29,7 @@ pub mod official;
 #[cfg(official)]
 use firmware::DUTCH_COMMANDS;
 pub use firmware::Firmware;
-use firmware::{DUTCH_REGIONS, NO_REGIONS, run_repeater};
+use firmware::{DUTCH_REGIONS, NO_REGIONS, SimStorage, run_repeater};
 
 const SNR_QUARTERS: i16 = 20;
 const RSSI: i16 = -90;
@@ -415,10 +415,16 @@ impl Mesh {
                     let (world, console) = (world.clone(), console.clone());
                     match firmware {
                         Firmware::Ours => {
-                            Box::pin(run_repeater(world, node, seed, console, NO_REGIONS))
+                            let storage = SimStorage::Saved(NO_REGIONS);
+                            Box::pin(run_repeater(world, node, seed, console, storage))
                         }
                         Firmware::OursDutch => {
-                            Box::pin(run_repeater(world, node, seed, console, DUTCH_REGIONS))
+                            let storage = SimStorage::Saved(DUTCH_REGIONS);
+                            Box::pin(run_repeater(world, node, seed, console, storage))
+                        }
+                        Firmware::Filled(text) => {
+                            let storage = SimStorage::Filled(text);
+                            Box::pin(run_repeater(world, node, seed, console, storage))
                         }
                         #[cfg(official)]
                         Firmware::Official | Firmware::OfficialDutch => {

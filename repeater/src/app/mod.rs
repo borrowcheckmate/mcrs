@@ -17,6 +17,7 @@ mod protocol_log;
 pub mod radio_metrics;
 pub mod regions;
 mod remote;
+pub mod settings_block;
 pub mod store;
 pub mod telnet;
 pub(crate) mod ui;

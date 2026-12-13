@@ -2,7 +2,10 @@ mod coredump;
 mod flash;
 
 use super::{old::options, *};
-use crate::app::official::{littlefs1, spiffs};
+use crate::app::{
+    official::{littlefs1, spiffs},
+    settings_block,
+};
 use flash::{Flash, PAGE};
 use littlefs_rust::Filesystem;
 use std::string::String;
@@ -296,6 +299,39 @@ fn our_own_settings_on_esp32_are_not_replaced_by_the_official_ones() {
     save(&mut Kind::Esp.open(&flash), b"node.name=New").unwrap();
     flash.fill(OFFICIAL, ESP_IMAGE);
     assert_eq!(read(&mut Kind::Esp.open(&flash)).unwrap(), b"node.name=New");
+}
+
+fn filled_block() -> Vec<u8> {
+    settings_block::filled(b"node.name=Filled\nregion.nl-ut=true\n").unwrap()
+}
+
+#[test]
+fn the_image_settings_win_from_the_official_ones() {
+    for (kind, at, image) in [(Kind::Nrf, 0, NRF_IMAGE), (Kind::Esp, OFFICIAL, ESP_IMAGE)] {
+        let flash = kind.blank();
+        flash.fill(at, image);
+        let mut store = kind.store(&flash);
+        store.block = filled_block;
+        store.open().unwrap();
+        let config = text(read(&mut store).unwrap());
+        // The official name is replaced, and its other settings stay.
+        for line in ["node.name=Filled", "region.nl-ut=true", "region.nl-19=true"] {
+            assert!(config.lines().any(|found| found == line), "{config}");
+        }
+        // Saved, so a normal image keeps them.
+        assert_eq!(text(read(&mut kind.open(&flash)).unwrap()), config);
+    }
+}
+
+#[test]
+fn the_image_settings_do_not_replace_saved_ones() {
+    for kind in [Kind::Nrf, Kind::Esp] {
+        let flash = saved(kind, 1, 100);
+        let mut store = kind.store(&flash);
+        store.block = filled_block;
+        store.open().unwrap();
+        assert_eq!(read(&mut store).unwrap(), settings(0, 100));
+    }
 }
 
 /// Such as beyond the end of the chip.
