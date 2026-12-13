@@ -44,7 +44,7 @@ esp_bootloader_esp_idf::esp_app_desc!(
     esp_bootloader_esp_idf::SECURE_VERSION
 );
 
-const HEAP_SIZE: usize = 160 * 1024; //crate::board::MEMORY_PROFILE.heap_size;
+const HEAP_SIZE: usize = 176 * 1024; //crate::board::MEMORY_PROFILE.heap_size;
 const FLASH_SECTOR_SIZE: usize = 4096;
 const OTA_WRITE_WORDS: usize = 256;
 const ESP_IMAGE_MAGIC: u8 = 0xe9;

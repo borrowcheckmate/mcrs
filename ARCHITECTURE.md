@@ -32,6 +32,8 @@ protocol/         MeshCore packets: encoding and decoding
 
 Seen packets are the signatures of the last packets a repeater repeated or sent, so that it doesn't repeat one again. Only newer ones push them out, never time. Their memory is taken once at the start, and each platform's `MemoryProfile` says how many it holds.
 
+A node may have 3 flooded adverts repeated, then one an hour. Its adverts count after their signature was checked, and each only once. Its advert also has to be newer than its last one, until 24 hours after its allowance is full again. Refused adverts are dropped before their signature is checked. `advert_limit.rs` remembers 512 nodes (8 KiB) by the first 8 bytes of their key. All other nodes share one limit, 240 at once and then 360 an hour, so that new keys don't help much. A full table forgets the node that is closest to its full allowance. The limit only affects forwarding.
+
 Other modules in `app/`:
 
 | Module | Purpose |
@@ -41,6 +43,7 @@ Other modules in `app/`:
 | `identity.rs`, `crypto.rs` | Keys, signatures and encrypted payloads |
 | `remote.rs`, `acl.rs` | Remote logins, sessions and roles |
 | `discovery.rs`, `neighbours.rs` | Adverts, discovery and the neighbour list |
+| `advert_limit.rs` | How often adverts are repeated |
 | `regions.rs` | Regions and their flood rules |
 | `mqtt.rs`, `mqtt/` | Packet reporting, with the `mqtt` feature |
 
@@ -48,7 +51,7 @@ Other modules in `app/`:
 
 1. `radio_loop` receives it and puts it in the inbound queue.
 2. `handler_loop` decodes it and answers it if it is for this node.
-3. The forwarding rules drop it or accept it: seen before, hop limits, regions, loops, own floods and advert signatures.
+3. The forwarding rules drop it or accept it: seen before, hop limits, regions, loops, own floods, advert signatures and how often its node advertises.
 4. An accepted packet goes into the outbound queue with a random delay.
 5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear.
 

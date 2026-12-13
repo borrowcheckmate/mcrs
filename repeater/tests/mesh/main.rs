@@ -229,3 +229,116 @@ fn a_replay_after_hundreds_of_other_packets_is_not_repeated() {
         .count();
     assert_eq!(repeated, 1 + OTHERS as usize);
 }
+
+/// The adverts that node `node` repeated, by their timestamp.
+fn repeated_adverts(mesh: &Mesh, node: usize) -> Vec<u32> {
+    mesh.sent_by(node)
+        .iter()
+        // Not the node's own zero-hop adverts.
+        .filter(|packet| packet.route_type.is_flood())
+        .filter_map(|packet| match &packet.payload {
+            Payload::Advert(advert) => Some(advert.timestamp),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_node_that_keeps_advertising_is_limited_and_others_are_not() {
+    let firmware = [Firmware::OursDutch; 3];
+    let mut mesh = Mesh::running(&firmware, &[(3, 0), (0, 1), (1, 2)], 1);
+    for timestamp in 1..=60 {
+        mesh.inject(&load::advert(1, timestamp));
+        mesh.run_ms(5_000);
+    }
+    mesh.inject(&load::advert(2, 1000));
+    mesh.run_ms(60_000);
+    mesh.send_text(3);
+    mesh.run_ms(60_000);
+    for node in 0..3 {
+        assert_eq!(
+            repeated_adverts(&mesh, node),
+            [1, 2, 3, 1000],
+            "node {node}"
+        );
+        assert_eq!(mesh.sent_by(node).len(), 5, "node {node}: and the message");
+    }
+    mesh.run_ms(3_600_000);
+    mesh.inject(&load::advert(1, 61));
+    mesh.run_ms(60_000);
+    for node in 0..3 {
+        assert_eq!(
+            repeated_adverts(&mesh, node).last(),
+            Some(&61),
+            "node {node}"
+        );
+    }
+}
+
+#[test]
+fn a_busy_hour_of_different_nodes_is_repeated_in_full() {
+    // 3000 nodes that advertise every 12 hours, and as many again at an event.
+    const NODES: u32 = 500;
+    let mut mesh = Mesh::running(&[Firmware::OursDutch], &[(0, 1)], 1);
+    for node in 1..=NODES {
+        mesh.inject(&load::advert(node, node));
+        mesh.run_ms(3_600_000 / u64::from(NODES));
+    }
+    mesh.run_ms(60_000);
+    assert_eq!(repeated_adverts(&mesh, 0), (1..=NODES).collect::<Vec<_>>());
+}
+
+#[test]
+fn old_adverts_of_a_node_dont_use_up_its_allowance() {
+    let mut mesh = Mesh::running(&[Firmware::OursDutch], &[(0, 1)], 1);
+    let mut send = |bytes: &[u8]| {
+        mesh.inject(bytes);
+        mesh.run_ms(5_000);
+    };
+    send(&load::advert(1, 100));
+    // As an attacker would, with adverts the repeater has forgotten.
+    for _ in 0..20 {
+        for old in [10, 20, 30] {
+            send(&load::advert(1, old));
+        }
+    }
+    send(&load::advert(1, 101));
+    assert_eq!(repeated_adverts(&mesh, 0), [100, 101]);
+}
+
+#[test]
+fn a_rescoped_copy_is_not_a_new_advert() {
+    let mut mesh = Mesh::running(&[Firmware::OursDutch], &[(0, 1)], 1);
+    let advert = load::advert(1, 100);
+    for bytes in [advert.clone(), in_region(&advert, "eu")] {
+        mesh.inject(&bytes);
+        mesh.run_ms(60_000);
+    }
+    assert_eq!(repeated_adverts(&mesh, 0), [100]);
+}
+
+#[test]
+fn a_node_whose_clock_went_back_is_repeated_again_after_a_day() {
+    let mut mesh = Mesh::running(&[Firmware::OursDutch], &[(0, 1)], 1);
+    for (wait_ms, timestamp) in [(0, 1000), (3_600_000, 10), (25 * 3_600_000, 11)] {
+        mesh.run_ms(wait_ms);
+        mesh.inject(&load::advert(1, timestamp));
+        mesh.run_ms(60_000);
+    }
+    assert_eq!(repeated_adverts(&mesh, 0), [1000, 11]);
+}
+
+#[test]
+fn a_zero_hop_advert_doesnt_block_the_flood_of_the_same_second() {
+    let mut mesh = Mesh::running(&[Firmware::OursDutch], &[(0, 1)], 1);
+    let flood = load::advert(1, 100);
+    let mut zero_hop = Packet::decode(&flood).unwrap();
+    zero_hop.route_type = RouteType::Direct;
+    zero_hop.transport_codes = None;
+    mesh.inject(&zero_hop.encode().unwrap());
+    mesh.run_ms(1_000);
+    assert_eq!(repeated_adverts(&mesh, 0), []);
+    mesh.inject(&flood);
+    mesh.run_ms(60_000);
+    assert_eq!(repeated_adverts(&mesh, 0), [100]);
+}

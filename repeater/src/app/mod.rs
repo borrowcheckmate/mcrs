@@ -1,4 +1,5 @@
 pub(crate) mod acl;
+mod advert_limit;
 pub(crate) mod battery;
 pub mod cli;
 pub mod config;
@@ -144,6 +145,7 @@ pub struct AppContext<P, S> {
     seen_packets: RefCell<SeenPacketCache>,
     pending_forwards: RefCell<Vec<[u8; 8]>>,
     pending_discover: RefCell<Option<PendingDiscover>>,
+    advert_limiter: RefCell<advert_limit::AdvertLimiter>,
     discover_limiter: RateLimiter,
     anonymous_limiter: RateLimiter,
     started_at_ms: u64,
@@ -194,6 +196,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
                 memory.outbound_queue_len.min(OUTBOUND_QUEUE_CAPACITY),
             )),
             pending_discover: RefCell::new(None),
+            advert_limiter: RefCell::new(advert_limit::AdvertLimiter::new()),
             // The same limits as the official firmware.
             discover_limiter: RateLimiter::new(4, 120_000),
             anonymous_limiter: RateLimiter::new(4, 180_000),
@@ -1732,14 +1735,33 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         Err(_) => return ForwardDecision::Drop("dedup signature failed"),
     };
     // Verification is slow, so leave known duplicates for the duplicate check to drop.
-    if let Payload::Advert(advert) = &packet.payload
-        && !context.is_seen_or_pending(signature)
-        && !advert.verify_signature()
-    {
-        return ForwardDecision::Drop("invalid advert signature");
-    }
+    let new_advert = match &packet.payload {
+        Payload::Advert(advert) if !context.is_seen_or_pending(signature) => {
+            let now_ms = context.platform.now_millis();
+            // Asked first, so that refused copies don't cost a signature check.
+            if !context.advert_limiter.borrow_mut().allows(
+                &advert.public_key,
+                advert.timestamp,
+                now_ms,
+            ) {
+                return ForwardDecision::Drop("old or too frequent advert");
+            }
+            if !advert.verify_signature() {
+                return ForwardDecision::Drop("invalid advert signature");
+            }
+            Some((advert.public_key, advert.timestamp, now_ms))
+        }
+        _ => None,
+    };
     if packet.append_flood_hop(node_hash).is_err() {
         return ForwardDecision::DoNotForward;
+    }
+    // Last, so that only adverts we would repeat count against their node.
+    if let Some((public_key, timestamp, now_ms)) = new_advert {
+        context
+            .advert_limiter
+            .borrow_mut()
+            .record(&public_key, timestamp, now_ms);
     }
 
     if captured {
@@ -2065,6 +2087,11 @@ mod tests {
             panic!("expected advert")
         };
         advert.timestamp += 1;
+        let mut old = forged.clone();
+        let Payload::Advert(advert) = &mut old.payload else {
+            panic!("expected advert")
+        };
+        advert.timestamp -= 2;
 
         assert!(matches!(
             ready(prepare_forward(&context, valid, 0, &[0x11; 4])),
@@ -2073,6 +2100,11 @@ mod tests {
         assert!(matches!(
             ready(prepare_forward(&context, forged, 0, &[0x11; 4])),
             ForwardDecision::Drop("invalid advert signature")
+        ));
+        // Refused before its signature, which is wrong too, is looked at.
+        assert!(matches!(
+            ready(prepare_forward(&context, old, 0, &[0x11; 4])),
+            ForwardDecision::Drop("old or too frequent advert")
         ));
     }
 

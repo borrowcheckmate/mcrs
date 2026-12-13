@@ -77,6 +77,9 @@ jobs:
           cargo install espflash --version 4.4.0 --locked
           make heltec-v3-upgrade-bin
           echo "BYTES=$(stat -c %s dist/*-upgrade.bin)" >> "$GITHUB_ENV"
+          # What the heap and other static memory leave for the stack.
+          symbol() { readelf -sW platform/esp32/target/*/release/mcrs-heltec_v3 | awk -v name="$1" '$8 == name { print $2; exit }'; }
+          echo "Heltec V3: $(((0x$(symbol _stack_start_cpu0) - 0x$(symbol _stack_end_cpu0)) / 1024)) KiB of memory for the stack" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build one nRF firmware
         if: matrix.chip == 'nrf52840'

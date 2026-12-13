@@ -85,7 +85,7 @@ pub fn message(kind: u8, id: u32) -> Vec<u8> {
     }))
 }
 
-fn advert(node: u32, timestamp: u32) -> Vec<u8> {
+pub fn advert(node: u32, timestamp: u32) -> Vec<u8> {
     let mut seed = [SPAM; 32];
     seed[..4].copy_from_slice(&node.to_le_bytes());
     let key = SigningKey::from_bytes(&seed);

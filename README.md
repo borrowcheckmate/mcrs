@@ -21,6 +21,7 @@ official firmware on one, and works together with the official MeshCore firmware
 
 * **Recorded messages can't flood the mesh again.** Anyone can record messages and send them
   again later. MCRS remembers the last 1024 to 2048 packets, the official firmware 160.
+* **One node can't fill the mesh with adverts.** MCRS repeats 3 of them, then one an hour.
 * **Every change is tested on a whole mesh.** Complete repeaters run together on a simulated
   radio channel, next to the official firmware. You can
   [play it back in a browser](CONTRIBUTING.md#simulated-mesh).
@@ -51,8 +52,9 @@ How many real messages reach the repeaters of a simulated village, with the offi
   firmware makes it longer to be received more reliably, which the simulation can't show. With
   the same length, MCRS delivers slightly less than the official firmware in busy traffic. We
   still have to [test this on real radios](https://github.com/borrowcheckmate/mcrs/issues/47).
-* **Adverts and junk messages are not solved.** To a repeater, junk looks like a real message. The
-  work on this is in [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).
+* **Adverts:** MCRS limits how often it repeats those of one node.
+* **Junk messages are not solved.** To a repeater they look like real ones. The work on this is in
+  [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).
 
 Read this as a comparison, not as a prediction for a real mesh. The
 [simulated mesh](docs/src/simulated-mesh.md) page has all numbers and how to measure them yourself.
