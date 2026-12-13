@@ -5,6 +5,11 @@ use mcrs_repeater::app::{config::AppConfig, settings_block};
 
 /// The settings as the firmware holds them after reading `text` from an image.
 fn read(text: &str) -> Vec<String> {
+    // Only the ESP32 firmware has MQTT, and only the page's texts for it use it.
+    let text: String = text
+        .split_inclusive('\n')
+        .filter(|line| cfg!(feature = "mqtt") || !line.starts_with("mqtt."))
+        .collect();
     let block = settings_block::filled(text.as_bytes()).unwrap();
     let mut config = AppConfig::generated_defaults([7; 32]);
     config.apply_settings_block(&block).unwrap();
@@ -85,4 +90,44 @@ fn the_united_kingdom() {
             line.starts_with("region.default=nl") || line.starts_with("region.nl=")
         })
     );
+}
+
+#[test]
+fn a_heltec_v4_with_more_settings() {
+    let config = read(include_str!("setup-page/heltec-v4.conf"));
+    assert_has(
+        &config,
+        &[
+            "radio.tx_power_dbm=10",
+            "radio.fem.rxgain=false",
+            "wifi.telnet=true",
+            r"owner.info=Jan\nUtrecht",
+            "advert.interval=120",
+            "flood.advert.interval=0",
+            "lowvoltage.enabled=false",
+        ],
+    );
+    #[cfg(feature = "mqtt")]
+    assert_has(
+        &config,
+        &[
+            "mqtt.1.host=mqtts://mqtt.example.org:8883",
+            "mqtt.1.username=dak",
+            "mqtt.1.password=a=b #c",
+            "mqtt.1.iata=AMS",
+        ],
+    );
+}
+
+#[test]
+fn the_other_devices() {
+    let t096 = read(include_str!("setup-page/heltec-t096.conf"));
+    assert_has(&t096, &["radio.tx_power_dbm=9", "lowvoltage.enabled=false"]);
+    let solar = read(include_str!("setup-page/solar-p1.conf"));
+    assert_has(
+        &solar,
+        &["radio.tx_power_dbm=22", "lowvoltage.enabled=true"],
+    );
+    let xiao = read(include_str!("setup-page/xiao-nrf52840.conf"));
+    assert_has(&xiao, &["radio.tx_power_dbm=10", "radio.coding_rate=8"]);
 }

@@ -1,6 +1,11 @@
 // What the setup page does with the owner's answers, without any DOM code. The
 // settings text has the format of repeater/src/app/settings_block.rs.
 
+import { BOARDS, NRF_BOARDS } from './install.mjs';
+import { chipPower, DEFAULT_ANTENNA_DBI, DEFAULT_OUTPUT_DBM, outputRange } from './power.mjs';
+
+export const DEVICES = { ...BOARDS, ...NRF_BOARDS };
+
 /** Lengths in bytes of UTF-8, as repeater/src/app/config.rs and regions.rs have them. */
 export const LIMITS = {
   name: 31,
@@ -12,6 +17,7 @@ export const LIMITS = {
   wifiPassMax: 63,
   regionName: 30,
   regions: 32,
+  mqtt: 255,
 };
 
 export const PROFILE_FILES = ['defaults.conf', 'new-repeater.conf', 'uk.conf'];
@@ -33,7 +39,7 @@ export function countries(profiles) {
   const defaults = parseProfile(profiles['defaults.conf']);
   const uk = parseProfile(profiles['uk.conf']);
   delete uk.version;
-  const keys = [...new Set([...Object.keys(uk), 'radio.tx_power_dbm'])];
+  const keys = Object.keys(uk);
   const pick = (from) => Object.fromEntries(keys.map((key) => [key, from[key]]));
   const usual = parseProfile(profiles['new-repeater.conf']);
   delete usual.version;
@@ -49,7 +55,7 @@ export function describeRadio(settings) {
   const khz = settings['radio.bandwidth_hz'] / 1e3;
   return (
     `Radio: ${mhz} MHz, ${khz} kHz wide, spreading factor ${settings['radio.spreading_factor']}, ` +
-    `coding rate 4/${settings['radio.coding_rate']}, ${settings['radio.tx_power_dbm']} dBm, ` +
+    `coding rate 4/${settings['radio.coding_rate']}, ` +
     `sends at most ${settings['radio.duty_cycle_percent']}% of the time.`
   );
 }
@@ -215,6 +221,16 @@ export function describeRegions(regions) {
   return standard && standard !== '<null>' ? `${text} Its own adverts go to ${standard}.` : text;
 }
 
+/** What a device fills in, without the values the owner already changed. */
+export function defaultsFor(device, changed = new Set()) {
+  const all = {
+    power: String(DEFAULT_OUTPUT_DBM),
+    antenna: String(DEFAULT_ANTENNA_DBI),
+    lowVoltage: Boolean(DEVICES[device]?.solar),
+  };
+  return Object.fromEntries(Object.entries(all).filter(([field]) => !changed.has(field)));
+}
+
 /** `answers` as settings text, or what is wrong per field. */
 export function buildSettings(profiles, answers) {
   const country = countries(profiles)[answers.country];
@@ -248,8 +264,51 @@ export function buildSettings(profiles, answers) {
     values['identity.lon'] = lon;
   }
 
-  const { wifiSsid = '', wifiPass = '' } = answers;
-  if (wifiSsid || wifiPass) {
+  const board = Object.hasOwn(DEVICES, answers.device) ? DEVICES[answers.device] : undefined;
+  if (!board) errors.device = 'Choose your device.';
+  const esp = Object.hasOwn(BOARDS, answers.device);
+
+  const power = answers.power.trim();
+  const [least, most] = outputRange(board);
+  if (board && !wholeNumber(least, most)(power)) {
+    errors.power = `Fill in a whole number from ${least} to ${most}.`;
+  }
+  if (!/^-?\d{1,2}([.,]\d+)?$/.test(answers.antenna.trim())) errors.antenna = 'Fill in a number, such as 2 or 5.8.';
+
+  values['lowvoltage.enabled'] = String(Boolean(answers.lowVoltage));
+  if (board?.rxSwitch) values['radio.fem.rxgain'] = String(answers.rxAmplifier !== false);
+
+  const owner = (answers.owner ?? '').trim();
+  if (control.test(owner)) errors.owner = 'This must be one line. Use | to start a new line.';
+  else if (bytes(owner) > LIMITS.ownerInfo) errors.owner = tooLong(owner, LIMITS.ownerInfo);
+  if (owner) values['owner.info'] = owner;
+
+  for (const [field, key] of [['advert', 'advert.interval'], ['floodAdvert', 'flood.advert.interval']]) {
+    const value = (answers[field] ?? '').trim();
+    if (value && !wholeNumber(0, 0xffffffff)(value)) errors[field] = 'Fill in a whole number, or leave it empty.';
+    else if (value) values[key] = value;
+  }
+
+  // Only an ESP32 board has Wi-Fi.
+  const { wifiSsid = '', wifiPass = '', telnet = false } = esp ? answers : {};
+  const mqtt = ['mqttHost', 'mqttUser', 'mqttPass', 'mqttIata'].map((field) => [field, (esp && answers[field]) || '']);
+  const [host, user, pass, iata] = mqtt.map(([, value]) => value);
+  for (const [field, value] of mqtt) {
+    if (value !== value.trim() || control.test(value)) errors[field] = 'This may not start or end with a space.';
+    else if (bytes(value) > LIMITS.mqtt) errors[field] = tooLong(value, LIMITS.mqtt);
+  }
+  if (!host && (user || pass || iata)) errors.mqttHost = 'Give the address of the server too.';
+  else if (/[\s@]/.test(host)) errors.mqttHost = 'An address has no spaces and no @. Name and password go below.';
+  if (host) {
+    values['mqtt.1.host'] = host;
+    values['mqtt.1.username'] = user;
+    values['mqtt.1.password'] = pass;
+    if (iata) values['mqtt.1.iata'] = iata;
+  }
+  if (telnet) values['wifi.telnet'] = 'true';
+
+  if ((telnet || host) && !wifiSsid) errors.wifiSsid = 'Telnet and MQTT need Wi-Fi: give the name of your network.';
+  else if (wifiSsid || wifiPass) {
     if (!wifiSsid) errors.wifiSsid = 'Give the name of the Wi-Fi network too.';
     else if (wifiSsid !== wifiSsid.trim() || control.test(wifiSsid)) {
       errors.wifiSsid = 'A Wi-Fi name that starts or ends with a space does not work here.';
@@ -268,7 +327,16 @@ export function buildSettings(profiles, answers) {
   if (paste.errors.length) errors.paste = paste.errors.join('\n');
   if (Object.keys(errors).length) return { errors, paste };
 
-  const all = { version: '1', ...country.settings, ...paste.settings, ...values, ...regionsFor(country, paste) };
+  // A pasted `set tx` is the chip's own value, so it wins over the field.
+  const tx = paste.settings['radio.tx_power_dbm'] ?? String(chipPower(board, Number(power)));
+  const all = {
+    version: '1',
+    ...country.settings,
+    ...paste.settings,
+    ...values,
+    'radio.tx_power_dbm': tx,
+    ...regionsFor(country, paste),
+  };
   const text = Object.entries(all)
     .map(([key, value]) => `${key}=${escapeValue(value)}\n`)
     .join('');
@@ -284,9 +352,23 @@ function coordinate(value, limit, field, errors) {
   }
 }
 
+/** Why `image`, as `recognise` has it, is not for `device`, or `null`. */
+export function wrongFile(image, device) {
+  const esp = Object.hasOwn(BOARDS, device);
+  if (image.board ? image.board === device : image.esp === esp) return null;
+  const found = DEVICES[image.board]?.name;
+  const names = esp
+    ? `mcrs-${device}-<version>-merged.bin, or -upgrade.bin for an update over Wi-Fi`
+    : `mcrs-${device}-<version>.uf2 or -dfu-ota.zip`;
+  return (
+    `${found ? `This file is for a ${found}` : 'This file is for another kind of board'}, ` +
+    `but you chose a ${DEVICES[device].name}. You need ${names}. Or change the device above.`
+  );
+}
+
 /** What kind of image `file` is. Call after `readSettings` has accepted it. */
 export function recognise(file, fileName) {
-  const board = fileName.match(/heltec-v3|heltec-v4|heltec-wsl3|heltec-t096|rak4631|solar-p1|xiao-nrf52840/i);
+  const board = fileName.match(new RegExp(Object.keys(DEVICES).join('|'), 'i'));
   let kind;
   if (file[0] === 0xe9) {
     // A merged image has a partition table at 0x8000.
