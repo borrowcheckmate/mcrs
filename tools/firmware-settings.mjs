@@ -207,6 +207,7 @@ function openZip(file) {
   }
   return {
     data: bin.data,
+    dat: dat.data,
     save() {
       const changed = crc16(bin.data);
       init.setUint16(crcAt, changed, true);
@@ -214,6 +215,12 @@ function openZip(file) {
       return writeZip(file, entries);
     },
   };
+}
+
+/** The firmware and init packet of a DFU `.zip`, as a bootloader takes them. */
+export function readPackage(zip) {
+  const { data, dat } = openZip(new Uint8Array(zip).slice());
+  return { bin: data, dat };
 }
 
 /** The entries of a zip without compression, comments or extra fields. */
@@ -314,7 +321,7 @@ function crc32(bytes) {
 }
 
 /** CRC-16/CCITT-FALSE, as adafruit-nrfutil calculates it. */
-function crc16(bytes) {
+export function crc16(bytes) {
   let crc = 0xffff;
   for (const byte of bytes) {
     crc ^= byte << 8;

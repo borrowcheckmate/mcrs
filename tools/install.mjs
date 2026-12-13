@@ -1,6 +1,9 @@
-// The steps of installing a merged ESP32-S3 image over Web Serial, without any
-// DOM code. The library that talks to the chip is passed in, so that Node can
-// test the steps.
+// The steps of installing over Web Serial, without any DOM code: a merged
+// ESP32-S3 image, or an nRF52840 DFU package. What talks to an ESP32 is passed
+// in, so that Node can test the steps.
+
+import { DfuError, touch, transfer } from './dfu.mjs';
+import { readPackage } from './firmware-settings.mjs';
 
 /** Flash of the chip per board, as `--flash-size` in the Makefile. */
 export const BOARDS = {
@@ -8,6 +11,36 @@ export const BOARDS = {
   'heltec-v4': { name: 'Heltec V4', flashMB: 16 },
   'heltec-wsl3': { name: 'Heltec WSL3', flashMB: 8 },
 };
+
+export const NRF_BOARDS = {
+  rak4631: { name: 'RAK4631' },
+  'solar-p1': { name: 'Solar P1 or P1 Pro' },
+  'xiao-nrf52840': { name: 'XIAO nRF52840' },
+  'heltec-t096': { name: 'Heltec T096' },
+};
+
+// The boards that may be behind a USB vendor and product ID, by the board files
+// of board/, of the bootloaders and of the official firmware. A RAK4631 and the
+// official firmware of the T096 use the same, as do the Seeed boards.
+const RAK_OR_T096 = ['rak4631', 'heltec-t096'];
+const SEEED = ['solar-p1', 'xiao-nrf52840'];
+const USB_BOARDS = {
+  '239a:0029': RAK_OR_T096,
+  '239a:002a': RAK_OR_T096,
+  '239a:8029': RAK_OR_T096,
+  '239a:802a': RAK_OR_T096,
+  '239a:0071': ['heltec-t096'],
+  '239a:8071': ['heltec-t096'],
+  '2886:0044': SEEED,
+  '2886:0045': SEEED,
+  '2886:0059': SEEED,
+  '2886:8044': SEEED,
+  '2886:8045': SEEED,
+};
+
+// Where the settings of an nRF52840 board start (platform/nrf52840/memory.x),
+// less the lowest address an application starts at.
+export const NRF_IMAGE_MAX = 0xed000 - 0x26000;
 
 // Where `meshcore` in platform/esp32/partitions.csv starts. The settings and
 // the official firmware's files lie behind it, and a write must stay in front.
@@ -39,6 +72,17 @@ export const MESSAGES = {
     'What the board holds is not what was sent. Start again. If it happens again, use another ' +
     'cable or another USB port.',
   load: 'The part of this page that talks to the board could not be loaded. Reload the page and try again.',
+  'nrf-no-answer':
+    'The board did not answer and nothing was changed. It is probably not in update mode: press ' +
+    'its reset button twice, quickly, until a USB drive appears. Then try again and choose the ' +
+    'port of the board.',
+  'nrf-lost':
+    'The connection broke off, for example because the cable came loose. The repeater will not ' +
+    'run until an update is complete, but its update mode and settings are still there. Plug it ' +
+    'in again, press reset twice quickly, then try again and choose the port once more.',
+  'nrf-refused':
+    'The board got the whole file but did not restart, so it did not accept it. Press reset ' +
+    'twice quickly and try again. Check that the file is for this board.',
 };
 
 export class InstallError extends Error {
@@ -50,21 +94,87 @@ export class InstallError extends Error {
 
 /** Why `image`, as `recognise` in setup.mjs has it, can't be installed, or `null`. */
 export function refuse(image) {
-  if (!image.esp) return 'This file is not for an ESP32-S3 board.';
-  if (image.suffix !== '-merged') {
+  if (image.ext === 'uf2') return 'A .uf2 file is copied to the board instead.';
+  if (image.esp && image.suffix !== '-merged') {
     return (
       'This file is for an update over Wi-Fi and can not be installed over USB: it is only the ' +
       'program, without the start-up code that has to be at the start of the memory. ' +
       'For USB, choose the file that ends in -merged.bin.'
     );
   }
-  if (!BOARDS[image.board]) {
+  if (!(image.esp ? BOARDS : NRF_BOARDS)[image.board]) {
     return (
       'The file name does not say which board the file is for, so this page can not check it. ' +
       'To install over USB, keep the name the file was downloaded with.'
     );
   }
   return null;
+}
+
+async function choosePort(serial) {
+  try {
+    return await serial.requestPort();
+  } catch (error) {
+    throw new InstallError('no-port', undefined, error);
+  }
+}
+
+/** A port for `image`, which is refused if the port shows it is for another. */
+async function chooseNrfPort(serial, image) {
+  const reason = refuse(image);
+  if (reason) throw new InstallError('refused', reason);
+  const port = await choosePort(serial);
+  const { usbVendorId: vendor, usbProductId: product } = port.getInfo();
+  const id = [vendor, product].map((part) => part?.toString(16).padStart(4, '0')).join(':');
+  const boards = USB_BOARDS[id];
+  if (boards && !boards.includes(image.board)) {
+    const found = boards.map((board) => NRF_BOARDS[board].name).join(' or ');
+    throw new InstallError(
+      'wrong-board',
+      `The chosen port is of a ${found}, not of a ${NRF_BOARDS[image.board].name}. Nothing was written.`,
+    );
+  }
+  return port;
+}
+
+/** Asks a running board to restart into update mode. */
+export async function enterUpdateMode({ serial, image, sleep }) {
+  const port = await chooseNrfPort(serial, image);
+  try {
+    await touch(port, { sleep });
+  } catch (error) {
+    throw new InstallError('busy', undefined, error);
+  }
+}
+
+/**
+ * Sends the application of the DFU package in `image.bytes` to a board in
+ * update mode. The bootloader and the settings stay. `onProgress` as for
+ * `install`; `sleep` and `ackMs` are for tests.
+ */
+export async function installNrf({ serial, image, onProgress = () => {}, sleep, ackMs }) {
+  const port = await chooseNrfPort(serial, image);
+  const firmware = readPackage(image.bytes);
+  if (firmware.bin.length > NRF_IMAGE_MAX || firmware.bin.length % 4) {
+    throw new InstallError('refused', 'The firmware in this file has a size that no board takes. Nothing was written.');
+  }
+  onProgress('connect');
+  try {
+    await transfer(port, firmware, {
+      sleep,
+      ackMs,
+      onProgress: (sent, total) => {
+        // After the first message the board erases, which takes a while.
+        if (sent === 1) onProgress('erase');
+        else if (sent < total) onProgress('write', sent / total);
+        else onProgress('restart');
+      },
+    });
+  } catch (error) {
+    if (!(error instanceof DfuError)) throw new InstallError('busy', undefined, error);
+    const kind = { start: 'nrf-no-answer', transfer: 'nrf-lost', restart: 'nrf-refused' }[error.stage];
+    throw new InstallError(kind, undefined, error);
+  }
 }
 
 /**
@@ -84,12 +194,7 @@ export async function install({ serial, load, image, onProgress = () => {} }) {
   }
 
   // First, while the browser still counts the click as the user's.
-  let port;
-  try {
-    port = await serial.requestPort();
-  } catch (error) {
-    throw new InstallError('no-port', undefined, error);
-  }
+  const port = await choosePort(serial);
 
   let library;
   try {

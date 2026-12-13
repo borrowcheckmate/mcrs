@@ -1,10 +1,11 @@
 // The part of the setup page below a finished file: installing it over USB, or
 // how to do it by hand.
 
-import { install, BOARDS, refuse } from './install.mjs';
+import { BOARDS, enterUpdateMode, install, installNrf, NRF_BOARDS, refuse } from './install.mjs';
 
 const STEPS = {
   connect: 'Connecting to the board…',
+  erase: 'Preparing the board. Leave the cable in and this page open.',
   write: 'Writing. Leave the cable in and this page open.',
   verify: 'Checking what was written…',
   restart: 'Restarting the board…',
@@ -32,25 +33,16 @@ export function installPanel(locked) {
     status(STEPS[step], step === 'write' ? `${Math.floor(part * 100)}%` : '');
   }
 
-  async function start() {
+  /** Runs `action` with the page locked, and shows what went wrong. */
+  async function run(action) {
     $('usb-error').textContent = '';
+    $('usb-next').hidden = true;
     status('');
-    if (!$('usb-confirm').checked) {
-      $('usb-error').textContent = 'First check which board is connected and tick the box.';
-      $('usb-confirm').focus();
-      return;
-    }
-    const controls = [locked, $('usb-confirm'), $('usb-install')];
+    const controls = [locked, $('usb-confirm'), $('usb-touch'), $('usb-install')];
     for (const control of controls) control.inert = true;
     window.addEventListener('beforeunload', stay);
     try {
-      const { restarted } = await install({ serial: navigator.serial, load, image, onProgress });
-      status(
-        `Installed, and checked against the file. ${restarted ? 'The page restarted the board; if nothing happens, press RST once.' : 'Press RST once to start the board.'}`,
-      );
-      $('usb-next').hidden = false;
-      $('usb-install').textContent = 'Install on another board';
-      $('usb-confirm').checked = false;
+      await action();
     } catch (error) {
       status('');
       $('usb-error').textContent = error.message;
@@ -63,23 +55,56 @@ export function installPanel(locked) {
     }
   }
 
+  async function start() {
+    if (!$('usb-confirm').checked) {
+      $('usb-error').textContent = 'First check which board is connected and tick the box.';
+      $('usb-confirm').focus();
+      return;
+    }
+    await run(async () => {
+      const serial = navigator.serial;
+      if (image.esp) {
+        const { restarted } = await install({ serial, load, image, onProgress });
+        status(
+          `Installed, and checked against the file. ${restarted ? 'The page restarted the board; if nothing happens, press RST once.' : 'Press RST once to start the board.'}`,
+        );
+      } else {
+        await installNrf({ serial, image, onProgress });
+        status('Installed: the board took the file and restarted with it.');
+      }
+      $('usb-next').hidden = false;
+      $('usb-install').textContent = 'Install on another board';
+      $('usb-confirm').checked = false;
+    });
+  }
+
   $('usb-install').addEventListener('click', start);
+  $('usb-touch').addEventListener('click', () =>
+    run(async () => {
+      await enterUpdateMode({ serial: navigator.serial, image });
+      status('Asked the board to restart into update mode. Now click Install over USB and choose its new port.');
+    }),
+  );
 
   return (made, fileName) => {
     image = made;
-    const usb = made.esp && made.suffix === '-merged';
-    $('usb').hidden = !made.esp;
-    $('uf2').hidden = made.ext !== 'uf2';
-    $('ble').hidden = made.ext !== 'zip';
-    $('uf2-name').textContent = fileName;
-    $('uf2-button').textContent = made.board === 'solar-p1' ? 'RST button (not the power button)' : 'reset button';
-
-    const reason = made.esp ? refuse(made) : null;
+    const uf2 = made.ext === 'uf2';
+    const reason = uf2 ? null : refuse(made);
     const supported = 'serial' in navigator;
+    $('usb').hidden = uf2;
+    $('uf2').hidden = !uf2;
+    $('uf2-name').textContent = fileName;
+    const button = made.board === 'solar-p1' ? 'RST button (not the power button)' : 'reset button';
+    for (const name of document.querySelectorAll('.reset-name')) name.textContent = button;
+
     $('usb-why').textContent = reason ?? '';
-    $('usb-browser').hidden = !usb || Boolean(reason) || supported;
+    $('usb-browser').hidden = Boolean(reason) || supported;
     $('usb-go').hidden = Boolean(reason) || !supported;
-    $('usb-board').textContent = BOARDS[made.board]?.name ?? '';
+    $('usb-esp').hidden = !made.esp;
+    $('usb-nrf').hidden = made.esp;
+    $('usb-mode').hidden = made.esp;
+    $('ble').hidden = made.ext !== 'zip';
+    $('usb-board').textContent = (made.esp ? BOARDS : NRF_BOARDS)[made.board]?.name ?? '';
     $('usb-confirm').checked = false;
     $('usb-install').textContent = 'Install over USB';
     $('usb-next').hidden = true;

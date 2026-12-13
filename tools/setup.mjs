@@ -295,7 +295,7 @@ export function recognise(file, fileName) {
       ? { esp: true, suffix: '-merged', ext: 'bin', what: 'ESP32-S3 (Heltec), first install over USB' }
       : { esp: true, suffix: '-upgrade', ext: 'bin', what: 'ESP32-S3 (Heltec), update over Wi-Fi' };
   } else if (file[0] === 0x50) {
-    kind = { esp: false, suffix: '-dfu-ota', ext: 'zip', what: 'nRF52840, update over Bluetooth' };
+    kind = { esp: false, suffix: '-dfu-ota', ext: 'zip', what: 'nRF52840, update over USB or Bluetooth' };
   } else {
     kind = { esp: false, suffix: '', ext: 'uf2', what: 'nRF52840, install over USB' };
   }
