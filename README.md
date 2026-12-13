@@ -46,12 +46,8 @@ How many real messages reach the repeaters of a simulated village, with the offi
 
 * **Normal traffic:** both deliver practically everything.
 * **Replayed messages:** MCRS keeps working, while the official firmware loses a third or more.
-* **Busy traffic:** MCRS delivers more, because its packets are shorter: 185 ms against 233 ms. In
-  theory that allows 32 messages a minute instead of 26.
-* **The catch:** they are shorter because the signal that announces a packet is. The official
-  firmware makes it longer to be received more reliably, which the simulation can't show. With
-  the same length, MCRS delivers slightly less than the official firmware in busy traffic. We
-  still have to [test this on real radios](https://github.com/borrowcheckmate/mcrs/issues/47).
+* **Busy traffic:** MCRS delivers about 3 points less. We are
+  [looking into why](https://github.com/borrowcheckmate/mcrs/issues/47).
 * **Adverts:** MCRS limits how often it repeats those of one node.
 * **Junk messages are not solved.** To a repeater they look like real ones. The work on this is in
   [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).

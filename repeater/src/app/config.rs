@@ -910,9 +910,15 @@ pub(crate) fn format_scaled(value: u32, scale: u32, decimals: usize) -> String {
 }
 
 impl RadioConfig {
-    /// Preamble symbols before every packet, whatever the settings. Radios
-    /// send and expect this many, and the airtime includes them.
-    pub const PREAMBLE_LENGTH: u16 = 8;
+    /// Preamble symbols before every packet, as many as the official firmware
+    /// uses. Radios send and expect this many, and the airtime includes them.
+    pub fn preamble_length(self) -> u16 {
+        if self.spreading_factor.factor() <= 8 {
+            32
+        } else {
+            16
+        }
+    }
 
     /// Canonical `MHz,kHz,SF,CR`, as used by the CLI `radio` reply and the
     /// `radio` field of an MQTT status message.
@@ -939,7 +945,7 @@ impl RadioConfig {
             self.coding_rate,
             low_data_rate_optimize,
         );
-        let preamble_symbols_quarters = Self::PREAMBLE_LENGTH as u64 * 4 + 17;
+        let preamble_symbols_quarters = u64::from(self.preamble_length()) * 4 + 17;
         let preamble_us = div_ceil_u64(symbol_time_us * preamble_symbols_quarters, 4);
         let payload_us = payload_symbols as u64 * symbol_time_us;
 
@@ -3046,15 +3052,21 @@ mod tests {
         };
         let image = network_defaults(include_str!("../../../profiles/uk.conf"));
         assert_eq!(image.radio, radio);
-        // A 12.25-symbol preamble and 32 payload symbols of 4.096 ms each.
-        assert_eq!(radio.packet_airtime_ms(10), 182);
+        // A 36.25-symbol preamble and 32 payload symbols of 4.096 ms each.
+        assert_eq!(radio.packet_airtime_ms(10), 280);
+        // The official firmware shortens the preamble above spreading factor 8.
+        let slow = RadioConfig {
+            spreading_factor: SpreadingFactor::Sf9,
+            ..radio
+        };
+        assert_eq!((radio.preamble_length(), slow.preamble_length()), (32, 16));
         assert_eq!(
             RadioConfig {
                 coding_rate: CodingRate::Cr4_6,
                 ..radio
             }
             .packet_airtime_ms(10),
-            157
+            255
         );
 
         // Earlier firmware saved the bandwidth as typed, such as 7.8 kHz.

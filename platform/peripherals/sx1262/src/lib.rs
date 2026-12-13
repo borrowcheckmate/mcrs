@@ -303,7 +303,7 @@ where
             config.receive_frequency_hz,
         )?;
         let rx_packet_params = chip.create_packet_params(
-            RadioConfig::PREAMBLE_LENGTH,
+            config.preamble_length(),
             IMPLICIT_HEADER,
             MAX_PAYLOAD_LEN,
             CRC_ON,
@@ -324,7 +324,7 @@ where
             listening: false,
             receiving_until_ms: None,
             receive_timeout_ms: config.packet_airtime_ms(usize::from(MAX_PAYLOAD_LEN))
-                + u32::from(RadioConfig::PREAMBLE_LENGTH) * config.symbol_time_ms(),
+                + u32::from(config.preamble_length()) * config.symbol_time_ms(),
             // The pinned SX1262 driver scans eight symbols. Allow another
             // symbol for processing and 2 ms for radio startup.
             cad_duration_us: (9_000_000u64 << config.spreading_factor.factor())

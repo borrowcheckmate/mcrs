@@ -14,8 +14,8 @@ const SYMBOL_MS: f64 = 2.048;
 /// How much of a preamble a radio needs to notice a transmission, as in
 /// `SimRadio::channel_status`.
 const DETECT_MS: u64 = (4.0 * SYMBOL_MS) as u64;
-/// The shortest preamble on the channel, which is ours.
-const PREAMBLE_MS: u64 = (12.25 * SYMBOL_MS) as u64;
+/// The preamble of both firmwares.
+const PREAMBLE_MS: u64 = (36.25 * SYMBOL_MS) as u64;
 
 #[repr(C)]
 struct Node {
