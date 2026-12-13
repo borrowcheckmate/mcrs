@@ -2,6 +2,8 @@
 
 MCRS is a firmware for MeshCore repeaters: radios that pass messages on, so that they reach further. It works together with the official MeshCore firmware and apps.
 
+**[Set up a repeater](setup.md)**: fill in a form and get a firmware file with your settings in it.
+
 ![One message spreading through twelve simulated repeaters](mesh.svg)
 
 ## Boards
