@@ -9,14 +9,14 @@ This fork has no releases yet. Until then:
 1. Open the newest successful run of [Build Images](https://github.com/borrowcheckmate/mcrs/actions/workflows/build-images.yml?query=branch%3Adevelop+is%3Asuccess). You have to be signed in to GitHub.
 2. Download the artifact for your board and unpack it.
 
-To put your name, password and regions in the file before you install it, use the [setup page](setup.md).
+To put your name, password and regions in the file before you install it, use the [setup page](setup.md). In Chrome or Edge on a computer it can also install the `-merged.bin` and `-dfu-ota.zip` files over USB.
 
 | File | Use |
 | --- | --- |
 | `…-merged.bin` | First install on a Heltec V3, V4 or WSL3 |
 | `…-upgrade.bin` | Update one of those over Wi-Fi, or [switch from the official firmware](switch.md#through-the-official-update-page) over Wi-Fi |
 | `….uf2` | Install or update an nRF board over USB: RAK4631, Solar P1 and P1 Pro, XIAO nRF52840, T096 |
-| `…-dfu-ota.zip` | Update an nRF board over Bluetooth |
+| `…-dfu-ota.zip` | Install or update an nRF board over USB from the [setup page](setup.md), or update it over Bluetooth |
 
 Use only the file for your own board.
 

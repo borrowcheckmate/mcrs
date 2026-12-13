@@ -34,10 +34,7 @@ jobs:
           ! grep -E 'WARN|ERROR' build.log
 
       - name: Add the web pages
-        run: |
-          mkdir "$RUNNER_TEMP/book/tools"
-          cp tools/{setup,migrate-repeater}.html tools/{setup,firmware-settings}.mjs "$RUNNER_TEMP/book/tools"
-          cp -r profiles "$RUNNER_TEMP/book"
+        run: cp -r tools profiles "$RUNNER_TEMP/book"
 
       - name: Upload
         uses: actions/upload-pages-artifact@v4
