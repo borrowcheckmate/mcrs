@@ -60,6 +60,8 @@ Settings live in `profiles/defaults.conf`. A profile chosen at build time overri
 
 Every image has a block of 4124 bytes that a tool can fill with settings in the same format, without a build of its own. `settings_block.rs` describes its layout; it is empty as built. It wins from all of the above and from the settings of the official firmware, but not from stored ones. A repeater without stored settings applies it at the start and saves the result in full, so a later image with an empty block keeps it. Takeover applies it before saving, and `erase config` brings it back. A block that names a region replaces the regions of `new-repeater.conf`. A damaged block, or one with a wrong or unknown setting or a private key, is ignored as a whole and reported on the console at every start.
 
+`tools/firmware-settings.mjs` fills the block and reads it back, in the browser and in Node, without packages. It takes the released formats: the ESP32-S3 app and merged `.bin`, and the nRF52840 `.uf2` and DFU `.zip`. It corrects the checksums around the block, refuses damaged images and private keys, and returns a new image or an error.
+
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
 
 On ESP32, `store/partitions.rs` picks the place from the partition table. Our table has a partition for it. The official firmware's update page replaces only the app, so its table stays; then the slots go in its core dump partition, which neither our firmware nor a bootloader writes. Nothing older of ours is looked for there.
@@ -82,7 +84,7 @@ In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a share
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `unit-tests.yml` | PRs, `develop`, `main` | Tests, the simulated mesh page, and on PRs a comparison with the base branch |
+| `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool, the simulated mesh page, and on PRs a comparison with the base branch |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
 | `compare-official.yml` | Request | Compares with the official firmware on the simulated mesh |
 | `docs.yml` | PRs, `develop` | Builds the documentation in `docs/` with mdBook |
