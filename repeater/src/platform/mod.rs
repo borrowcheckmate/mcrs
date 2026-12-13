@@ -121,13 +121,8 @@ pub trait Platform {
     /// Boards without Wi-Fi report no connection.
     fn wifi_status(
         &self,
-    ) -> impl Future<
-        Output = Option<(
-            alloc::string::String,
-            Option<core::net::Ipv4Addr>,
-            Option<i32>,
-        )>,
-    > {
+    ) -> impl Future<Output = Option<(alloc::string::String, Option<core::net::Ipv4Addr>, Option<i32>)>>
+    {
         async { None }
     }
 }
