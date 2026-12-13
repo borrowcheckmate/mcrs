@@ -8,7 +8,7 @@
 
 ## Forgotten admin password
 
-Connect over USB, which needs no password, and run `set password <password>`. If `usb.console` was turned off this doesn't work; log in as an admin in another way, such as a device on the access list.
+Connect over USB, which needs no password, and run `set password <password>`. It can have at most 15 characters. If `usb.console` was turned off this doesn't work; log in as an admin in another way, such as a device on the access list.
 
 ## It came back as another node
 

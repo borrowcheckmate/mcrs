@@ -15,6 +15,8 @@ The CLI is privileged by default when accessed via USB serial port or Telnet. Me
 set password <password>
 ```
 
+The password can have at most 15 characters, because the MeshCore app can't send more. A letter with an accent counts as two.
+
 To view the currently stored configuration, when connected to the USB serial port CLI or Telnet interface:
 
 ```

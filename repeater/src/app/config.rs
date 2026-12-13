@@ -19,6 +19,9 @@ pub(super) const APP_CONFIG_KEY: &str = "app.conf";
 const APP_CONFIG_TEXT_VERSION: u8 = 1;
 const APP_CONFIG_MAX_LEN: usize = 4096;
 const MAX_REMOTE_PASSWORD_LEN: usize = 64;
+/// What the companion app can send at login: the official firmware's buffer is
+/// 16 bytes with a zero at the end, so it holds at most 15.
+const MAX_SENDABLE_PASSWORD_LEN: usize = 15;
 const MAX_WIFI_SSID_LEN: usize = 32;
 const MIN_WIFI_PASSWORD_LEN: usize = 8;
 const MAX_WIFI_PASSWORD_LEN: usize = 63;
@@ -790,8 +793,12 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn set_remote_cli_password(&mut self, password: &str) {
+    pub fn set_remote_cli_password(&mut self, password: &str) -> Result<(), ConfigError> {
+        if password.len() > MAX_SENDABLE_PASSWORD_LEN {
+            return Err(ConfigError::InvalidPassword);
+        }
         self.remote_cli_password = fit_password(password);
+        Ok(())
     }
 
     pub fn set_private_key(&mut self, private_key: PrivateKey) {
@@ -1949,6 +1956,7 @@ pub enum ConfigError {
     NoProfile,
     UnknownSetting,
     InvalidName,
+    InvalidPassword,
     InvalidAcl,
     InvalidLatitude,
     InvalidLongitude,
@@ -1979,6 +1987,9 @@ impl fmt::Display for ConfigError {
             ConfigError::UnknownSetting => f.write_str("unknown setting"),
             ConfigError::InvalidAcl => f.write_str("invalid ACL rule or config full"),
             ConfigError::InvalidName => f.write_str("invalid name"),
+            ConfigError::InvalidPassword => {
+                f.write_str("password too long (the app sends at most 15 bytes)")
+            }
             ConfigError::InvalidLatitude => f.write_str("invalid latitude"),
             ConfigError::InvalidLongitude => f.write_str("invalid longitude"),
             ConfigError::InvalidFrequency => f.write_str("invalid frequency"),
@@ -3300,6 +3311,44 @@ mod tests {
         assert_eq!(fit_owner_info(&("x".repeat(118) + "é")), "x".repeat(118));
         assert_eq!(fit_owner_info(&("x".repeat(117) + "é")).len(), 119);
         assert_eq!(fit_owner_info("Alice\0ignored"), "Alice");
+    }
+
+    #[test]
+    fn remote_password_is_refused_when_the_app_cannot_send_it() {
+        let mut config = AppConfig::generated_defaults([7; 32]);
+        // 15 bytes are accepted, whatever characters they are.
+        assert!(config.set_remote_cli_password(&"x".repeat(15)).is_ok());
+        assert_eq!(config.remote_cli_password(), "x".repeat(15).as_str());
+        assert!(config.set_remote_cli_password(&("é".repeat(7) + "x")).is_ok());
+        assert_eq!(config.remote_cli_password().len(), 15);
+        // 16 bytes are refused and change nothing; é counts as two bytes.
+        for too_long in ["x".repeat(16), "é".repeat(8), "é".repeat(7) + "xy"] {
+            assert_eq!(
+                config.set_remote_cli_password(&too_long),
+                Err(ConfigError::InvalidPassword),
+                "{too_long}"
+            );
+        }
+        assert_eq!(config.remote_cli_password().len(), 15);
+        // An empty password still falls back to the default one.
+        assert!(config.set_remote_cli_password("").is_ok());
+        assert_eq!(config.remote_cli_password(), identity::REMOTE_CLI_PASSWORD);
+    }
+
+    #[test]
+    fn a_stored_remote_password_longer_than_15_bytes_is_kept() {
+        let image = network_defaults("");
+        let long = "x".repeat(40);
+        let text = alloc::format!("remote.password={long}\n");
+        let stored = decode_config_text(text.as_bytes(), &image).unwrap();
+        assert_eq!(stored.remote_cli_password, long);
+        let saved = encode_config_text(&stored);
+        assert_eq!(
+            decode_config_text(&saved, &image)
+                .unwrap()
+                .remote_cli_password,
+            long
+        );
     }
 
     #[test]
