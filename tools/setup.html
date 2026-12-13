@@ -55,7 +55,11 @@
   .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); gap: 0 .6rem; }
   fieldset > .choice, details .choice { margin: .9rem 0 0; }
   .devices .choice { margin: 0 0 .6rem; }
-  summary { margin-top: 2rem; font-size: 1.35rem; font-weight: 650; cursor: pointer; }
+  summary { cursor: pointer; }
+  #more > summary { margin-top: 2rem; font-size: 1.35rem; font-weight: 650; }
+  #own > summary { margin-top: .9rem; font-weight: 600; }
+  #unpick { display: block; margin-top: .9rem; }
+  #release:not(:empty) { margin: 0 0 .8rem; }
   label { display: block; font-weight: 600; margin-bottom: .3rem; }
   label span, small, .note { color: var(--soft); font-weight: 400; font-size: .92rem; }
   small { display: block; margin-top: .35rem; }
@@ -126,9 +130,20 @@
 
   <fieldset>
     <legend><b>2</b> Firmware file</legend>
-    <label for="file">Choose the file for your board, or drop it here</label>
-    <input type="file" id="file" accept=".bin,.uf2,.zip" aria-describedby="file-note file-error">
-    <small><a href="https://borrowcheckmate.github.io/mcrs/install.html" target="_blank" rel="noopener noreferrer">Where to get this file (new tab)</a></small>
+    <p id="release" role="status" hidden></p>
+    <div class="pair" id="kinds" hidden>
+      <label class="choice"><input type="radio" name="kind" value="0" checked><span></span></label>
+      <label class="choice"><input type="radio" name="kind" value="1"><span></span></label>
+    </div>
+    <details id="own" open>
+      <summary hidden>Use a file I downloaded myself</summary>
+      <div class="field">
+        <label for="file">Choose the file for your board, or drop it here</label>
+        <input type="file" id="file" accept=".bin,.uf2,.zip" aria-describedby="file-note file-error">
+        <small><a href="https://borrowcheckmate.github.io/mcrs/install.html" target="_blank" rel="noopener noreferrer">Where to get this file (new tab)</a></small>
+        <button class="second" type="button" id="unpick" hidden>Use the file from this website instead</button>
+      </div>
+    </details>
     <p id="file-note" role="status"></p>
     <p class="error" id="file-error" role="alert"></p>
   </fieldset>
@@ -281,7 +296,10 @@
     </div>
   </details>
 
-  <button class="main" type="submit">Make the file and download it</button>
+  <button class="main" type="submit" id="make">Make the file and download it</button>
+  <p id="busy" role="status"></p>
+  <p class="error" id="download-error" role="alert"></p>
+  <button class="second" type="submit" id="retry" hidden>Try again</button>
   <p class="error" id="form-error" role="alert"></p>
 </form>
 
@@ -331,7 +349,7 @@
       <li>Press its <span class="reset-name"></span> twice, quickly. It shows up as a USB drive, which can take a few seconds.</li>
       <li>Copy <strong id="uf2-name"></strong> to that drive. The board restarts by itself.</li>
     </ol>
-    <p>To install from this page instead, choose the file that ends in -dfu-ota.zip.</p>
+    <p>To install from this page instead, choose the other kind of file in step 2, or one that ends in -dfu-ota.zip.</p>
   </div>
   <p><a href="https://borrowcheckmate.github.io/mcrs/install.html" target="_blank" rel="noopener noreferrer">How to install the file (new tab)</a></p>
 </section>

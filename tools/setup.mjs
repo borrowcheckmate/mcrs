@@ -1,7 +1,7 @@
 // What the setup page does with the owner's answers, without any DOM code. The
 // settings text has the format of repeater/src/app/settings_block.rs.
 
-import { BOARDS, NRF_BOARDS } from './install.mjs';
+import { boardOf, BOARDS, NRF_BOARDS } from './install.mjs';
 import { chipPower, DEFAULT_ANTENNA_DBI, DEFAULT_OUTPUT_DBM, outputRange } from './power.mjs';
 
 export const DEVICES = { ...BOARDS, ...NRF_BOARDS };
@@ -368,7 +368,6 @@ export function wrongFile(image, device) {
 
 /** What kind of image `file` is. Call after `readSettings` has accepted it. */
 export function recognise(file, fileName) {
-  const board = fileName.match(new RegExp(Object.keys(DEVICES).join('|'), 'i'));
   let kind;
   if (file[0] === 0xe9) {
     // A merged image has a partition table at 0x8000.
@@ -381,7 +380,7 @@ export function recognise(file, fileName) {
   } else {
     kind = { esp: false, suffix: '', ext: 'uf2', what: 'nRF52840, install over USB' };
   }
-  return { ...kind, board: board ? board[0].toLowerCase() : null };
+  return { ...kind, board: boardOf(fileName) };
 }
 
 /** A file name of safe characters only. */

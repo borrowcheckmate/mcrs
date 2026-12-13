@@ -29,6 +29,41 @@ export const NRF_BOARDS = {
   'heltec-t096': { name: 'Heltec T096', amplifierDb: 13 },
 };
 
+/** The board a file is for, going by its name, or `null`. */
+export function boardOf(fileName) {
+  const boards = Object.keys({ ...BOARDS, ...NRF_BOARDS }).join('|');
+  return fileName.match(new RegExp(boards, 'i'))?.[0].toLowerCase() ?? null;
+}
+
+// The newest images are published next to the page: firmware/index.json,
+// `{ "version": "…", "files": ["…"] }`, with the files beside it. By the end of
+// their names, the kind for a first install comes first.
+export const KINDS = { esp: ['-merged.bin', '-upgrade.bin'], nrf: ['-dfu-ota.zip', '.uf2'] };
+
+/** The published files, or `null` if there are none, as on a local server. */
+export async function loadIndex(fetch, url) {
+  try {
+    const response = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return null;
+    const { version, files } = await response.json();
+    if (typeof version !== 'string' || !Array.isArray(files)) return null;
+    // Names only: no path may lead somewhere else.
+    return { version, files: files.filter((name) => typeof name === 'string' && /^[\w.-]+$/.test(name)) };
+  } catch {
+    return null;
+  }
+}
+
+export function releaseFile(index, device, kind) {
+  return index?.files.find((name) => boardOf(name) === device && name.endsWith(kind)) ?? null;
+}
+
+export async function download(fetch, url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 // The boards that may be behind a USB vendor and product ID, by the board files
 // of board/, of the bootloaders and of the official firmware. A RAK4631 and the
 // official firmware of the T096 use the same, as do the Seeed boards.

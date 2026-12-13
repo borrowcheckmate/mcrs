@@ -2,7 +2,7 @@
 
 import { fillSettings, readSettings } from './firmware-settings.mjs';
 import { installPanel } from './install-ui.mjs';
-import { BOARDS } from './install.mjs';
+import { BOARDS, download, KINDS, loadIndex, releaseFile } from './install.mjs';
 import { describePower } from './power.mjs';
 import * as setup from './setup.mjs';
 
@@ -18,8 +18,15 @@ const TEXTS = [
 const CHECKS = ['lowVoltage', 'rxAmplifier', 'telnet'];
 /** The fields a device fills in that the owner changed by hand. */
 const changed = new Set();
+const FIRMWARE = new URL('../firmware/', import.meta.url);
+const KIND_TEXT = {
+  esp: ['First install, over USB', "Update over Wi-Fi, from the repeater's update page"],
+  nrf: ['Over USB from this page, or update over Bluetooth', 'A .uf2 file that you copy to the board'],
+};
+const fetched = new Map(); // Downloaded files by name, ready to use.
+let index; // The files published next to the page, if any.
 let profiles;
-let image; // The chosen file: its bytes and what it is.
+let image; // The file chosen by hand: its bytes and what it is.
 let unreadable = ''; // Why the chosen file could not be read.
 let chosen = 0;
 let url;
@@ -64,7 +71,34 @@ function pickDevice() {
   $('network').hidden = !esp;
   $('rx').hidden = !setup.DEVICES[device()]?.rxSwitch;
   setError('device');
+  // "Update over Wi-Fi" must not turn into ".uf2" with another kind of board.
+  if (device() && $('kinds').dataset.type !== deviceType()) {
+    $('kinds').dataset.type = deviceType();
+    form.elements.kind.value = '0';
+    $('kinds').querySelectorAll('span').forEach((span, i) => { span.textContent = KIND_TEXT[deviceType()][i]; });
+  }
   checkFile();
+}
+
+const deviceType = () => (Object.hasOwn(BOARDS, device()) ? 'esp' : 'nrf');
+const picked = () => $('file').files.length > 0;
+const wanted = () => releaseFile(index, device(), KINDS[deviceType()][form.elements.kind.value]);
+
+/** What step 2 says about the file from the website. */
+function showRelease() {
+  $('unpick').hidden = !index || !picked();
+  if (!index) return;
+  const name = wanted();
+  const own = picked();
+  $('kinds').hidden = own || !device();
+  let text = 'Choose your device first. The page then gets its firmware.';
+  if (own) text = 'Using your own file.';
+  else if (name) text = `Version ${index.version}: ${name}. It is downloaded when you make the file.`;
+  else if (device()) text = 'This website has no file for this choice. Choose a file yourself below.';
+  // Only on a change, so that a screen reader says it once.
+  if ($('release').textContent === text) return;
+  show('release', text);
+  if (!own && device() && !name) $('own').open = true;
 }
 
 function checkFile() {
@@ -81,6 +115,7 @@ function checkFile() {
 }
 
 function preview() {
+  showRelease();
   const name = [...$('name').value.trim()];
   show('sign', (name.length > 22 ? `${name.slice(0, 21).join('')}…` : name.join('')) || 'Your repeater');
   const picked = setup.countries(profiles)[country()];
@@ -140,10 +175,8 @@ async function choose() {
   }
 }
 
-async function make(event) {
-  event.preventDefault();
-  forget();
-  show('form-error', '');
+/** The settings text, or `null` after showing what is wrong. */
+function check() {
   const answers = { country: country(), device: device() };
   for (const id of TEXTS) answers[id] = $(id).value;
   for (const id of CHECKS) answers[id] = $(id).checked;
@@ -151,22 +184,75 @@ async function make(event) {
   for (const id of [...TEXTS, 'device']) if (id !== 'paste') setError(id, errors[id]);
   preview();
   checkFile();
-  if (!image) setError('file', unreadable || 'Choose the firmware file first.');
+  if (picked() ? !image : device() && !wanted()) setError('file', unreadable || 'Choose the firmware file first.');
   const bad = form.querySelector('[aria-invalid=true]');
-  if (bad) {
-    show('form-error', 'Something is not right yet. Look at the red text above.');
-    if ($('more').contains(bad)) $('more').open = true;
-    bad.focus();
-    return;
+  if (!bad) return text;
+  show('form-error', 'Something is not right yet. Look at the red text above.');
+  for (const part of [$('more'), $('own')]) if (part.contains(bad)) part.open = true;
+  bad.focus();
+  return null;
+}
+
+/** The file from the website, or `undefined` after saying why not. */
+async function getRelease(name) {
+  if (fetched.has(name)) return fetched.get(name);
+  $('make').disabled = true;
+  show('busy', `Downloading ${name}…`);
+  try {
+    const bytes = await download(fetch, new URL(name, FIRMWARE));
+    const file = { bytes, name, settings: await readSettings(bytes), ...setup.recognise(bytes, name) };
+    if (!name.endsWith(`${file.suffix}.${file.ext}`)) throw new Error('not what its name says');
+    fetched.set(name, file);
+    return file;
+  } catch {
+    show(
+      'download-error',
+      `${name} could not be downloaded. Check your internet connection and try again. ` +
+        'You can also download the file yourself and choose it under step 2.',
+    );
+    $('own').open = true;
+    $('retry').hidden = false;
+    $('retry').focus();
+  } finally {
+    $('make').disabled = false;
+    show('busy', '');
+  }
+}
+
+function clearProblems() {
+  show('form-error', '');
+  show('download-error', '');
+  $('retry').hidden = true;
+}
+
+async function make(event) {
+  event.preventDefault();
+  // Enter in a field submits, also while the button is off.
+  if ($('make').disabled) return;
+  forget();
+  clearProblems();
+  let text = check();
+  if (text === null) return;
+  let file = image;
+  if (!picked()) {
+    file = await getRelease(wanted());
+    if (!file) return;
+    // The form stays usable while downloading.
+    if (file.name !== wanted() || picked()) {
+      show('form-error', 'The choice of file changed while downloading. Press the button again.');
+      return;
+    }
+    text = check();
+    if (text === null) return;
   }
   try {
-    const filled = await fillSettings(image.bytes, text);
-    const name = setup.downloadName(image, $('name').value);
+    const filled = await fillSettings(file.bytes, text);
+    const name = setup.downloadName(file, $('name').value);
     url = URL.createObjectURL(new Blob([filled], { type: 'application/octet-stream' }));
     Object.assign($('again'), { href: url, download: name });
     $('again').click();
     show('done-name', `File name: ${name}`);
-    offerInstall({ ...image, bytes: filled }, name);
+    offerInstall({ ...file, bytes: filled }, name);
     $('done').hidden = false;
     $('done').focus();
   } catch (error) {
@@ -183,16 +269,29 @@ try {
     }),
   );
   profiles = Object.fromEntries(texts);
+  index = await loadIndex(fetch, new URL('index.json', FIRMWARE));
+  if (index) {
+    $('release').hidden = false;
+    $('own').open = false;
+    $('own').querySelector('summary').hidden = false;
+  }
   listDevices();
   show(
     'lowVoltage-text',
     `Low-voltage protection: sleep below ${profileDefault('lowvoltage.sleep')} V and wake above ` +
       `${profileDefault('lowvoltage.wake')} V. Only for a board that runs on a battery, such as with a solar panel.`,
   );
-  $('file').addEventListener('change', choose);
+  $('file').addEventListener('change', () => { choose(); preview(); });
+  $('unpick').addEventListener('click', () => {
+    $('file').value = '';
+    choose();
+    preview();
+    $('release').scrollIntoView({ block: 'nearest' });
+    $('own').querySelector('summary').focus();
+  });
   form.addEventListener('input', (event) => {
     forget();
-    show('form-error', '');
+    clearProblems();
     if (event.target.name === 'device') pickDevice();
     else if (Object.hasOwn(setup.defaultsFor(device()), event.target.id)) changed.add(event.target.id);
     preview();
