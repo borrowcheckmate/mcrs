@@ -3,7 +3,7 @@ use super::{SimPlatform, SimRadio, World, random_seed};
 use crate::console::SimConsole;
 use mcrs_repeater::{
     Repeater,
-    app::settings_block,
+    app::{config::AppConfig, settings_block},
     platform::{
         NoBattery, NoButton, NoDisplay, Storage,
         led::NoLed,
@@ -73,7 +73,16 @@ impl Storage for SimStorage {
         let Self::Saved(settings) = self else {
             return Err(storage::Error::NotFound);
         };
-        let settings = settings.as_bytes();
+        // Every setting, as a real repeater saves them: one that is missing gets
+        // the default of an old version. The identity comes from the platform.
+        let defaults = AppConfig::generated_defaults([0; 32]).export_config(false);
+        let mut saved: String = defaults
+            .lines()
+            .filter(|line| !line.starts_with("identity.") && !line.starts_with("node.name="))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        saved.push_str(settings);
+        let settings = saved.as_bytes();
         buffer[..settings.len()].copy_from_slice(settings);
         Ok(settings.len())
     }
