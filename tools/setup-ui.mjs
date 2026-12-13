@@ -20,6 +20,8 @@ const CHECKS = ['lowVoltage', 'rxAmplifier', 'telnet'];
 const changed = new Set();
 const FIRMWARE = new URL('../firmware/', import.meta.url);
 const INDEX = new URL('index.json', FIRMWARE);
+// Linked, not copied: the drawings are not ours. One commit, so they can't change.
+const PICTURES = 'https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@45a5257bf792b11a83f4c51c18d4f312addfb677/img/';
 const KIND_TEXT = {
   esp: ['First install, over USB', "Update over Wi-Fi, from the repeater's update page"],
   nrf: ['Over USB from this page, or update over Bluetooth', 'A .uf2 file that you copy to the board'],
@@ -45,18 +47,28 @@ function forget() {
   url = undefined;
 }
 
+/** A picture next to a name that says the same. It is gone when it can't be loaded. */
+function picture(name, className) {
+  const img = Object.assign(document.createElement('img'), {
+    className, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', src: `${PICTURES}${name}.svg`,
+  });
+  img.addEventListener('error', () => img.remove());
+  return img;
+}
+
 function listDevices() {
   const choices = Object.entries(setup.DEVICES).flatMap(([id, board]) =>
-    (board.models ?? [board.name]).map((name) => [id, name]),
+    (board.models ?? [board.name]).map((name) => [id, name, board.picture]),
   );
   choices.sort(([, a], [, b]) => a.localeCompare(b));
   $('devices').replaceChildren(
-    ...choices.map(([id, name], index) => {
+    ...choices.map(([id, name, drawing], index) => {
       const label = Object.assign(document.createElement('label'), { className: 'choice' });
       const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'device', value: id });
       // Where an error puts the focus.
       if (!index) input.id = 'device';
-      label.append(input, ` ${name}`);
+      const chip = Object.hasOwn(BOARDS, id) ? 'esp32' : 'nrf52';
+      label.append(input, picture(chip, 'chip'), name, picture(drawing, 'board'));
       return label;
     }),
   );

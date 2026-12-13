@@ -52,9 +52,8 @@
   legend b { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1rem; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0 1rem; }
   .field { padding-top: .9rem; }
-  .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); gap: 0 .6rem; }
+  .devices { border: 1px solid var(--line); border-radius: .8rem; }
   fieldset > .choice, details .choice { margin: .9rem 0 0; }
-  .devices .choice { margin: 0 0 .6rem; }
   summary { cursor: pointer; }
   #more > summary { margin-top: 2rem; font-size: 1.35rem; font-weight: 650; }
   #own > summary { margin-top: .9rem; font-weight: 600; }
@@ -72,6 +71,21 @@
   .choice { display: flex; align-items: center; gap: .7rem; margin: 0 0 .6rem; min-height: 3.4rem; padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .8rem; cursor: pointer; }
   .choice:has(:checked) { background: var(--chosen); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .choice input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+  .devices .choice { position: relative; margin: 0; min-height: 3rem; padding-block: .4rem; border: 0; border-radius: 0; }
+  .devices .choice + .choice { border-top: 1px solid var(--line); }
+  .devices .choice:first-child { border-radius: .75rem .75rem 0 0; }
+  .devices .choice:last-child { border-radius: 0 0 .75rem .75rem; }
+  .devices .choice:hover { background: var(--field); }
+  .devices .choice:has(:checked) { background: var(--chosen); }
+  .chip { flex: none; width: 1.5rem; height: 1.5rem; object-fit: contain; }
+  /* The drawings are made for a white background. */
+  .board { display: none; width: 7rem; height: 4rem; margin-left: auto; padding: .3rem; object-fit: contain; background: #fff; border-radius: .5rem; }
+  .choice:has(:checked) .board { display: block; }
+  @media (hover: hover) and (min-width: 34rem) {
+    .board { position: absolute; z-index: 1; right: .6rem; top: 50%; width: 15rem; height: 9rem; padding: .8rem; translate: 0 -50%; border: 1px solid var(--line); box-shadow: 0 .5rem 1.5rem #0004; pointer-events: none; }
+    .choice:has(:checked) .board { display: none; }
+    .choice:is(:hover, :has(:focus-visible)) .board { display: block; }
+  }
   #file-note:not(:empty), #regions:not(:empty) { margin: .8rem 0 0; padding: .7rem 1rem; border-radius: .5rem; background: var(--chosen); }
   .error, .warn { color: var(--bad); white-space: pre-line; margin: .35rem 0 0; font-size: .95rem; }
   [aria-invalid=true]:is(input, textarea) { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
@@ -118,13 +132,14 @@
 </header>
 <main>
 <p class="intro">Fill in this form and you get a firmware file with your settings in it, ready to install.</p>
-<p class="note">Everything happens on this computer. Nothing is sent or saved.</p>
+<p class="note">Everything happens on this computer. Your settings are not sent or saved.</p>
 <p id="loading">Loading… If this text stays, open the page through a web server, not as a file.</p>
 
 <form id="form" novalidate hidden autocomplete="off">
   <fieldset aria-describedby="device-error">
     <legend><b>1</b> Your device</legend>
     <div class="devices" id="devices"></div>
+    <small>The pictures come from the <a href="https://github.com/meshcore-dev/flasher.meshcore.io" target="_blank" rel="noopener noreferrer">MeshCore flasher (new tab)</a>, through jsDelivr.</small>
     <p class="error" id="device-error" role="alert"></p>
   </fieldset>
 
