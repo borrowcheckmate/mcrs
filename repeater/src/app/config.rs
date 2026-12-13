@@ -28,6 +28,13 @@ const MAX_WIFI_PASSWORD_LEN: usize = 63;
 const MAX_NODE_NAME_LEN: usize = 31;
 const MAX_OWNER_INFO_LEN: usize = 119;
 const UNPROVISIONED_CONFIG_TEXT: &[u8] = b"# MCRS app.conf\nversion=1\n";
+/// Versions up to 0.1.4 did not save what had its default. These are the ones
+/// that had another default then. Later versions save every setting.
+const UNSAVED_DEFAULTS: &str = "radio.spreading_factor=8
+radio.coding_rate=6
+path.hash.mode=2
+flood.advert.interval=0
+";
 const COORDINATE_SCALE: i32 = 1_000_000;
 const MIN_LATITUDE_MICRODEGREES: i32 = -90 * COORDINATE_SCALE;
 const MAX_LATITUDE_MICRODEGREES: i32 = 90 * COORDINATE_SCALE;
@@ -1221,12 +1228,12 @@ where
     let data = buffer.get(..len)?;
 
     // `erase config` leaves no settings, so the image's block applies again.
-    let filled = if data == UNPROVISIONED_CONFIG_TEXT {
+    let base = if data == UNPROVISIONED_CONFIG_TEXT {
         defaults.with_settings_block(block).ok().flatten()
     } else {
-        None
+        defaults.apply_profile_text(UNSAVED_DEFAULTS)
     };
-    let config = decode_config_text(data, filled.as_ref().unwrap_or(defaults))?;
+    let config = decode_config_text(data, base.as_ref().unwrap_or(defaults))?;
     let encoded = encode_config_text(&config);
     Some((config, data != encoded.as_slice()))
 }
