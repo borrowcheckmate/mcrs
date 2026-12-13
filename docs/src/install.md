@@ -11,7 +11,7 @@ To put your name, password and regions in the file before you install it, use th
 | File | Use |
 | --- | --- |
 | `…-merged.bin` | First install on a Heltec V3, V4 or WSL3 |
-| `…-upgrade.bin` | Update one of those over Wi-Fi, or [switch from the official firmware](switch.md#through-the-official-update-page) over Wi-Fi |
+| `…-upgrade.bin` | Update one of those over Wi-Fi, from the [setup page](setup.md) or the repeater's own page, or [switch from the official firmware](switch.md#through-the-official-update-page) over Wi-Fi |
 | `….uf2` | Install or update an nRF board over USB: RAK4631, Solar P1 and P1 Pro, XIAO nRF52840, T096 |
 | `…-dfu-ota.zip` | Install or update an nRF board over USB from the [setup page](setup.md), or update it over Bluetooth |
 
@@ -27,8 +27,10 @@ espflash write-bin 0x0 mcrs-heltec-v3-<version>-merged.bin
 
 This image only writes the first part of the memory, where the firmware goes. **Settings stay**: those of MCRS, or those of the official firmware, which MCRS then [takes over](switch.md). To update an MCRS repeater without USB, use the `-upgrade.bin` image:
 
-1. Run `ota start`. The repeater serves a page on your Wi-Fi network. Without Wi-Fi settings it makes its own network, with address `192.168.4.1`.
-2. Open that address in a browser and upload the `-upgrade.bin` file.
+1. Run `ota start`. The repeater serves a page on your Wi-Fi network, and answers with its address, such as `http://192.168.4.1/`. Without Wi-Fi settings it makes its own network, with address `192.168.4.1`.
+2. Send the `-upgrade.bin` file to that address. Either open the address in a browser and upload the file there, or let the [setup page](setup.md) send it: pick your device and the file for an update, and use "Update over Wi-Fi" below the finished file.
+
+Sending from the setup page works in Chrome or Edge on a computer, from version 142, after you choose "Allow" when the browser asks. It doesn't work in other browsers, or when the repeater runs an older MCRS: then use the repeater's own page. It has not been tried on a real board.
 
 ### Erase everything
 

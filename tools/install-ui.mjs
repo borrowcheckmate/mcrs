@@ -2,6 +2,7 @@
 // how to do it by hand.
 
 import { BOARDS, enterUpdateMode, install, installNrf, NRF_BOARDS, refuse } from './install.mjs';
+import { updateOverWifi } from './wifi-update.mjs';
 
 const STEPS = {
   connect: 'Connecting to the board…',
@@ -9,6 +10,14 @@ const STEPS = {
   write: 'Writing. Leave the cable in and this page open.',
   verify: 'Checking what was written…',
   restart: 'Restarting the board…',
+};
+
+const WIFI_STEPS = {
+  status: 'Asking the repeater which firmware it runs…',
+  firmware: '',
+  upload: 'Sending the file over Wi-Fi… Keep this page open.',
+  reboot: 'Asking the repeater to restart…',
+  done: 'The file was sent. The repeater restarts with the new firmware.',
 };
 
 // Downloaded only when someone installs.
@@ -109,6 +118,59 @@ export function installPanel(locked) {
     $('usb-install').textContent = 'Install over USB';
     $('usb-next').hidden = true;
     $('usb-error').textContent = '';
+    status('');
+  };
+}
+
+/**
+ * The "Update over Wi-Fi" part below a finished `-upgrade.bin` file: one button
+ * that sends the file to the repeater's own update page. `locked` can't be used
+ * while it is sent. Returns what shows the part for a new file.
+ */
+export function wifiPanel(locked) {
+  let file; // The file that was made: its bytes.
+
+  function status(text) {
+    // Only on a change, so that a screen reader says each step once.
+    if ($('wifi-status').textContent !== text) $('wifi-status').textContent = text;
+  }
+
+  /** Runs `action` with the page locked, and shows what went wrong. */
+  async function run(action) {
+    $('wifi-error').textContent = '';
+    status('');
+    const controls = [locked, $('wifi-send')];
+    for (const control of controls) control.inert = true;
+    window.addEventListener('beforeunload', stay);
+    try {
+      await action();
+    } catch (error) {
+      status('');
+      $('wifi-error').textContent = error.message;
+      $('wifi-send').textContent = 'Try again';
+    } finally {
+      for (const control of controls) control.inert = false;
+      window.removeEventListener('beforeunload', stay);
+    }
+  }
+
+  $('wifi-send').addEventListener('click', () =>
+    run(async () => {
+      await updateOverWifi({
+        fetch,
+        address: $('wifi-addr').value,
+        file,
+        onStep: (step, detail) => status(`${WIFI_STEPS[step]} ${detail ?? ''}`.trim()),
+      });
+    }),
+  );
+
+  return (made) => {
+    file = made.bytes;
+    $('wifi-update').hidden = !(made.esp && made.suffix === '-upgrade');
+    $('wifi-addr').value = '';
+    $('wifi-error').textContent = '';
+    $('wifi-send').textContent = 'Send the file over Wi-Fi';
     status('');
   };
 }

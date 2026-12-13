@@ -1,7 +1,7 @@
 // The DOM side of setup.html.
 
 import { fillSettings, readSettings } from './firmware-settings.mjs';
-import { installPanel } from './install-ui.mjs';
+import { installPanel, wifiPanel } from './install-ui.mjs';
 import { BOARDS, KINDS, loadIndex, publishedFile, releaseFile } from './install.mjs';
 import { describePower } from './power.mjs';
 import * as setup from './setup.mjs';
@@ -9,6 +9,7 @@ import * as setup from './setup.mjs';
 const $ = (id) => document.getElementById(id);
 const form = $('form');
 const offerInstall = installPanel(form);
+const offerWifi = wifiPanel(form);
 const country = () => form.elements.country.value;
 const device = () => form.elements.device?.value ?? '';
 const TEXTS = [
@@ -23,7 +24,7 @@ const INDEX = new URL('index.json', FIRMWARE);
 // Linked, not copied: the drawings are not ours. One commit, so they can't change.
 const PICTURES = 'https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@45a5257bf792b11a83f4c51c18d4f312addfb677/img/';
 const KIND_TEXT = {
-  esp: ['First install, over USB', "Update over Wi-Fi, from the repeater's update page"],
+  esp: ['First install, over USB', 'Update over Wi-Fi'],
   nrf: ['Over USB from this page, or update over Bluetooth', 'A .uf2 file that you copy to the board'],
 };
 const fetched = new Map(); // Downloaded files by name, ready to use.
@@ -275,6 +276,7 @@ async function make(event) {
     $('again').click();
     show('done-name', `File name: ${name}`);
     offerInstall({ ...file, bytes: filled }, name);
+    offerWifi({ ...file, bytes: filled });
     $('done').hidden = false;
     $('done').focus();
   } catch (error) {
