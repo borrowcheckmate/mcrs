@@ -27,7 +27,7 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 <path class="ours" d="M250 268h370.0q4 0 4 4v10q0 4 -4 4h-370.0z"/><text x="631.0" y="282">93.5%</text>
 <text x="20" y="327">Adverts of one node</text><text class="soft" x="20" y="344">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 310h330.8q4 0 4 4v10q0 4 -4 4h-330.8z"/><text x="591.8" y="324">83.7%</text>
-<path class="ours" d="M250 330h341.6q4 0 4 4v10q0 4 -4 4h-341.6z"/><text x="602.6" y="344">86.4%</text>
+<path class="ours" d="M250 330h389.6q4 0 4 4v10q0 4 -4 4h-389.6z"/><text x="650.6" y="344">98.4%</text>
 <text x="20" y="389">Junk messages</text><text class="soft" x="20" y="406">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 372h230.8q4 0 4 4v10q0 4 -4 4h-230.8z"/><text x="491.8" y="386">58.7%</text>
 <path class="ours" d="M250 392h252.8q4 0 4 4v10q0 4 -4 4h-252.8z"/><text x="513.8" y="406">64.2%</text>
