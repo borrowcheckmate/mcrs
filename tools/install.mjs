@@ -16,17 +16,17 @@ import { readPackage } from './firmware-settings.mjs';
 //
 // `rxSwitch`: has `radio.fem.rxgain`, as board/heltec_v4.rs, on the V4.3 only.
 export const BOARDS = {
-  'heltec-v3': { name: 'Heltec V3', flashMB: 8 },
-  'heltec-v4': { name: 'Heltec V4', flashMB: 16, amplifierDb: 12, rxSwitch: true },
-  'heltec-wsl3': { name: 'Heltec WSL3', flashMB: 8 },
+  'heltec-v3': { name: 'Heltec V3', picture: 'heltec_v3', flashMB: 8 },
+  'heltec-v4': { name: 'Heltec V4', picture: 'heltec_v4', flashMB: 16, amplifierDb: 12, rxSwitch: true },
+  'heltec-wsl3': { name: 'Heltec WSL3', picture: 'heltec_wsl3', flashMB: 8 },
 };
 
 // `models` share one file. `solar`: made to run on a battery and a panel.
 export const NRF_BOARDS = {
-  rak4631: { name: 'RAK4631' },
-  'solar-p1': { name: 'Solar P1 or P1 Pro', models: ['Solar P1', 'Solar P1 Pro'], solar: true },
-  'xiao-nrf52840': { name: 'XIAO nRF52840' },
-  'heltec-t096': { name: 'Heltec T096', amplifierDb: 13 },
+  rak4631: { name: 'RAK4631', picture: 'rak_4631' },
+  'solar-p1': { name: 'Solar P1 or P1 Pro', models: ['Solar P1', 'Solar P1 Pro'], picture: 'sensecap_solar', solar: true },
+  'xiao-nrf52840': { name: 'XIAO nRF52840', picture: 'xiao_nrf52' },
+  'heltec-t096': { name: 'Heltec T096', picture: 'heltec_t096', amplifierDb: 13 },
 };
 
 /** The board a file is for, going by its name, or `null`. */
