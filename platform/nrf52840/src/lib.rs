@@ -28,6 +28,11 @@ const MEMORY_PROFILE: MemoryProfile = MemoryProfile::new(HEAP_SIZE, 8, 16, 64, 2
 /// Will need changing if we ever use SoftDevice
 const DFU_MAGIC_OTA_RESET: u8 = 0xA8;
 
+/// The update mode with a USB drive and a serial port, and the one with only the
+/// port, which the official firmware starts after a 1200 baud touch.
+const DFU_MAGIC_UF2_RESET: u8 = 0x57;
+const DFU_MAGIC_SERIAL_ONLY_RESET: u8 = 0x4E;
+
 /// The services the nRF52840 provides.
 pub struct NrfPlatform {
     model: &'static str,
@@ -113,12 +118,20 @@ impl Platform for NrfPlatform {
             .write(|w| w.set_gpregret(DFU_MAGIC_OTA_RESET));
     }
 
+    fn start_ota_usb(&self) -> bool {
+        POWER
+            .gpregret()
+            .write(|w| w.set_gpregret(DFU_MAGIC_UF2_RESET));
+        true
+    }
+
     fn stop_ota(&self) {
         POWER.gpregret().write(|w| w.set_gpregret(0));
     }
 
     fn ota_status(&self) -> OtaStatus {
-        if POWER.gpregret().read().gpregret() == DFU_MAGIC_OTA_RESET {
+        let magic = POWER.gpregret().read().gpregret();
+        if magic == DFU_MAGIC_OTA_RESET || magic == DFU_MAGIC_UF2_RESET {
             OtaStatus::PendingBootloader
         } else {
             OtaStatus::Stopped

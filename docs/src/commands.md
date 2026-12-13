@@ -16,7 +16,8 @@ Run these over USB or Telnet, or log in from the MeshCore app with the admin pas
 | `clock sync` | Takes over the time of the app. Only works from the app, and only forward |
 | `export config` | Shows the settings without secrets, only over USB or Telnet. `export config all` includes the secrets |
 | `reboot` | Restarts |
-| `ota start`, `ota stop` | Starts or stops taking a [firmware update](install.md) |
+| `ota start`, `ota stop` | Starts or stops taking a [firmware update](install.md) over Bluetooth (nRF boards) or Wi-Fi |
+| `ota start usb` | Restarts an nRF board into the [update mode for USB](install.md#nrf-boards). Only over USB or Telnet |
 | `ota status` | How the update stands |
 | `hibernate <minutes>` | Sleeps for 1 to 44640 minutes. You can't reach it until then |
 | `erase config` | **Erases all settings and the private key,** and restarts as a new node |
