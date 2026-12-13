@@ -74,6 +74,12 @@
   .main:hover { filter: brightness(1.08); }
   #done { margin-top: 1.5rem; padding: 1.3rem 1.4rem .6rem; border-radius: .8rem; background: var(--chosen); }
   #done h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+  #done h3 { margin: 1.8rem 0 .5rem; font-size: 1.2rem; line-height: 1.2; }
+  #done .main { margin: .4rem 0 1rem; }
+  #done .choice { background: var(--page); }
+  .choice > span { color: inherit; font-size: 1rem; }
+  #done ol { padding-left: 1.3rem; }
+  progress { display: block; width: 100%; height: 1rem; accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -196,8 +202,37 @@
   <p id="done-name"></p>
   <p><a id="again">Download it again</a></p>
   <p><strong>Keep this file private.</strong> It holds your password. Delete it when you have installed it.</p>
-  <p>These settings only work on a repeater that has nothing saved by this firmware yet.
+  <p>If this already is a repeater, <a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/switch.md" target="_blank" rel="noopener noreferrer">make a backup first (new tab)</a>.
+    These settings only work on a repeater that has nothing saved by this firmware yet.
     A repeater that already runs MCRS keeps its own settings.</p>
+  <div id="usb" hidden>
+    <h3>Install over USB</h3>
+    <p id="usb-why"></p>
+    <p id="usb-browser">This browser can not install over USB. Chrome or Edge on a computer can.
+      Or install the downloaded file yourself, see below.</p>
+    <div id="usb-go">
+      <p>This replaces the firmware on the board. It does not erase the rest of its memory.
+        Installing from this page has not been tried on a real board yet.</p>
+      <p>The page can not tell for certain which board is connected, so check that yourself.</p>
+      <label class="choice"><input type="checkbox" id="usb-confirm"><span>The board I connect is a <strong id="usb-board"></strong></span></label>
+      <button class="main" type="button" id="usb-install">Install over USB</button>
+      <progress id="usb-bar" max="1" aria-label="Writing to the board" hidden></progress>
+      <p><span id="usb-status" role="status"></span> <span id="usb-percent" aria-hidden="true"></span></p>
+      <p class="error" id="usb-error" role="alert"></p>
+      <p id="usb-next" hidden>Next: log in to the repeater from the MeshCore app with your password, and check its name and regions.
+        <a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md#first-settings" target="_blank" rel="noopener noreferrer">First settings (new tab)</a></p>
+    </div>
+  </div>
+  <div id="uf2" hidden>
+    <h3>Install over USB</h3>
+    <ol>
+      <li>Connect the board to this computer with a USB cable that can carry data.</li>
+      <li>Press its <span id="uf2-button"></span> twice, quickly. It shows up as a USB drive, which can take a few seconds.</li>
+      <li>Copy <strong id="uf2-name"></strong> to that drive. The board restarts by itself.</li>
+    </ol>
+  </div>
+  <p id="ble" hidden>This file is for an update over Bluetooth, not for USB.
+    <a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md#nrf-boards" target="_blank" rel="noopener noreferrer">How to update over Bluetooth (new tab)</a></p>
   <p><a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md" target="_blank" rel="noopener noreferrer">How to install the file (new tab)</a></p>
 </section>
 </main>
@@ -205,9 +240,11 @@
 <script type="module">
   import { fillSettings, readSettings } from './firmware-settings.mjs';
   import * as setup from './setup.mjs';
+  import { installPanel } from './install-ui.mjs';
 
   const $ = (id) => document.getElementById(id);
   const form = $('form');
+  const offerInstall = installPanel(form);
   const country = () => form.elements.country.value;
   let profiles;
   let image; // The chosen file: its bytes and what it is.
@@ -304,6 +341,7 @@
       Object.assign($('again'), { href: url, download: name });
       $('again').click();
       show('done-name', `File name: ${name}`);
+      offerInstall({ ...image, bytes: filled }, name);
       $('done').hidden = false;
       $('done').focus();
     } catch (error) {
