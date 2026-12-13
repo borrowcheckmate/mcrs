@@ -32,7 +32,7 @@ pub struct FemGainSupport {
 /// A LoRa radio, which the repeater starts once it has loaded the radio
 /// settings. Whatever the settings, packets have MeshCore's format: an
 /// explicit header, a CRC, standard IQ, the private sync word and a preamble of
-/// [`RadioConfig::PREAMBLE_LENGTH`] symbols.
+/// [`RadioConfig::preamble_length`] symbols.
 pub trait Radio {
     fn fem_gain_support(&self) -> FemGainSupport {
         FemGainSupport::default()
