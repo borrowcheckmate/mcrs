@@ -117,7 +117,7 @@ const MULTI_ACK_SPACING_MS: u32 = 300;
 const OUTBOUND_MAX_ATTEMPTS: u8 = 5;
 const OUTBOUND_RETRY_DELAY_MIN_MS: u32 = 50;
 const OUTBOUND_RETRY_DELAY_MAX_MS: u32 = 500;
-const CAD_MAX_ATTEMPTS: usize = 16;
+const CAD_MAX_ATTEMPTS: usize = 64;
 const CAD_BUSY_BACKOFF_BASE_MS: u32 = 10;
 const OUTBOUND_MAX_QUEUE_AGE_MS: u64 = 120_000;
 const CAD_BUSY_BACKOFF_SYMBOLS: u32 = 4;
@@ -633,6 +633,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
                         .platform
                         .now_millis()
                         .saturating_add(OUTBOUND_MAX_QUEUE_AGE_MS),
+                    hops: queued_hops(&packet),
                     packet,
                     eligible_at_ms: self
                         .platform
@@ -667,6 +668,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             eligible_at_ms: self.platform.now_millis().saturating_add(delay_ms as u64),
             tx_attempts: 0,
             cad_attempts: 0,
+            hops: queued_hops(&packet),
             packet,
             dedup_signature,
             post_tx_action,
@@ -861,12 +863,25 @@ impl RateLimiter {
 struct QueuedTransmit {
     expires_at_ms: u64,
     eligible_at_ms: u64,
+    hops: usize,
     tx_attempts: u8,
     cad_attempts: usize,
     packet: Vec<u8>,
     dedup_signature: Option<[u8; 8]>,
     post_tx_action: Option<cli::PostReplyAction>,
     is_forward: bool,
+}
+
+/// How many hops a flood has made, and 0 for any other packet.
+fn queued_hops(packet: &[u8]) -> usize {
+    match Packet::decode(packet) {
+        Ok(Packet {
+            path: RoutePath::Normal(path),
+            route_type,
+            ..
+        }) if route_type.is_flood() => path.hop_count(),
+        _ => 0,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -938,6 +953,28 @@ impl SortedOutboundChannel {
     fn next_after_reset(&self) -> Option<NextOutbound> {
         self.changed.reset();
         self.next()
+    }
+
+    // Near its sender a flood still has the whole mesh to reach, so of the
+    // packets that may go now the fewest hops go first, as in the official firmware.
+    // Expired ones come before all, to be dropped instead of filling the queue.
+    fn promote(&self, now_ms: u64) {
+        self.queue.lock(|queue| {
+            let mut queue = queue.borrow_mut();
+            let Some(best) = queue
+                .iter()
+                .enumerate()
+                .filter(|(_, queued)| queued.eligible_at_ms <= now_ms)
+                .min_by_key(|(_, queued)| (queued.expires_at_ms > now_ms, queued.hops))
+                .map(|(index, _)| index)
+            else {
+                return;
+            };
+            if best > 0 {
+                let queued = queue.remove(best);
+                queue.insert(0, queued);
+            }
+        });
     }
 
     fn take_first(&self) -> Option<QueuedTransmit> {
@@ -1292,6 +1329,7 @@ where
         .with_config(|config| (config.duty_cycle_percent(), config.repeat_enabled()))
         .await;
     let now_ms = context.platform.now_millis();
+    context.outbound.promote(now_ms);
     let next = context.outbound.next()?;
     if now_ms >= next.expires_at_ms || (next.is_forward && !repeat_enabled) {
         if now_ms >= next.expires_at_ms {
@@ -1330,7 +1368,6 @@ where
             let delay_ms = cad_busy_backoff_ms(
                 radio_config.packet_airtime_ms(queued.packet.len()),
                 radio_config.symbol_time_ms(),
-                queued.cad_attempts,
                 context.platform.random_u32(),
             );
             queued.cad_attempts += 1;
@@ -1887,7 +1924,9 @@ fn flood_forwarding_delay_ms(
     let tier = u64::from(tier.min(10));
     let base_window_ms = u64::from((airtime_ms / 4).max(FORWARD_DELAY_JITTER_MS));
     let minimum_ms = base_window_ms * (10 - tier) / 10;
-    let window_ms = base_window_ms * (20 - tier) / 10;
+    // Wide, so that neighbours rarely send at the same time.
+    let valley_window_ms = base_window_ms.max(u64::from(airtime_ms) * 5 / 2);
+    let window_ms = (valley_window_ms * (10 - tier) + base_window_ms * tier) / 10;
     let jitter_ms = u64::from(forwarding_jitter_seed(signature, node_hash)) % (window_ms + 1);
     minimum_ms
         .saturating_add(jitter_ms)
@@ -1903,13 +1942,11 @@ fn forwarding_jitter_seed(signature: [u8; 8], node_hash: &[u8]) -> u32 {
     seed
 }
 
-fn cad_busy_backoff_ms(airtime_ms: u32, symbol_time_ms: u32, attempt: usize, random: u32) -> u32 {
+fn cad_busy_backoff_ms(airtime_ms: u32, symbol_time_ms: u32, random: u32) -> u32 {
     let minimum_ms =
         CAD_BUSY_BACKOFF_BASE_MS.max(symbol_time_ms.saturating_mul(CAD_BUSY_BACKOFF_SYMBOLS));
-    let lower_ms = minimum_ms.max(airtime_ms / 2);
-    let window_ms = airtime_ms
-        .max(minimum_ms)
-        .saturating_mul(1 << attempt.min(2));
+    let lower_ms = minimum_ms.max(airtime_ms / 4);
+    let window_ms = minimum_ms.max(airtime_ms / 2);
     let jitter_ms = ((u64::from(random) * (u64::from(window_ms) + 1)) >> 32) as u32;
     lower_ms.saturating_add(jitter_ms)
 }
@@ -2243,10 +2280,11 @@ mod tests {
         assert_eq!(flood.load(Ordering::Relaxed), 2);
     }
 
-    fn queued(eligible_at_ms: u64) -> QueuedTransmit {
+    fn queued(eligible_at_ms: u64, hops: usize) -> QueuedTransmit {
         QueuedTransmit {
             expires_at_ms: OUTBOUND_MAX_QUEUE_AGE_MS,
             eligible_at_ms,
+            hops,
             tx_attempts: 0,
             cad_attempts: 0,
             packet: Vec::new(),
@@ -2257,37 +2295,37 @@ mod tests {
     }
 
     #[test]
-    fn cad_backoff_uses_full_windows_and_caps_growth() {
-        for (attempt, upper_ms) in [
-            (0, 1200),
-            (1, 2000),
-            (2, 3600),
-            (15, 3600),
-            (usize::MAX, 3600),
-        ] {
-            assert_eq!(cad_busy_backoff_ms(800, 5, attempt, 0), 400);
-            assert_eq!(cad_busy_backoff_ms(800, 5, attempt, u32::MAX), upper_ms);
-            let midpoint = cad_busy_backoff_ms(800, 5, attempt, u32::MAX / 2);
-            assert!(
-                midpoint > 655,
-                "randomness must extend beyond a payload byte"
+    fn cad_backoff_uses_full_windows_without_growth() {
+        for airtime in [0u32, 1, 400, 800, u32::MAX] {
+            let minimum = CAD_BUSY_BACKOFF_BASE_MS.max(5 * CAD_BUSY_BACKOFF_SYMBOLS);
+            let lower = minimum.max(airtime / 4);
+            let window = minimum.max(airtime / 2);
+            assert_eq!(cad_busy_backoff_ms(airtime, 5, 0), lower);
+            assert_eq!(
+                cad_busy_backoff_ms(airtime, 5, u32::MAX),
+                lower.saturating_add(window)
             );
-            assert!(midpoint < upper_ms);
+            let midpoint = cad_busy_backoff_ms(airtime, 5, u32::MAX / 2);
+            assert!(midpoint > lower, "randomness must span the whole window");
+            assert!(midpoint < lower.saturating_add(window));
         }
-        assert_eq!(cad_busy_backoff_ms(0, 5, 0, 0), 20);
-        assert_eq!(cad_busy_backoff_ms(0, 5, 0, u32::MAX), 40);
+        assert_eq!(cad_busy_backoff_ms(0, 5, 0), 20);
+        assert_eq!(cad_busy_backoff_ms(0, 5, u32::MAX), 40);
     }
 
     #[test]
     fn flood_windows_are_bounded_and_node_specific() {
         for airtime in [0u32, 1, 400, 480, 484, 801, u32::MAX] {
             for tier in 0..=10 {
-                let window = u64::from((airtime / 4).max(120));
-                let minimum = (window * (10 - u64::from(tier)) / 10) as u32;
-                let maximum = minimum + (window * (20 - u64::from(tier)) / 10) as u32;
+                let rank = u64::from(tier);
+                let hilltop = u64::from((airtime / 4).max(120));
+                let valley = hilltop.max(u64::from(airtime) * 5 / 2);
+                let minimum = hilltop * (10 - rank) / 10;
+                let window = (valley * (10 - rank) + hilltop * rank) / 10;
+                let maximum = (minimum + window).min(u64::from(u32::MAX));
                 for node in 0..100u8 {
                     let delay = flood_forwarding_delay_ms([7; 8], &[node], airtime, tier);
-                    assert!((minimum..=maximum).contains(&delay));
+                    assert!((minimum..=maximum).contains(&u64::from(delay)));
                 }
             }
         }
@@ -2295,7 +2333,7 @@ mod tests {
             let hilltop = flood_forwarding_delay_ms([7; 8], &[node], 800, 10);
             let valley = flood_forwarding_delay_ms([7; 8], &[node], 800, 0);
             assert!((0..=200).contains(&hilltop));
-            assert!((200..=600).contains(&valley));
+            assert!((200..=2200).contains(&valley));
             assert!(hilltop <= valley);
         }
         assert_ne!(
@@ -2306,6 +2344,9 @@ mod tests {
             flood_forwarding_delay_ms([7; 8], &[1], 400, 255),
             flood_forwarding_delay_ms([7; 8], &[1], 400, 10)
         );
+        // Neighbours of a valley spread over more than the airtime.
+        let delays = (0..100u8).map(|node| flood_forwarding_delay_ms([7; 8], &[node], 800, 0));
+        assert!(delays.clone().max().unwrap() - delays.min().unwrap() > 1600);
         let _ = flood_forwarding_delay_ms([7; 8], &[1], u32::MAX, 0);
     }
 
@@ -2346,7 +2387,7 @@ mod tests {
     #[test]
     fn cad_deferral_preserves_packet_and_capacity_and_allows_other_traffic() {
         let channel = SortedOutboundChannel::new(2);
-        let mut packet = queued(100);
+        let mut packet = queued(100, 0);
         packet.packet = alloc::vec![1, 2, 3];
         packet.dedup_signature = Some([7; 8]);
         packet.is_forward = true;
@@ -2355,10 +2396,10 @@ mod tests {
         channel.try_send(packet).unwrap();
         let current = channel.take_first().unwrap();
         // Another producer may fill the remaining slot while CAD is running.
-        channel.try_send(queued(200)).unwrap();
+        channel.try_send(queued(200, 0)).unwrap();
         channel.defer_current(current, 300);
         assert_eq!(channel.len(), 2);
-        assert!(channel.try_send(queued(150)).is_err());
+        assert!(channel.try_send(queued(150, 0)).is_err());
         assert_eq!(channel.next().unwrap().eligible_at_ms, 200);
         channel.take_first().unwrap();
         channel.complete_current();
@@ -2377,20 +2418,101 @@ mod tests {
     #[test]
     fn sorted_outbound_channel_orders_and_bounds_all_retained_packets() {
         let channel = SortedOutboundChannel::new(2);
-        assert!(channel.try_send(queued(200)).is_ok());
-        assert!(channel.try_send(queued(100)).is_ok());
+        assert!(channel.try_send(queued(200, 0)).is_ok());
+        assert!(channel.try_send(queued(100, 0)).is_ok());
         assert_eq!(channel.len(), 2);
         assert_eq!(channel.next().map(|next| next.eligible_at_ms), Some(100));
-        assert!(channel.try_send(queued(50)).is_err());
+        assert!(channel.try_send(queued(50, 0)).is_err());
 
         let current = channel.take_first().expect("earliest packet");
         assert_eq!(current.eligible_at_ms, 100);
         assert_eq!(channel.len(), 2);
-        assert!(channel.try_send(queued(50)).is_err());
+        assert!(channel.try_send(queued(50, 0)).is_err());
 
         channel.complete_current();
         assert_eq!(channel.len(), 1);
-        assert!(channel.try_send(queued(50)).is_ok());
+        assert!(channel.try_send(queued(50, 0)).is_ok());
         assert_eq!(channel.next().map(|next| next.eligible_at_ms), Some(50));
+    }
+
+    #[test]
+    fn queued_hops_counts_the_hops_of_a_flood_only() {
+        let mut packet = ack_packet(1, 4, None);
+        packet.route_type = RouteType::Flood;
+        packet.path =
+            RoutePath::Normal(Path::new(HashSize::One, alloc::vec![0x11, 0x22, 0x33]).unwrap());
+        assert_eq!(queued_hops(&packet.encode().unwrap()), 3);
+        packet.path = RoutePath::Normal(Path::empty());
+        assert_eq!(queued_hops(&packet.encode().unwrap()), 0);
+        packet.route_type = RouteType::Direct;
+        packet.path =
+            RoutePath::Normal(Path::new(HashSize::One, alloc::vec![0x11, 0x22, 0x33]).unwrap());
+        assert_eq!(queued_hops(&packet.encode().unwrap()), 0);
+        assert_eq!(queued_hops(&[]), 0);
+    }
+
+    #[test]
+    fn promote_sends_the_eligible_packet_with_the_fewest_hops_first() {
+        let channel = SortedOutboundChannel::new(4);
+        channel.try_send(queued(100, 3)).unwrap();
+        channel.try_send(queued(50, 1)).unwrap();
+        channel.try_send(queued(10, 2)).unwrap();
+        channel.promote(100);
+        assert_eq!(channel.next().unwrap().eligible_at_ms, 50);
+        let taken = channel.take_first().unwrap();
+        assert_eq!(taken.hops, 1);
+        assert_eq!(taken.eligible_at_ms, 50);
+        channel.complete_current();
+    }
+
+    #[test]
+    fn promote_never_lets_a_packet_that_is_not_eligible_yet_overtake() {
+        let channel = SortedOutboundChannel::new(2);
+        channel.try_send(queued(10, 5)).unwrap();
+        channel.try_send(queued(500, 0)).unwrap();
+        channel.promote(100);
+        let taken = channel.take_first().unwrap();
+        assert_eq!(taken.eligible_at_ms, 10);
+        assert_eq!(taken.hops, 5);
+        channel.complete_current();
+    }
+
+    #[test]
+    fn promote_keeps_equal_hops_in_their_order() {
+        let channel = SortedOutboundChannel::new(3);
+        channel.try_send(queued(10, 2)).unwrap();
+        channel.try_send(queued(20, 2)).unwrap();
+        channel.try_send(queued(30, 2)).unwrap();
+        channel.promote(100);
+        assert_eq!(channel.take_first().unwrap().eligible_at_ms, 10);
+        channel.complete_current();
+        channel.promote(100);
+        assert_eq!(channel.take_first().unwrap().eligible_at_ms, 20);
+        channel.complete_current();
+        channel.promote(100);
+        assert_eq!(channel.take_first().unwrap().eligible_at_ms, 30);
+        channel.complete_current();
+    }
+
+    #[test]
+    fn promote_keeps_later_packets_in_order_and_puts_expired_ones_first() {
+        let channel = SortedOutboundChannel::new(3);
+        channel.try_send(queued(30, 2)).unwrap();
+        channel.try_send(queued(60, 1)).unwrap();
+        channel.promote(100);
+        channel.try_send(queued(500, 0)).unwrap();
+        let order = |now_ms| {
+            channel.promote(now_ms);
+            let taken = channel.take_first().unwrap();
+            channel.complete_current();
+            taken.eligible_at_ms
+        };
+        assert_eq!(order(100), 60);
+        let mut fresh = queued(200, 0);
+        fresh.expires_at_ms *= 2;
+        channel.try_send(fresh).unwrap();
+        assert_eq!(order(OUTBOUND_MAX_QUEUE_AGE_MS), 500);
+        assert_eq!(order(OUTBOUND_MAX_QUEUE_AGE_MS), 30);
+        assert_eq!(order(OUTBOUND_MAX_QUEUE_AGE_MS), 200);
     }
 }

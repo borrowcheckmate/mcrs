@@ -54,8 +54,8 @@ Other modules in `app/`:
 1. `radio_loop` receives it and puts it in the inbound queue.
 2. `handler_loop` decodes it and answers it if it is for this node.
 3. The forwarding rules drop it or accept it: seen before, hop limits, regions, loops, own floods, advert signatures and how often its node advertises.
-4. An accepted packet goes into the outbound queue with a random delay.
-5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear.
+4. An accepted packet goes into the outbound queue with a random delay. For a flood that is up to about 2.75 times its airtime, and less with a higher `tier`.
+5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear. Of the packets whose delay has passed, the one with the fewest hops goes first.
 
 Settings live in `profiles/defaults.conf`. A profile chosen at build time overrides them, and stored settings override both. Without a profile, a repeater that has no stored settings also gets the regions in `profiles/new-repeater.conf`.
 
