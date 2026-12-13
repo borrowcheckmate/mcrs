@@ -13,7 +13,7 @@ This fork has no releases yet. Until then:
 | --- | --- |
 | `…-merged.bin` | First install on a Heltec V3, V4 or WSL3 |
 | `…-upgrade.bin` | Update one of those over Wi-Fi, or [switch from the official firmware](switch.md#through-the-official-update-page) over Wi-Fi |
-| `….uf2` | Install or update an nRF board over USB: RAK4631, Solar P1, XIAO nRF52840, T096 |
+| `….uf2` | Install or update an nRF board over USB: RAK4631, Solar P1 and P1 Pro, XIAO nRF52840, T096 |
 | `…-dfu-ota.zip` | Update an nRF board over Bluetooth |
 
 Use only the file for your own board.

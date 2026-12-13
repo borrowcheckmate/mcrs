@@ -61,6 +61,9 @@ async fn main(_spawner: embassy_executor::Spawner) -> ! {
     let mut reset = Output::new(p.P0_28, Level::Low, OutputDrive::Standard);
     let mut rx_enable = Output::new(p.P0_05, Level::Low, OutputDrive::Standard);
 
+    // The P1 Pro has a GPS, which nothing here uses. Held off, as it would drain the battery.
+    let _gps_enable = Output::new(p.P1_05, Level::Low, OutputDrive::Standard);
+
     let mut battery = NrfBattery::new(
         p.SAADC,
         Irqs,
