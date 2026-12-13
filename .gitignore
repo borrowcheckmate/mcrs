@@ -2,6 +2,7 @@
 *.html
 !/tools/migrate-repeater.html
 !/tools/mesh-viewer.html
+!/tools/setup.html
 .DS_Store
 /dist
 /fuzz/artifacts
