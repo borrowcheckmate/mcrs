@@ -874,10 +874,7 @@ async fn handle_command<P: Platform, S: Storage>(
         let output = if request.privilege.is_privileged() {
             match context
                 .update_config_preserving_remote_session(
-                    |config| {
-                        config.set_remote_cli_password(password);
-                        Ok(())
-                    },
+                    |config| config.set_remote_cli_password(password),
                     request.remote_sender,
                 )
                 .await
@@ -1490,10 +1487,7 @@ async fn handle_set_command<P: Platform, S: Storage>(
     if let Some(password) = config.strip_prefix("password ").map(str::trim) {
         return match context
             .update_config_preserving_remote_session(
-                |config| {
-                    config.set_remote_cli_password(password);
-                    Ok(())
-                },
+                |config| config.set_remote_cli_password(password),
                 request.remote_sender,
             )
             .await
@@ -2704,6 +2698,52 @@ mod tests {
             .unwrap();
         assert!(reply.text.starts_with("Error"), "{}", reply.text);
         assert!(reply.text.contains("lost at reboot"), "{}", reply.text);
+    }
+
+    #[test]
+    fn password_commands_refuse_what_the_app_cannot_send() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        use crate::platform::storage::Error;
+        struct Saves;
+        impl crate::platform::Storage for Saves {
+            fn read(&mut self, _: &str, _: &mut [u8]) -> Result<usize, Error> {
+                Err(Error::NotFound)
+            }
+            fn write_atomic(&mut self, _: &str, _: &[u8]) -> Result<(), Error> {
+                Ok(())
+            }
+        }
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, Saves);
+        let mut cli = super::Cli::new();
+        let mut run = |line: &str| {
+            line.as_bytes()
+                .iter()
+                .find_map(|byte| ready(cli.accept_byte(*byte, &context)))
+                .unwrap()
+                .text
+        };
+        // 15 bytes are accepted by both commands.
+        assert_eq!(
+            run("password abcdefghijklmno\r\n"),
+            "Password now: abcdefghijklmno"
+        );
+        assert_eq!(run("set password abcdefghijklmno\r\n"), "OK");
+        // 16 bytes are refused by both, and the old password stays.
+        for command in [
+            "password abcdefghijklmnop\r\n",
+            "set password abcdefghijklmnop\r\n",
+        ] {
+            let reply = run(command);
+            assert!(reply.starts_with("Error: "), "{command}: {reply}");
+            assert!(reply.contains("15 bytes"), "{command}: {reply}");
+        }
+        assert_eq!(run("get password\r\n"), "> abcdefghijklmno");
+        // A letter with an accent counts as two bytes.
+        let reply = run("password éééééééé\r\n");
+        assert!(reply.starts_with("Error: "), "{reply}");
+        assert_eq!(run("set password éééééééx\r\n"), "OK");
+        assert_eq!(run("get password\r\n"), "> éééééééx");
     }
 
     #[test]
