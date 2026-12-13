@@ -89,5 +89,6 @@ In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a share
 | `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool and setup page, the simulated mesh page, and on PRs a comparison with the base branch |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
 | `compare-official.yml` | Request | Compares with the official firmware on the simulated mesh |
-| `docs.yml` | PRs, `develop` | Builds the website: the documentation in `docs/` with mdBook, the setup page and the migration page. Publishes it on GitHub Pages from `develop` |
+| `docs.yml` | PRs, `develop` | Builds the website: the documentation in `docs/` with mdBook, the setup page, the migration page and the images of the pre-release `development`, named in `firmware/index.json`. Publishes it on GitHub Pages from `develop` |
 | `build-images.yml` | `develop`, version tags | Builds firmware images for every board |
+| `development-build.yml` | After `build-images.yml` on `develop` | Puts those images in the pre-release `development`, in place of the previous ones, and starts `docs.yml` |

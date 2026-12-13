@@ -39,6 +39,19 @@ jobs:
           cp tools/{setup,migrate-repeater}.html tools/{setup,firmware-settings}.mjs "$RUNNER_TEMP/book/tools"
           cp -r profiles "$RUNNER_TEMP/book"
 
+      # A web page can't read the files of a release, only those of its own site.
+      - name: Add the firmware of the development build
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir "$RUNNER_TEMP/book/firmware"
+          cd "$RUNNER_TEMP/book/firmware"
+          version="$(gh release view development --json name --jq '.name | split(" ") | last')"
+          gh release download development --pattern "mcrs-*-$version*"
+          jq -n --arg version "$version" '{$version, files: $ARGS.positional}' --args mcrs-* > index.json
+
       - name: Upload
         uses: actions/upload-pages-artifact@v4
         with:

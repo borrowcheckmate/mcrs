@@ -1,0 +1,64 @@
+name: Development Build
+
+# Not part of build-images.yml: other repositories can call that one, and would
+# then have to allow it to write.
+on:
+  workflow_run:
+    workflows: [Build Images]
+    types: [completed]
+    branches: [develop]
+
+permissions: {}
+
+# Not cancelled halfway, as that would leave files of two versions.
+concurrency:
+  group: development-build
+
+jobs:
+  publish:
+    name: Publish
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # Read the images, and start the website's workflow.
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+      TAG: development
+    steps:
+      - name: Download the images
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: images
+          merge-multiple: true
+
+      # The title names the version that is complete. It changes after the new
+      # files are there and before the old ones go, see docs.yml.
+      - name: Replace the pre-release
+        working-directory: images
+        run: |
+          rm -f ./*.elf
+          version="$(basename mcrs-rak4631-*.uf2 .uf2)"
+          version="${version#mcrs-rak4631-}"
+          cat > ../notes.md <<EOF
+          **In development, not ready to use.** This firmware has never run on a real board. Don't install it on a repeater that people depend on.
+
+          Made by itself from the newest \`develop\`, commit $COMMIT. It replaces the one before.
+
+          The [setup page](https://borrowcheckmate.github.io/mcrs/setup.html) puts your settings in a file and installs it. [Which file is for which board](https://borrowcheckmate.github.io/mcrs/install.html)
+          EOF
+          gh release view "$TAG" > /dev/null ||
+            gh release create "$TAG" --prerelease --target "$COMMIT" --title "Development build" --notes-file ../notes.md
+          gh release upload "$TAG" mcrs-* --clobber
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$COMMIT" -F force=true > /dev/null
+          gh release edit "$TAG" --prerelease --title "Development build $version" --notes-file ../notes.md
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
+            [ -e "$name" ] || gh release delete-asset "$TAG" "$name" --yes
+          done
+
+      - name: Update the website
+        run: gh workflow run docs.yml --ref develop
