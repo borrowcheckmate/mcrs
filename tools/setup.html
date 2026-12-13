@@ -236,17 +236,17 @@
     </div>
     <p id="radiated" role="status"></p>
     <p class="warn" id="over" role="status"></p>
-    <small>This is information, not legal advice. The limits are in the
-      <a href="https://wetten.overheid.nl/BWBR0036378" target="_blank" rel="noopener noreferrer">Dutch rules, row H4 (new tab)</a> and in
-      <a href="https://www.ofcom.org.uk/siteassets/resources/documents/spectrum/interface-requirements/ir-2030.pdf" target="_blank" rel="noopener noreferrer">Ofcom IR 2030, row 1/19 (new tab)</a>.</small>
+    <small>This is information, not legal advice. The limit is in
+      <a data-country="nl" href="https://wetten.overheid.nl/BWBR0036378" target="_blank" rel="noopener noreferrer">the Dutch rules, row H4 (new tab)</a><a data-country="uk" href="https://www.ofcom.org.uk/siteassets/resources/documents/spectrum/interface-requirements/ir-2030.pdf" target="_blank" rel="noopener noreferrer">Ofcom IR 2030, row 1/19 (new tab)</a>.</small>
     <label class="choice"><input type="checkbox" id="lowVoltage"><span id="lowVoltage-text"></span></label>
   </fieldset>
 
   <fieldset>
     <legend><b>6</b> Regions</legend>
-    <p>A repeater passes on messages for its regions. Look up your place in the
+    <p data-country="nl">A repeater passes on messages for its regions. Look up your place in the
       <a href="https://meshcore.envoyage.io/regions/" target="_blank" rel="noopener noreferrer">Envoyage region tool (new tab)</a> or the
       <a href="https://dashboard-elburg.f3dp.nl/region-configurator/" target="_blank" rel="noopener noreferrer">Elburg region configurator (new tab)</a>, copy the commands and paste them here.</p>
+    <p data-country="uk">These settings are for a mesh without regions, so you can skip this. If your mesh does use them, paste its commands here.</p>
     <label for="paste">Commands <span>(optional)</span></label>
     <textarea id="paste" rows="6" spellcheck="false" autocapitalize="off" aria-describedby="regions paste-error"></textarea>
     <p class="error" id="paste-error" role="alert"></p>
