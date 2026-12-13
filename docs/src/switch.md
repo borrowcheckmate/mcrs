@@ -84,13 +84,18 @@ This way the partitions of the official firmware stay. MCRS keeps its settings i
 
 ## With the migration page
 
-The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeater.html) copies the settings over USB. Open it in Chrome or Edge.
+The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeater.html) reads the settings over USB, installs MCRS from the same page, and applies the backup. Open it in Chrome or Edge. **This has never been tried on a real board.**
 
-1. Connect the repeater while it still runs the official firmware, read its settings and download the backup.
-2. [Install MCRS](install.md).
-3. Connect again, fill in an admin password, and apply the backup. The page checks that the identity is the same.
+1. Connect the repeater while it still runs the official firmware, read its settings and download the backup (or keep it in the browser).
+2. In the same page, pick your board and install MCRS. It does not erase the flash, so MCRS takes over the official settings at its first start.
+3. Connect the repeater again; the port may have changed. The page says whether the identity is the same and which settings differ. It does not compare regions and admins: check those yourself.
+4. If something is missing, fill in an admin password and apply the backup. With another identity, that also sets the private key.
 
-The page keeps nothing in the browser unless you turn on "Keep the backup in this browser". Then anyone who uses that browser can read it, with the private key. Press "Forget stored backup" when you are done. It does not write to the new repeater before the backup is downloaded or kept.
+If the page was opened from a local copy and has no list of published firmware, it says so and links to the [installation instructions](install.md); install by hand and use the page to read, check and apply.
+
+The page keeps nothing in the browser unless you turn on "Keep the backup in this browser". Then anyone who uses that browser can read it, with the private key. Press "Forget stored backup" when you are done. It does not write to or install on the repeater before the backup is downloaded or kept.
+
+To go back to the official firmware later, install it again and give it the backup with `set prv.key`.
 
 ## By hand
 

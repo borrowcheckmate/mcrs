@@ -1,16 +1,8 @@
 // The part of the setup page below a finished file: installing it over USB, or
 // how to do it by hand.
 
-import { BOARDS, enterUpdateMode, install, installNrf, NRF_BOARDS, refuse } from './install.mjs';
+import { BOARDS, enterUpdateMode, install, installNrf, loadEsp, NRF_BOARDS, refuse, STEPS } from './install.mjs';
 import { updateOverWifi } from './wifi-update.mjs';
-
-const STEPS = {
-  connect: 'Connecting to the board…',
-  erase: 'Preparing the board. Leave the cable in and this page open.',
-  write: 'Writing. Leave the cable in and this page open.',
-  verify: 'Checking what was written…',
-  restart: 'Restarting the board…',
-};
 
 const WIFI_STEPS = {
   status: 'Asking the repeater which firmware it runs…',
@@ -19,9 +11,6 @@ const WIFI_STEPS = {
   reboot: 'Asking the repeater to restart…',
   done: 'The file was sent. The repeater restarts with the new firmware.',
 };
-
-// Downloaded only when someone installs.
-const load = () => import('./vendor/esptool-js/bundle.js');
 
 const $ = (id) => document.getElementById(id);
 const stay = (event) => event.preventDefault();
@@ -73,7 +62,7 @@ export function installPanel(locked) {
     await run(async () => {
       const serial = navigator.serial;
       if (image.esp) {
-        const { restarted } = await install({ serial, load, image, onProgress });
+        const { restarted } = await install({ serial, load: loadEsp, image, onProgress });
         status(
           `Installed, and checked against the file. ${restarted ? 'The page restarted the board; if nothing happens, press RST once.' : 'Press RST once to start the board.'}`,
         );
