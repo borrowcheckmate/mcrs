@@ -3,7 +3,8 @@
 # mesh, and prints a Markdown table. It downloads the official code and the
 # encryption library that uses, and builds both unchanged. Needs git, curl and
 # a C++ compiler. With `play` it only writes `target/mesh.html`, which plays both back.
-# With `load` it measures spam and throughput instead.
+# With `load` it measures spam and throughput instead, and with `chart` only
+# writes the chart of the README and its table in `docs/src/`.
 set -eu
 cd "$(dirname "$0")/.."
 shim=$PWD/repeater/tests/mesh/official
@@ -77,8 +78,12 @@ if [ "${1:-}" = play ]; then
     exit
 fi
 if [ "${1:-}" = load ]; then
-    MESH_AFTER=$work/load run --ignored load::table
+    MESH_AFTER=$work/load run --ignored load::table::table
     cat "$work/load"
+    exit
+fi
+if [ "${1:-}" = chart ]; then
+    MESH_AFTER=$PWD/docs/src run --ignored load::table::write_chart
     exit
 fi
 run official::

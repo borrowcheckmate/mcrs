@@ -271,6 +271,7 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
     }
 }
 
+mod chart;
 #[cfg(official)]
 #[path = "load/table.rs"]
 mod table;

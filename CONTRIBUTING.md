@@ -64,7 +64,13 @@ To compare with the official MeshCore repeater, run the script below or the Comp
 tools/compare-official.sh
 ```
 
-Update the tables in `docs/src/simulated-mesh.md`, and the numbers in the README, when the results change. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
+The chart in the README, `docs/src/performance.svg`, and its table, `docs/src/performance.md`, update themselves: after every merge into `develop`, a workflow measures them and commits them if they changed. Don't edit them by hand. A pull request shows the new numbers and the change in its comment. To write both files yourself:
+
+```sh
+tools/compare-official.sh chart
+```
+
+Everything else is updated by hand when the results change: the other tables in `docs/src/simulated-mesh.md` and the numbers in the text there and in the README. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
 
 ### Documentation
 

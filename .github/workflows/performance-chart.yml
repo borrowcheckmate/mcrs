@@ -1,0 +1,94 @@
+name: Performance Chart
+
+# Its own push doesn't start it again: GitHub starts no workflow for a push
+# made with the token of a workflow.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push measures again, so an older run can stop.
+concurrency:
+  group: performance-chart
+  cancel-in-progress: true
+
+jobs:
+  official:
+    name: Measure
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo
+            target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ github.job }}-
+
+      - name: Measure
+        run: tools/compare-official.sh chart
+
+      - name: Upload the chart and its table
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-chart
+          path: |
+            docs/src/performance.svg
+            docs/src/performance.md
+          if-no-files-found: error
+
+  # Apart from measuring, so that the job that may write runs no project code.
+  commit:
+    name: Commit
+    needs: official
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out develop
+        uses: actions/checkout@v7
+        with:
+          ref: develop
+
+      - name: Download the chart and its table
+        uses: actions/download-artifact@v8
+        with:
+          name: performance-chart
+          path: ${{ runner.temp }}/chart
+
+      - name: Commit if they changed
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::notice::develop moved on, so the run of the newer push measures"
+            exit 0
+          fi
+          cp "$RUNNER_TEMP/chart/performance.svg" "$RUNNER_TEMP/chart/performance.md" docs/src/
+          git add docs/src/performance.svg docs/src/performance.md
+          if git diff --cached --quiet; then
+            echo "The chart is up to date."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m 'docs: update the performance chart'
+          if ! git push origin HEAD:develop; then
+            git fetch --quiet origin develop
+            # Rejected for another reason than a newer push.
+            [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ] || exit 1
+            echo "::notice::develop moved on, so the run of the newer push measures"
+          fi
