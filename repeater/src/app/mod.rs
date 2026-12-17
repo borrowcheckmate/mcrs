@@ -120,6 +120,8 @@ const OUTBOUND_RETRY_DELAY_MAX_MS: u32 = 500;
 const CAD_MAX_ATTEMPTS: usize = 64;
 const CAD_BUSY_BACKOFF_BASE_MS: u32 = 10;
 const OUTBOUND_MAX_QUEUE_AGE_MS: u64 = 120_000;
+// By then other repeaters have spread the flood, and a full queue holds up newer ones.
+const FLOOD_FORWARD_MAX_QUEUE_AGE_MS: u64 = 10_000;
 const CAD_BUSY_BACKOFF_SYMBOLS: u32 = 4;
 const DUTY_CYCLE_WINDOW_MS: u64 = 3_600_000;
 const BATTERY_LEVEL_UNKNOWN: u8 = u8::MAX;
@@ -632,7 +634,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
                     expires_at_ms: self
                         .platform
                         .now_millis()
-                        .saturating_add(OUTBOUND_MAX_QUEUE_AGE_MS),
+                        .saturating_add(max_queue_age_ms(&packet, true)),
                     hops: queued_hops(&packet),
                     packet,
                     eligible_at_ms: self
@@ -664,7 +666,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             expires_at_ms: self
                 .platform
                 .now_millis()
-                .saturating_add(OUTBOUND_MAX_QUEUE_AGE_MS),
+                .saturating_add(max_queue_age_ms(&packet, dedup_signature.is_some())),
             eligible_at_ms: self.platform.now_millis().saturating_add(delay_ms as u64),
             tx_attempts: 0,
             cad_attempts: 0,
@@ -881,6 +883,15 @@ fn queued_hops(packet: &[u8]) -> usize {
             ..
         }) if route_type.is_flood() => path.hop_count(),
         _ => 0,
+    }
+}
+
+/// How long a packet may wait in the outbound queue.
+fn max_queue_age_ms(packet: &[u8], is_forward: bool) -> u64 {
+    if is_forward && Packet::decode(packet).is_ok_and(|packet| packet.route_type.is_flood()) {
+        FLOOD_FORWARD_MAX_QUEUE_AGE_MS
+    } else {
+        OUTBOUND_MAX_QUEUE_AGE_MS
     }
 }
 
@@ -2449,6 +2460,22 @@ mod tests {
             RoutePath::Normal(Path::new(HashSize::One, alloc::vec![0x11, 0x22, 0x33]).unwrap());
         assert_eq!(queued_hops(&packet.encode().unwrap()), 0);
         assert_eq!(queued_hops(&[]), 0);
+    }
+
+    #[test]
+    fn only_forwarded_floods_wait_briefly() {
+        let mut packet = ack_packet(1, 4, None);
+        packet.route_type = RouteType::Flood;
+        let flood = packet.encode().unwrap();
+        assert_eq!(
+            max_queue_age_ms(&flood, true),
+            FLOOD_FORWARD_MAX_QUEUE_AGE_MS
+        );
+        assert_eq!(max_queue_age_ms(&flood, false), OUTBOUND_MAX_QUEUE_AGE_MS);
+        packet.route_type = RouteType::Direct;
+        let direct = packet.encode().unwrap();
+        assert_eq!(max_queue_age_ms(&direct, true), OUTBOUND_MAX_QUEUE_AGE_MS);
+        assert_eq!(max_queue_age_ms(&[], true), OUTBOUND_MAX_QUEUE_AGE_MS);
     }
 
     #[test]
