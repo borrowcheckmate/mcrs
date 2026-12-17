@@ -51,6 +51,19 @@ To update over Bluetooth, run `ota start` and send the `.zip` file with the nRF 
 
 Updating to a newer version of MCRS keeps the settings. An older version, or [upstream MCRS](https://github.com/neilalexander/mcrs), can't read them.
 
+## A repeater out of reach
+
+`tools/nearby_update.py` reads a repeater over the mesh through your companion radio, and saves its settings on your computer before an update. It doesn't install anything yet. It needs Python 3.10 or newer and `meshcore_py`:
+
+```sh
+pip install meshcore==2.3.25
+python3 tools/nearby_update.py --ble "Tower"
+```
+
+Instead of `--ble`, use `--serial <port>` for a companion on USB, or `--tcp <host>:<port>` for one on the network. Close the MeshCore app first, as the companion takes one connection at a time. Name the repeater as it appears in the app, or give the start of its public key when two have the same name.
+
+It asks the admin password and doesn't keep it. It shows the board, version, public key and battery, and writes the settings as `set` commands to a file in the current folder, or in `--out <folder>`. Passwords and other secrets are left out. A wrong password gets no answer from the repeater, just like one out of reach. Messages that reach the companion meanwhile are shown in the terminal, not in the app.
+
 ## First settings
 
 Open a serial terminal on the USB port, or log in from the MeshCore app with the password `meshcore`. Then set at least a password and a name:

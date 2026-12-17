@@ -223,6 +223,12 @@ jobs:
       - name: Test the migration page
         run: node --test tools/switch.test.mjs
 
+      - name: Test reading a repeater over the mesh
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install meshcore==2.3.25
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools -p 'test_*.py'
+
   mqtt:
     name: MQTT transport
     runs-on: ubuntu-latest
