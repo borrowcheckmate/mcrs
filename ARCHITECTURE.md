@@ -73,6 +73,8 @@ Below a finished `-upgrade.bin`, the same file also offers "Update over Wi-Fi": 
 
 On nRF52840 the same steps send only the application to the serial DFU of the Adafruit bootloader, with `tools/dfu.mjs`, written after `adafruit-nrfutil`. A 1200 baud touch restarts firmware built on the Adafruit core into that mode, and ours answers it the same way, so a running repeater goes there without a double reset. When the firmware doesn't start, or `usb.console` is off, it still takes a double reset. The bootloader erases and writes only the pages of the image, which leaves our settings. It has no reply for a failed update: the port going away after the last message is the sign of success. The tests run against `tools/simulated-bootloader.mjs`; no real board has run it either.
 
+`tools/nearby_update.py` reads a repeater over the mesh through the owner's companion radio, over Bluetooth, USB or TCP. It is Python because Bluetooth needs it, and uses `meshcore_py` (MIT) for the companion protocol; it imports that only when it connects. It finds the repeater among the companion's contacts by name or the start of its public key, and stops when more than one matches. It asks the password, logs in, and needs admin rights. CLI commands get timestamps newer than both this computer's clock and the companion's, since the repeater ignores a command that isn't newer than the login. It reads `board`, `ver`, `get public.key`, which has to match the contact, the settings with `get`, leaving secrets out, and the battery with a status request. Only then does it write the settings as `set` commands to a new file. It sends one command at a time and does not retry, so a late answer can't be taken for the next one. `tools/test_nearby_update.py` runs it against `tools/simulated_companion.py`, a companion over TCP with repeaters that answer like the firmware; no real companion or repeater has run it.
+
 `store.rs` keeps the settings text in fixed slots of two flash pages, each with a sequence number and checksum: two on nRF boards, four on ESP32. The valid slot with the highest number wins. A save writes another slot, the header last, and reads it back, so a power cut or failed write leaves the previous settings.
 
 On ESP32, `store/partitions.rs` picks the place from the partition table. Our table has a partition for it. The official firmware's update page replaces only the app, so its table stays; then the slots go in its core dump partition, which neither our firmware nor a bootloader writes. Nothing older of ours is looked for there.
@@ -95,7 +97,7 @@ In `repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio` on a share
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool and setup page, the simulated mesh page, and on PRs a comparison with the base branch |
+| `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool, setup page and `nearby_update.py`, the simulated mesh page, and on PRs a comparison with the base branch |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
 | `compare-official.yml` | Request | Compares with the official firmware on the simulated mesh |
 | `docs.yml` | PRs, `develop` | Builds the website: the documentation in `docs/` with mdBook, the setup page, the migration page and the images of the pre-release `development`, named in `firmware/index.json`. Publishes it on GitHub Pages from `develop` |
