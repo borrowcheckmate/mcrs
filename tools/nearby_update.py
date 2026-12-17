@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Reads a repeater over the mesh through your companion radio, and saves its
 settings on this computer. It finds the repeater among the companion's
-contacts by name or public key, and asks for the admin password.
+contacts by name or public key, and asks for the admin password. With
+--firmware it then updates an nRF52840 repeater over this computer's
+Bluetooth, and checks that it comes back with the same identity and settings.
 
-Needs meshcore_py: pip install meshcore==2.3.25
+Needs meshcore_py, and nrf-ota to update:
+pip install meshcore==2.3.25 nrf-ota==0.6.0
 """
 
 import argparse
@@ -15,6 +18,9 @@ import pathlib
 import re
 import sys
 import time
+
+import nearby_dfu
+from nearby_dfu import Stop
 
 # Settings that both firmwares may know. Secrets are left out: they would end
 # up in a file on this computer.
@@ -31,10 +37,13 @@ REPEATER = 2
 # Below this, wait at least this long for an answer over the mesh.
 MIN_WAIT_S = 0.5
 COMPANION_TIMEOUT_S = 5
-
-
-class Stop(Exception):
-    """Ends the run with a message for the owner."""
+# Below this the board could die halfway, and a half update needs a visit.
+MIN_BATTERY_MV = 3600
+# The bootloader that keeps waiting after a failed transfer from `ota start`.
+SAFE_BOOTLOADER = "OTAFIX"
+RESTART_S = 15
+LOGINS = 6
+LOGIN_PAUSE_S = 10
 
 
 def find(contacts, wanted):
@@ -153,8 +162,9 @@ class Session:
         return status["bat"]
 
 
-async def read(mc, wanted, ask_password, say):
-    """Logs in on the repeater and reads it. Returns its details and settings."""
+async def read(mc, wanted, ask_password, say, then=None):
+    """Logs in on the repeater and reads it. Returns its details and settings.
+    `then(session, details, settings)` runs before the logout."""
     contacts = await mc.commands.get_contacts()
     if contacts.payload is None or "reason" in contacts.payload:
         raise Stop("The companion didn't give its contacts.")
@@ -178,6 +188,8 @@ async def read(mc, wanted, ask_password, say):
             if answer.startswith("> "):
                 settings[key] = answer[2:].strip()
         details["battery"] = f"{await session.battery_mv()} mV"
+        if then:
+            await then(session, details, settings)
     finally:
         if mc.is_connected:
             await mc.commands.send_logout(contact)
@@ -216,18 +228,104 @@ async def connect(args):
     return mc
 
 
-async def run(args, ask_password, say):
+async def start_update(session, board, details, bluetooth, say):
+    """Refuses another board or an almost empty battery, and otherwise sends
+    `ota start`. Returns the Bluetooth address the repeater answers with."""
+    if not nearby_dfu.fits(board, details["board"]):
+        raise Stop(f"The file is for {board}, and this repeater is a {details['board']}.")
+    battery_mv = int(details["battery"].split()[0])
+    if battery_mv == 0:
+        say("The repeater doesn't measure its battery.")
+    elif battery_mv < MIN_BATTERY_MV:
+        raise Stop(f"The battery is almost empty ({battery_mv} mV). Update when it is above "
+                   f"{MIN_BATTERY_MV} mV.")
+    mcrs = "MCRS" in details["version"]
+    # MCRS doesn't know its bootloader.
+    loader = "" if mcrs else await session.ask("get bootloader.ver")
+    if SAFE_BOOTLOADER not in loader.upper():
+        say(f"Warning: the bootloader is not known to be {SAFE_BOOTLOADER}. Others may not "
+            "wait again after a failed transfer, and then the board needs a USB cable.")
+    await nearby_dfu.ready(bluetooth)
+    command = "ota start" if mcrs else "start ota"
+    try:
+        reply = await session.ask(command)
+    except Stop as stop:
+        raise Stop(f"{stop} {nearby_dfu.WAITING}") from stop
+    if not reply.startswith("OTA: rebooting into the bootloader" if mcrs else "OK"):
+        raise Stop(f"The repeater refused '{command}': {reply}")
+    say(f"Sent '{command}'.")
+    return nearby_dfu.mac_of(reply)
+
+
+async def read_after(mc, before, ask_password, say):
+    """Logs in again after the update, by the public key from before."""
+    for attempt in range(LOGINS):
+        await asyncio.sleep(RESTART_S if attempt == 0 else LOGIN_PAUSE_S)
+        try:
+            return await read(mc, before["public key"], ask_password, say)
+        except Stop as stop:
+            if not mc.is_connected:
+                raise
+            last = stop
+    contacts = (await mc.commands.get_contacts()).payload or {}
+    if any(c.get("type") == REPEATER and c["adv_name"] == before["name"]
+           and c["public_key"] != before["public key"] for c in contacts.values()):
+        raise Stop("A repeater with its name came back with another public key: it lost "
+                   "its identity.")
+    raise Stop(f"The repeater doesn't answer after the update. {last}")
+
+
+def compare(before, after, commit, say):
+    """Stops unless the repeater runs the new firmware with the same settings."""
+    if commit and commit not in after[1]["version"]:
+        raise Stop(f"The repeater runs {after[1]['version']}, not the new firmware.")
+    say(f"Version: {before[1]['version']} -> {after[1]['version']}")
+    changed = [key for key in {**before[2], **after[2]} if before[2].get(key) != after[2].get(key)]
+    for key in changed:
+        say(f"{key}: {before[2].get(key)} -> {after[2].get(key)}")
+    if changed:
+        raise Stop(f"{len(changed)} settings differ after the update. The file has the old ones.")
+    say("Same public key and settings as before.")
+
+
+async def run(args, ask_password, say, bluetooth):
+    package = None
+    if args.firmware:
+        board, package = nearby_dfu.check_file(args.firmware)
+    asked = []
+
+    def password(prompt):
+        # Kept for the login after the update, never saved.
+        if not asked:
+            asked.append(ask_password(prompt))
+        return asked[0]
+
+    async def prepare(session, details, settings):
+        for key, value in details.items():
+            say(f"{key.capitalize()}: {value}")
+        say(f"Saved {len(settings)} settings in "
+            f"{save(args.out, session.contact['adv_name'], details, settings)}")
+        if package:
+            details["mac"] = await start_update(session, board, details, bluetooth, say)
+
     mc = await connect(args)
     try:
-        name, details, settings = await read(mc, args.repeater, ask_password, say)
+        before = await read(mc, args.repeater, password, say, prepare)
+        if not package:
+            return
+        mac = before[1].pop("mac")
+        if "MCRS" not in before[1]["version"]:
+            await nearby_dfu.hand_over(bluetooth, mac, say)
+        await nearby_dfu.install(bluetooth, package, mac, say)
+        say("Installed. Waiting for the repeater to restart.")
+        details = {"name": before[0], **before[1]}
+        after = await read_after(mc, details, password, say)
+        compare(before, after, nearby_dfu.commit_of(pathlib.Path(args.firmware).name), say)
     finally:
         await mc.disconnect()
-    for key, value in details.items():
-        say(f"{key.capitalize()}: {value}")
-    say(f"Saved {len(settings)} settings in {save(args.out, name, details, settings)}")
 
 
-def main(argv=None, ask_password=getpass.getpass, say=print):
+def main(argv=None, ask_password=getpass.getpass, say=print, bluetooth=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     via = parser.add_mutually_exclusive_group(required=True)
@@ -237,13 +335,16 @@ def main(argv=None, ask_password=getpass.getpass, say=print):
     via.add_argument("--tcp", metavar="HOST:PORT", help="companion over the network")
     parser.add_argument("--out", default=".", type=pathlib.Path,
                         help="folder for the settings file (default: here)")
+    parser.add_argument("--firmware", metavar="ZIP", type=pathlib.Path,
+                        help="then update an nRF board over Bluetooth with this -dfu-ota.zip")
     parser.add_argument("repeater", help="name, or the start of the public key")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.ERROR)
     try:
-        asyncio.run(run(args, ask_password, say))
+        asyncio.run(run(args, ask_password, say, bluetooth or nearby_dfu.Bluetooth()))
     except ImportError:
-        print("Needs meshcore_py: pip install meshcore==2.3.25", file=sys.stderr)
+        print("Needs meshcore_py, and nrf-ota to update: "
+              "pip install meshcore==2.3.25 nrf-ota==0.6.0", file=sys.stderr)
         return 1
     except Stop as stop:
         print(stop, file=sys.stderr)

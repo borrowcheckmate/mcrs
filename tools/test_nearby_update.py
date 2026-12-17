@@ -33,7 +33,7 @@ class Run:
         self.loop.call_soon_threadsafe(self.loop.stop)
         self.folder.cleanup()
 
-    def tool(self, repeater, password="secret"):
+    def tool(self, repeater, password="secret", options=(), bluetooth=None):
         out, err, said = io.StringIO(), io.StringIO(), []
 
         def ask(prompt):
@@ -42,7 +42,8 @@ class Run:
 
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
             code = nearby_update.main(["--tcp", f"127.0.0.1:{self.port}", "--out",
-                                       self.folder.name, repeater], ask, said.append)
+                                       self.folder.name, *options, repeater], ask,
+                                      said.append, bluetooth)
         self.output = "\n".join(said) + out.getvalue() + err.getvalue()
         return code
 
