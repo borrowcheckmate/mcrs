@@ -17,13 +17,13 @@ First, without regions:
 | Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
 | --- | --- | --- | --- | --- | --- |
 | Village, 12 repeaters | Official | 99.8% | 2.3 s | 47.4 | 10.6 s |
-| | This fork, same settings | 99.9% | 2.6 s | 49.8 | 10.6 s |
-| | This fork, own defaults | 99.9% | 2.7 s | 49.0 | 10.6 s |
-| | Half of each | 100% | 2.5 s | 46.2 | 10.6 s |
+| | This fork, same settings | 100% | 2.7 s | 37.8 | 10.6 s |
+| | This fork, own defaults | 100% | 2.7 s | 38.0 | 10.7 s |
+| | Half of each | 100% | 2.5 s | 44.1 | 10.7 s |
 | Line, 4 repeaters | Official | 100% | 1.8 s | 0 | 0.9 s |
-| | This fork, same settings | 100% | 1.8 s | 0 | 0.9 s |
-| | This fork, own defaults | 100% | 1.8 s | 0 | 0.9 s |
-| | Half of each | 100% | 1.8 s | 0 | 0.9 s |
+| | This fork, same settings | 100% | 2.3 s | 0 | 0.9 s |
+| | This fork, own defaults | 100% | 2.3 s | 0 | 0.9 s |
+| | Half of each | 100% | 2.0 s | 0 | 0.9 s |
 
 * **Same settings** compared with **Official**: both may send 50% of the time, which is the
   official default. Advert hop limit, advert intervals, loop detection, path hash size and
@@ -39,20 +39,22 @@ messages without a region.
 | Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |
 | --- | --- | --- | --- | --- | --- |
 | Village, 12 repeaters | Official | 99.7% | 2.4 s | 47.9 | 11.1 s |
-| | This fork | 99.8% | 2.7 s | 49.9 | 11.1 s |
-| | Half of each | 99.9% | 2.5 s | 47.3 | 11.1 s |
+| | This fork | 99.9% | 2.8 s | 37.9 | 11.1 s |
+| | Half of each | 100% | 2.6 s | 45.0 | 11.1 s |
 | Line, 4 repeaters | Official | 100% | 1.9 s | 0 | 0.9 s |
-| | This fork | 100% | 1.9 s | 0 | 0.9 s |
-| | Half of each | 100% | 1.9 s | 0 | 0.9 s |
+| | This fork | 100% | 2.4 s | 0 | 0.9 s |
+| | Half of each | 100% | 2.1 s | 0 | 0.9 s |
 
 No settings can make these equal: how long each waits before repeating, and the channel
 check before sending (the official one has it off).
 
 * Both firmwares deliver practically everything, also when they share a mesh.
-* With six repeaters that all hear each other, this fork had more collisions: 8.0 against 5.9,
-  and 6.4 against 5.8 with the Dutch setup. Everything still arrived.
-* In the village, a message takes a little longer to cross with this fork: 2.7 s against 2.4 s
-  with the Dutch setup.
+* With six repeaters that all hear each other, this fork has more collisions: 11.2 against 5.9,
+  and 11.0 against 5.8 with the Dutch setup. Everything still arrives.
+* In the village there are fewer collisions with this fork: 38 against 47.
+* A message takes longer to cross with this fork: 2.8 s against 2.4 s in the village with the
+  Dutch setup, and 2.4 s against 1.9 s along the line. Before forwarding a flood it waits longer,
+  so that neighbours send at the same time less often.
 * Both send the same preamble, the signal that announces a packet, so their packets take equally long.
 * Five repeaters that can't hear each other answer a discovery request about equally well
   with both: 40 to 43% of the replies arrive. With upstream v0.3.2 none did.
@@ -79,19 +81,22 @@ More cases, updated by hand, so they can be older than the table above:
 
 | Real a minute | Spam a minute | Official | This fork |
 | --- | --- | --- | --- |
-| 10 | none | 99.8% | 99.8% |
-| 19 | none | 95.1% | 91.9% |
-| 30 | none | 77.2% | 74.1% |
-| 5 | 25 junk messages | 59.0% | 63.2% |
-| 5 | 25 replays of 500 messages | 60.5% | 98.8% |
-| 5 | 25 replays of 6 hours | 60.5% | 67.3% |
-| 5 | 25 adverts of one node | 83.5% | 98.6% |
-| 5 | 25 adverts of new nodes | 83.0% | 91.6% |
-| 5 | 100 junk messages | 47.8% | 48.2% |
-| 5 | 100 replays of 500 messages | 48.2% | 91.6% |
-| 5 | 100 replays of 6 hours | 47.5% | 52.8% |
-| 5 | 100 adverts of one node | 71.8% | 85.3% |
-| 5 | 100 adverts of new nodes | 72.8% | 79.3% |
+| 10 | none | 99.8% | 99.9% |
+| 15 | none | 98.7% | 99.0% |
+| 19 | none | 95.1% | 93.7% |
+| 25 | none | 85.9% | 81.7% |
+| 30 | none | 77.2% | 74.2% |
+| 45 | none | 58.1% after 5.4 s | 58.2% after 1.9 s |
+| 5 | 25 junk messages | 59.0% | 62.2% |
+| 5 | 25 replays of 500 messages | 60.5% | 99.1% |
+| 5 | 25 replays of 6 hours | 60.5% | 67.6% |
+| 5 | 25 adverts of one node | 83.5% | 98.5% |
+| 5 | 25 adverts of new nodes | 83.0% | 91.5% |
+| 5 | 100 junk messages | 47.8% | 47.1% |
+| 5 | 100 replays of 500 messages | 48.2% | 92.2% |
+| 5 | 100 replays of 6 hours | 47.5% | 53.2% |
+| 5 | 100 adverts of one node | 71.8% | 85.6% |
+| 5 | 100 adverts of new nodes | 72.8% | 79.9% |
 
 * **Neither firmware protects against junk.** One transmitter that keeps to the duty cycle,
   about 25 packets a minute, costs this fork a third of the messages.
@@ -104,10 +109,12 @@ More cases, updated by hand, so they can be older than the table above:
 * **This fork limits adverts.** Of one node it repeats 3, then one an hour, and only newer ones
   than the last. All nodes that it doesn't remember share a limit of 360 an hour, after the first
   240. During a flood of adverts from new nodes, honest nodes it doesn't remember are held back too.
-* **In busy traffic this fork delivers about 3 points less.** It keeps 95% up to 15 messages a
-  minute, the official firmware up to 19, of the rates tested. Why is
-  [not known yet](https://github.com/borrowcheckmate/mcrs/issues/47).
+* **Between 19 and 30 messages a minute from one phone this fork delivers 1 to 4 points less.**
+  It keeps 95% up to 17 messages a minute, the official firmware up to 19, of the rates tested.
+  From several places the two are within half a point. At 45 a minute this fork delivers about
+  as much, much sooner: it drops a forwarded flood that waited 10 seconds, the official firmware
+  keeps it. See [issue 47](https://github.com/borrowcheckmate/mcrs/issues/47).
 * Collisions lose messages before the duty cycle does, which in theory allows 26 a minute on both.
 
 `tools/compare-official.sh load` prints every rate, with delays, airtime and how the limit is
-calculated. It takes about four minutes on ten cores.
+calculated. It takes about ten minutes on ten cores.

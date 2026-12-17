@@ -27,7 +27,7 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 <path class="ours" d="M250 268h314.0q4 0 4 4v10q0 4 -4 4h-314.0z"/><text x="575.0" y="282">79.5%</text>
 <text x="20" y="327">Very busy, several places</text><text class="soft" x="20" y="344">45 messages a minute</text>
 <path class="official" d="M250 310h244.0q4 0 4 4v10q0 4 -4 4h-244.0z"/><text x="505.0" y="324">62.0%</text>
-<path class="ours" d="M250 330h260.0q4 0 4 4v10q0 4 -4 4h-260.0z"/><text x="521.0" y="344">66.0%</text>
+<path class="ours" d="M250 330h261.6q4 0 4 4v10q0 4 -4 4h-261.6z"/><text x="522.6" y="344">66.4%</text>
 <text x="20" y="389">Replayed messages</text><text class="soft" x="20" y="406">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 372h238.0q4 0 4 4v10q0 4 -4 4h-238.0z"/><text x="499.0" y="386">60.5%</text>
 <path class="ours" d="M250 392h392.4q4 0 4 4v10q0 4 -4 4h-392.4z"/><text x="653.4" y="406">99.1%</text>
