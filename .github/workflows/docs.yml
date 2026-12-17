@@ -1,9 +1,24 @@
 name: Documentation
 
 on:
+  # Also started by development-build.yml after every build of the images.
   push:
     branches: [develop]
+    paths:
+      - "docs/**"
+      - "tools/**"
+      - "profiles/**"
+      - "README.md"
+      - "CONFIG.md"
+      - ".github/workflows/docs.yml"
   pull_request:
+    paths:
+      - "docs/**"
+      - "tools/**"
+      - "profiles/**"
+      - "README.md"
+      - "CONFIG.md"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:

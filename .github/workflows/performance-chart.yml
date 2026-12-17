@@ -5,6 +5,13 @@ name: Performance Chart
 on:
   push:
     branches: [develop]
+    # Only what the measurement depends on.
+    paths:
+      - "repeater/src/**"
+      - "protocol/**"
+      - "repeater/tests/mesh/**"
+      - "tools/compare-official.sh"
+      - "Cargo.lock"
   workflow_dispatch:
 
 permissions:
