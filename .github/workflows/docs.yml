@@ -9,6 +9,7 @@ on:
       - "tools/**"
       - "profiles/**"
       - "README.md"
+      - "CONFIG.md"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "tools/**"
       - "profiles/**"
       - "README.md"
+      - "CONFIG.md"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
