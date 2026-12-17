@@ -1934,14 +1934,11 @@ fn flood_forwarding_delay_ms(
 ) -> u32 {
     let tier = u64::from(tier.min(10));
     let base_window_ms = u64::from((airtime_ms / 4).max(FORWARD_DELAY_JITTER_MS));
-    let minimum_ms = base_window_ms * (10 - tier) / 10;
-    // Wide, so that neighbours rarely send at the same time.
+    // Wide, so that neighbours rarely send at the same time. No fixed wait
+    // before it: in busy traffic that only delays the queue (issue 47).
     let valley_window_ms = base_window_ms.max(u64::from(airtime_ms) * 5 / 2);
     let window_ms = (valley_window_ms * (10 - tier) + base_window_ms * tier) / 10;
-    let jitter_ms = u64::from(forwarding_jitter_seed(signature, node_hash)) % (window_ms + 1);
-    minimum_ms
-        .saturating_add(jitter_ms)
-        .min(u64::from(u32::MAX)) as u32
+    (u64::from(forwarding_jitter_seed(signature, node_hash)) % (window_ms + 1)) as u32
 }
 
 fn forwarding_jitter_seed(signature: [u8; 8], node_hash: &[u8]) -> u32 {
@@ -2331,12 +2328,10 @@ mod tests {
                 let rank = u64::from(tier);
                 let hilltop = u64::from((airtime / 4).max(120));
                 let valley = hilltop.max(u64::from(airtime) * 5 / 2);
-                let minimum = hilltop * (10 - rank) / 10;
                 let window = (valley * (10 - rank) + hilltop * rank) / 10;
-                let maximum = (minimum + window).min(u64::from(u32::MAX));
                 for node in 0..100u8 {
                     let delay = flood_forwarding_delay_ms([7; 8], &[node], airtime, tier);
-                    assert!((minimum..=maximum).contains(&u64::from(delay)));
+                    assert!(u64::from(delay) <= window);
                 }
             }
         }
@@ -2344,8 +2339,7 @@ mod tests {
             let hilltop = flood_forwarding_delay_ms([7; 8], &[node], 800, 10);
             let valley = flood_forwarding_delay_ms([7; 8], &[node], 800, 0);
             assert!((0..=200).contains(&hilltop));
-            assert!((200..=2200).contains(&valley));
-            assert!(hilltop <= valley);
+            assert!((0..=2000).contains(&valley));
         }
         assert_ne!(
             flood_forwarding_delay_ms([7; 8], &[1], 400, 0),

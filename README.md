@@ -47,8 +47,7 @@ How many real messages reach the repeaters of a simulated village, with the offi
 
 * **Normal traffic:** both deliver practically everything.
 * **Replayed messages:** MCRS keeps working, while the official firmware loses a third or more.
-* **Busy traffic:** from one phone, MCRS delivers 1 to 4 points less at 19 to 30 messages a
-  minute. From several places the two are about equal, and at 45 a minute MCRS delivers as much,
+* **Busy traffic:** both deliver about the same. At 45 messages a minute MCRS delivers as much,
   much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
 * **Adverts:** MCRS limits how often it repeats those of one node.
 * **Junk messages are not solved.** To a repeater they look like real ones. The work on this is in
