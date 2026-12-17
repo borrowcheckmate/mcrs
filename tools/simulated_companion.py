@@ -25,6 +25,8 @@ class Repeater:
         self.board, self.version, self.battery_mv = board, version, battery_mv
         self.settings = settings if settings is not None else {"name": name, "tx": "22"}
         self.answers = answers
+        # Answers `ota start` and `start ota`, as simulated_bluetooth.Board does.
+        self.ota = None
         self.admin = False
         self.last_timestamp = 0
         self.commands = []
@@ -36,6 +38,8 @@ class Repeater:
             return self.board
         if command == "get public.key":
             return "> " + self.key.hex()
+        if command in ("ota start", "start ota") and self.ota:
+            return self.ota(command)
         key = command.removeprefix("get ")
         if key in self.settings:
             return "> " + self.settings[key]
