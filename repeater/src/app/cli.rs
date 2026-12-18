@@ -1128,8 +1128,11 @@ async fn handle_command<P: Platform, S: Storage>(
         "stats-filter" => {
             let refused = context.channel_refused.get();
             format!(
-                "{{\"malformed\":{},\"age\":{},\"rate\":{}}}",
-                refused.malformed, refused.old, refused.rate
+                "{{\"malformed\":{},\"age\":{},\"rate\":{},\"gate\":{}}}",
+                refused.malformed,
+                refused.old,
+                refused.rate,
+                context.busy.borrow().gated
             )
         }
         "board" => String::from(context.platform.model()),
@@ -1336,6 +1339,39 @@ async fn handle_get_command<P: Platform, S: Storage>(
             context
                 .with_config(|config| format!("> {}", config.tier()))
                 .await
+        }
+        "dc.gate" => {
+            context
+                .with_config(|config| format!("> {}", on_off_text(config.dc_gate().on)))
+                .await
+        }
+        "dc.gate.thresh" => {
+            context
+                .with_config(|config| format!("> {}", config.dc_gate().threshold))
+                .await
+        }
+        "dc.gate.hyst" => {
+            context
+                .with_config(|config| format!("> {}", config.dc_gate().hysteresis))
+                .await
+        }
+        "dc.gate.status" => {
+            let gate = context.with_config(|config| config.dc_gate()).await;
+            let now_ms = context.platform.now_millis();
+            let status = context
+                .busy
+                .borrow_mut()
+                .status(now_ms, gate.threshold, gate.hysteresis);
+            format!(
+                "> duty {}%, shed {}%, heard {}%, {} for {} s, gate {}, gated {}",
+                status.sent_percent,
+                status.shed_percent,
+                status.heard_percent,
+                if status.busy { "busy" } else { "quiet" },
+                status.seconds,
+                on_off_text(gate.on),
+                status.gated
+            )
         }
         "multi.acks" => {
             context
@@ -1776,6 +1812,53 @@ async fn handle_set_command<P: Platform, S: Storage>(
             Err(error) => format!("Error: {}", error),
         };
     }
+    if let Some(value) = config.strip_prefix("dc.gate.thresh ").map(str::trim) {
+        let Some(threshold) = super::busy::GateSettings::parse_threshold(value) else {
+            return String::from("Error, expected 1-100");
+        };
+        return match context
+            .update_config(|config| {
+                config.dc_gate_mut().threshold = threshold;
+                Ok(())
+            })
+            .await
+        {
+            Ok(()) => String::from("OK"),
+            Err(error) => format!("Error: {}", error),
+        };
+    }
+    if let Some(value) = config.strip_prefix("dc.gate.hyst ").map(str::trim) {
+        let Some(hysteresis) = super::busy::GateSettings::parse_hysteresis(value) else {
+            return String::from("Error, expected 0-50");
+        };
+        return match context
+            .update_config(|config| {
+                config.dc_gate_mut().hysteresis = hysteresis;
+                Ok(())
+            })
+            .await
+        {
+            Ok(()) => String::from("OK"),
+            Err(error) => format!("Error: {}", error),
+        };
+    }
+    if let Some(value) = config.strip_prefix("dc.gate ").map(str::trim) {
+        let on = match value {
+            "on" | "1" => true,
+            "off" | "0" => false,
+            _ => return String::from("Error, expected on or off"),
+        };
+        return match context
+            .update_config(|config| {
+                config.dc_gate_mut().on = on;
+                Ok(())
+            })
+            .await
+        {
+            Ok(()) => String::from("OK"),
+            Err(error) => format!("Error: {}", error),
+        };
+    }
     if let Some(value) = config.strip_prefix("tier ").map(str::trim) {
         let Ok(tier) = value.parse::<u8>() else {
             return String::from("Error, invalid tier (expected 0..10)");
@@ -2027,9 +2110,13 @@ async fn handle_filter_rate<P: Platform, S: Storage>(
             let rate = context.with_config(|config| config.direct_rate()).await;
             return format!("> {}", rate.text());
         }
+        [kind, "auto"] => match super::direct_limit::DirectLimit::parse(&format!("{kind} auto")) {
+            Some(limit) => limit,
+            None => return String::from("Error, only type 02"),
+        },
         [kind, limit, seconds] | [kind, limit, seconds, "0"] => {
             match super::direct_limit::DirectRate::parse(&format!("{kind} {limit} {seconds}")) {
-                Some(rate) => rate,
+                Some(rate) => super::direct_limit::DirectLimit::Fixed(rate),
                 None => {
                     return String::from(
                         "Error, expected 02 <limit 0-65535> <seconds 1-86400>; only type 02",
@@ -2037,7 +2124,7 @@ async fn handle_filter_rate<P: Platform, S: Storage>(
                 }
             }
         }
-        _ => return String::from("Error, use filter rate 02 <limit> <seconds>"),
+        _ => return String::from("Error, use filter rate 02 auto|<limit> <seconds>"),
     };
     match context
         .update_config(|config| {

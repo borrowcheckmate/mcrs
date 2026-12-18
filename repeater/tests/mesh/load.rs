@@ -39,6 +39,8 @@ pub enum Attack {
     Replay(usize),
     /// Ever new flooded direct messages, to and from made-up nodes.
     Direct,
+    /// Ever new group messages in another region, `eu`, as of a busy area nearby.
+    Region,
 }
 
 /// Where the real messages come from, and who repeats them.
@@ -55,6 +57,8 @@ pub enum Village {
     /// One phone, whose messages are direct messages to contacts it has no
     /// route to, so that it floods them.
     Direct,
+    /// One phone, whose messages are in another region than the repeaters' own: `eu`.
+    Abroad,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -90,26 +94,34 @@ pub fn airtime_ms(len: usize) -> u32 {
 
 /// A flood with 2-byte path hashes in region `nl`, as the Dutch mesh sends.
 fn flood(payload: Payload) -> Vec<u8> {
+    flood_in(payload, "nl")
+}
+
+fn flood_in(payload: Payload, region: &str) -> Vec<u8> {
     let packet = Packet {
         route_type: RouteType::Flood,
         transport_codes: None,
         path: RoutePath::Normal(Path::new(HashSize::Two, Vec::new()).unwrap()),
         payload,
     };
-    in_region(&packet.encode().unwrap(), "nl")
+    in_region(&packet.encode().unwrap(), region)
 }
 
 /// A group message that no other call gives, of the size of `group_text`.
 pub fn message(kind: u8, id: u32) -> Vec<u8> {
+    message_in(kind, id, "nl")
+}
+
+fn message_in(kind: u8, id: u32, region: &str) -> Vec<u8> {
     let mut ciphertext = vec![kind; 32];
     ciphertext[1..5].copy_from_slice(&id.to_le_bytes());
     let Payload::GroupText(text) = Packet::decode(&group_text(0)).unwrap().payload else {
         unreachable!()
     };
-    flood(Payload::GroupText(GroupEncryptedPayload {
-        ciphertext,
-        ..text
-    }))
+    flood_in(
+        Payload::GroupText(GroupEncryptedPayload { ciphertext, ..text }),
+        region,
+    )
 }
 
 /// A group message on the Public channel, sealed with its key as the official
@@ -262,7 +274,7 @@ impl Sender {
 pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
     let repeaters = ATTACK.transmitter();
     let spreaders = match load.village {
-        Village::Phone | Village::Direct => &[],
+        Village::Phone | Village::Direct | Village::Abroad => &[],
         Village::Spread | Village::Mixed => SPREADERS,
     };
     let firmwares: Vec<_> = (0..repeaters)
@@ -328,6 +340,7 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
                 Attack::Advert => Some(advert(0, sender.count + 1)),
                 Attack::Nodes => Some(advert(sender.count + 1, 1)),
                 Attack::Direct => Some(direct_message(SPAM, sender.count)),
+                Attack::Region => Some(message_in(SPAM, sender.count, "eu")),
                 // Oldest first, and round again. Twice the window old, so a replay
                 // can't pass for a slow message.
                 Attack::Replay(recording) => {
@@ -345,6 +358,7 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
         } else {
             let bytes = match load.village {
                 Village::Direct => direct_message(REAL, real.len() as u32),
+                Village::Abroad => message_in(REAL, real.len() as u32, "eu"),
                 _ => message(REAL, real.len() as u32),
             };
             real.push((now, bytes.clone()));
@@ -431,6 +445,8 @@ fn real_messages_are_counted_and_spam_is_not() {
     assert_eq!(real_id(&advert(1, 1)), None);
     assert_eq!(real_id(&direct_message(REAL, 7)), Some(7));
     assert_eq!(real_id(&direct_message(SPAM, 7)), None);
+    assert_eq!(real_id(&message_in(REAL, 7, "eu")), Some(7));
+    assert_eq!(message_in(REAL, 7, "eu").len(), message(REAL, 7).len());
     // Its two hashes take a byte more than a channel hash.
     assert_eq!(direct_message(SPAM, 7).len(), message(SPAM, 7).len() + 1);
 }
