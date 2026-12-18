@@ -23,6 +23,11 @@ official firmware on one, and works together with the official MeshCore firmware
 * **Recorded messages can't flood the mesh again.** Anyone can record messages and send them
   again later. MCRS remembers the last 1024 to 2048 packets, the official firmware 160.
 * **One node can't fill the mesh with adverts.** MCRS repeats 3 of them, then one an hour.
+* **Junk on the Public channel and spam of direct messages are held back.** Junk with made-up
+  contents on Public and hashtag channels is dropped, and flooded direct messages are limited,
+  more strictly while the repeater is busy.
+* **A stuck radio doesn't need a visit.** MCRS starts it again and resets it, and as a last
+  resort the watchdog reboots the board.
 * **Every change is tested on a whole mesh.** Complete repeaters run together on a simulated
   radio channel, next to the official firmware. You can
   [play it back in a browser](CONTRIBUTING.md#simulated-mesh).
@@ -45,22 +50,33 @@ How many real messages reach the repeaters of a simulated village, with the offi
 </p>
 <p align="center"><a href="docs/src/performance.md">The numbers of the chart as a table</a></p>
 
-* **Normal traffic:** both deliver practically everything.
-* **Replayed messages:** MCRS keeps working, while the official firmware loses a third or more.
-* **Busy traffic:** both deliver about the same. At 45 messages a minute MCRS delivers as much,
-  much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
-* **Adverts:** MCRS limits how often it repeats those of one node.
-* **Junk messages are not solved.** To a repeater they look like real ones. The work on this is in
+* **Normal and busy traffic:** about level. At 45 messages a minute MCRS delivers a little more,
+  and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
+* **Replayed messages:** MCRS keeps 92 to 99%, the official firmware 48 to 61%.
+* **Adverts of one node:** MCRS keeps 98%, the official firmware 84%.
+* **Junk on the Public channel:** MCRS drops it and keeps 99%, the official firmware 59%.
+* **Flooded direct-message spam:** MCRS limits it and keeps 88% of the real direct messages, the
+  official firmware 60%.
+* **Junk on a channel the repeater can't read is not solved.** Both keep about 59%. To a
+  repeater it looks like real messages. The work on this is in
   [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).
+* **Spam in another region:** both keep about 59% by default. `set dc.gate on` raises MCRS to
+  99%, but it is off, as it can cut off real messages of other regions.
 
-Read this as a comparison, not as a prediction for a real mesh. The
-[simulated mesh](docs/src/simulated-mesh.md) page has all numbers and how to measure them yourself.
+Read this as a comparison in simulation, not as a prediction for a real mesh. Nothing of this
+fork has run on a board yet. The [simulated mesh](docs/src/simulated-mesh.md) page has all
+numbers and how to measure them yourself.
 
 ## Compared with the official firmware
 
 | | Official 1.19.0 | MCRS |
 | --- | --- | --- |
 | Packets remembered, against replays | 160 | **1024 to 2048** |
+| Junk on the Public and hashtag channels | Repeated | **Dropped** |
+| Flooded direct messages | No limit | **20 a minute, 5 while busy** |
+| Sheds floods of other regions while busy | No | Optional, `dc.gate`, off by default |
+| Fixed wait before forwarding a flood | None | None |
+| Radio that fails | Halts if it fails to start | **Retries and resets it, the watchdog reboots as a last resort** |
 | Power cut while saving settings | Can lose them | **Keeps the previous ones** |
 | Checks that the channel is free before sending | Off by default | **On** |
 | Telnet and MQTT reports over Wi-Fi | No | **Yes**, on Heltec boards |
