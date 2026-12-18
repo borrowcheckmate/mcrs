@@ -44,16 +44,26 @@ impl Schedule {
 
 const SENSOR_SAMPLE_TIMEOUT_MS: u32 = 2_000;
 
-/// Attempt one zero-hop advert 30 seconds after successful radio initialization.
-/// This runs independently of the configured periodic advert intervals.
+/// Attempt one zero-hop advert 30 seconds after successful radio initialization,
+/// unless zero-hop adverts are off (`advert.interval 0`).
 pub(crate) async fn startup_advert<P: Platform, S: Storage>(context: &AppContext<P, S>) {
     context.platform.delay().delay_ms(30_000).await;
+    // Read after the wait, so an owner can switch adverts off before the first one.
+    if !context.with_config(startup_advert_wanted).await {
+        info!("Startup advert skipped: advert.interval is 0");
+        return;
+    }
     let packet = context
         .with_config(|config| {
             super::discovery::zero_hop_advert(config, context.platform.now_seconds())
         })
         .await;
     send_advert(context, packet, "startup zero-hop").await;
+}
+
+/// The official firmware always sends it; `0 = never` here means never, even at startup.
+fn startup_advert_wanted(config: &AppConfig) -> bool {
+    config.advert_interval_minutes() != 0
 }
 
 pub(super) fn intervals(config: &AppConfig) -> [u64; 3] {
@@ -188,6 +198,14 @@ mod tests {
         assert_eq!(schedule.remaining_ms(100_000), Some(120_000));
         assert!(!schedule.due(0, 110_000));
         assert_eq!(schedule.remaining_ms(u64::MAX), None);
+    }
+
+    #[test]
+    fn startup_advert_follows_advert_interval() {
+        let mut config = AppConfig::generated_defaults([0; 32]);
+        assert!(startup_advert_wanted(&config));
+        config.set_advert_interval_minutes(0);
+        assert!(!startup_advert_wanted(&config));
     }
 
     #[test]
