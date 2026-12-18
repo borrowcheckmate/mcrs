@@ -201,7 +201,7 @@ MeshCore firmware. Without an argument, each shows its setting.
 
 | Command | Default | Accepted values | What it does |
 | --- | --- | --- | --- |
-| `filter malformed <state>` | `on` | `on`, `off` | Drops messages whose text is empty, not valid UTF-8 or of a type that apps don't show, or whose time is zero or, once the clock is set, more than a week off. |
+| `filter malformed <state>` | `on` | `on`, `off` | Drops messages whose text is empty, not valid UTF-8 or of a type that apps don't show, or whose time is zero. |
 | `filter age <minutes>` | `off` | `1`–`10080`, `off` | Drops messages whose time is more than this far from the repeater's clock, before or after it. Does nothing while the clock is not set. |
 | `filter watch <action>` | none | `add #name`, `remove #name`, `list` | Up to 4 hashtag channels that are checked besides Public. The name is written as in the app, `#` included. |
 

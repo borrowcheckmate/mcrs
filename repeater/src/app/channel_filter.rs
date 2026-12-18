@@ -15,9 +15,8 @@ const PUBLIC_KEY: [u8; 16] = [
 ];
 pub const MAX_WATCHED: usize = 4;
 const MAX_NAME_LEN: usize = 31;
-/// One week, the window in which the malformed check accepts a timestamp.
+/// One week, the longest `filter age`.
 pub const MAX_AGE_MINUTES: u16 = 10_080;
-const PLAUSIBLE_S: u32 = MAX_AGE_MINUTES as u32 * 60;
 /// 2026-01-01. A clock before it has not been set: unset, it counts from zero.
 const CLOCK_SET_AFTER: u32 = 1_767_225_600;
 
@@ -48,7 +47,7 @@ impl Channel {
 /// The settings of the check.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChannelFilter {
-    /// Drop messages whose text is empty, invalid UTF-8, or whose time is implausible.
+    /// Drop messages whose text is empty, invalid UTF-8, or whose time is zero.
     pub malformed: bool,
     /// Drop messages more than this many minutes off the repeater's clock; 0 is off.
     pub age_minutes: u16,
@@ -148,7 +147,7 @@ impl ChannelFilter {
             .chain(&self.watched)
             .filter(|channel| channel.hash == payload.channel_hash)
             .find_map(|channel| open_group(&channel.key, payload))?;
-        if self.malformed && !well_formed(&plaintext, now_s) {
+        if self.malformed && !well_formed(&plaintext) {
             return Some(Refusal::Malformed);
         }
         let timestamp = u32::from_le_bytes(plaintext.get(..4)?.try_into().ok()?);
@@ -163,17 +162,18 @@ pub fn clock_set(now_s: u32) -> bool {
     now_s >= CLOCK_SET_AFTER
 }
 
-/// As the Dutch MeshCore firmware checks it: a time that isn't zero, and within
-/// a week once the clock is set; text that is valid UTF-8 and not empty. Unlike
-/// it, the text type must be plain: the official firmware shows no other in a
+/// As the Dutch MeshCore firmware checks it: a time that isn't zero, and text
+/// that is valid UTF-8 and not empty. Unlike it, the time isn't compared with
+/// our clock, which may be set wrong: that is `filter age`, off by default. And
+/// the text type must be plain: the official firmware shows no other in a
 /// group, and made-up contents rarely have one. The plaintext is a 4-byte time,
 /// a byte with the text type in its upper 6 bits, and the text, padded with zeroes.
-fn well_formed(plaintext: &[u8], now_s: u32) -> bool {
+fn well_formed(plaintext: &[u8]) -> bool {
     let [t0, t1, t2, t3, flags, text @ ..] = plaintext else {
         return false;
     };
     let timestamp = u32::from_le_bytes([*t0, *t1, *t2, *t3]);
-    if timestamp == 0 || (clock_set(now_s) && timestamp.abs_diff(now_s) > PLAUSIBLE_S) {
+    if timestamp == 0 {
         return false;
     }
     if flags >> 2 != 0 {
@@ -253,10 +253,12 @@ mod tests {
             let message = sealed(&public(), NOW, text);
             assert_eq!(both().check(&message, NOW), Some(Refusal::Malformed));
         }
-        // A zero time, or one more than a week off.
-        for timestamp in [0, NOW - 8 * 24 * 3600, NOW + 8 * 24 * 3600] {
+        let message = sealed(&public(), 0, b"alice: hi");
+        assert_eq!(both().check(&message, NOW), Some(Refusal::Malformed));
+        // A time far off is for `filter age` only: our clock may be wrong.
+        for timestamp in [NOW - 8 * 24 * 3600, NOW + 8 * 24 * 3600] {
             let message = sealed(&public(), timestamp, b"alice: hi");
-            assert_eq!(both().check(&message, NOW), Some(Refusal::Malformed));
+            assert_eq!(ChannelFilter::new(true, 0).check(&message, NOW), None);
         }
         // A text type other than plain, which no app shows.
         let plaintext = [&NOW.to_le_bytes()[..], &[1 << 2], b"alice: hi"].concat();
