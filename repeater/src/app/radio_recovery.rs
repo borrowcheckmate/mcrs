@@ -1,6 +1,7 @@
 //! Bringing the radio back without a visit: retry a failed start, and leave a
 //! radio that stays broken to the hardware watchdog.
 use crate::{app::config::RadioConfig, platform::Radio, watchdog::Health};
+use core::cell::Cell;
 use defmt::error;
 use embedded_hal_async::delay::DelayNs;
 
@@ -15,6 +16,16 @@ pub(crate) const RX_ERRORS_BEFORE_RESET: u32 = 3;
 /// resets that didn't help.
 pub(crate) const RX_ERRORS_BEFORE_REBOOT: u32 = 10 * RX_ERRORS_BEFORE_RESET;
 
+/// What `selftest` says about the radio since startup.
+#[derive(Default)]
+pub(crate) struct RadioHealth {
+    pub started: Cell<bool>,
+    pub failed_starts: Cell<u32>,
+    /// Starts that worked. All but the first followed receive errors.
+    pub starts: Cell<u32>,
+    pub heard_at_ms: Cell<Option<u64>>,
+}
+
 /// Starts the radio, retrying after 1, 2, 4 … seconds and then once a minute,
 /// until it works. The CLI keeps running meanwhile. After
 /// [`FAILED_STARTS_BEFORE_REBOOT`] failures it stops reporting progress, so the
@@ -24,11 +35,16 @@ pub(crate) async fn start_radio(
     config: RadioConfig,
     delay: &mut impl DelayNs,
     health: &Health,
+    stats: &RadioHealth,
 ) {
     let mut retry_ms = 1_000u32;
     let mut failures = 0u32;
+    stats.started.set(false);
     while radio.start(config).await.is_err() {
         failures = failures.saturating_add(1);
+        stats
+            .failed_starts
+            .set(stats.failed_starts.get().saturating_add(1));
         error!("Radio: start failed, retrying in {} ms", retry_ms);
         if failures < FAILED_STARTS_BEFORE_REBOOT {
             health.radio_progress();
@@ -36,18 +52,15 @@ pub(crate) async fn start_radio(
         delay.delay_ms(retry_ms).await;
         retry_ms = (retry_ms * 2).min(MAX_RETRY_MS);
     }
+    stats.started.set(true);
+    stats.starts.set(stats.starts.get().saturating_add(1));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        app::{
-            AppContext,
-            config::AppConfig,
-            crypto::tests::TestPlatform,
-            radio_loop,
-        },
+        app::{AppContext, config::AppConfig, crypto::tests::TestPlatform, radio_loop},
         platform::{ChannelStatus, NoStorage, ReceivedPacket},
     };
     use alloc::vec::Vec;
@@ -148,13 +161,17 @@ mod tests {
         let radio = FaultyRadio::default();
         radio.failed_starts.set(8);
         let mut waits = Waits(Vec::new());
+        let stats = RadioHealth::default();
         embassy_futures::block_on(start_radio(
             &mut &radio,
             radio_config(),
             &mut waits,
             &Health::default(),
+            &stats,
         ));
         assert_eq!(radio.starts.get(), 9);
+        assert!(stats.started.get());
+        assert_eq!((stats.failed_starts.get(), stats.starts.get()), (8, 1));
         assert_eq!(
             waits.0,
             [1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]
@@ -169,11 +186,13 @@ mod tests {
         let mut waits = Waits(Vec::new());
         let mut cx = Context::from_waker(Waker::noop());
         let mut radio_ref = &radio;
+        let stats = RadioHealth::default();
         let mut start = pin!(start_radio(
             &mut radio_ref,
             radio_config(),
             &mut waits,
-            &health
+            &health,
+            &stats
         ));
         let progress: Vec<bool> = (0..12)
             .map(|_| {
@@ -187,8 +206,8 @@ mod tests {
     }
 
     /// Polls the radio loop `polls` times, and returns whether it reported
-    /// progress to the watchdog after each.
-    fn run_loop(radio: &FaultyRadio, polls: usize, health: &Health) -> Vec<bool> {
+    /// progress to the watchdog after each, with the resets `selftest` counts.
+    fn run_loop(radio: &FaultyRadio, polls: usize, health: &Health) -> (Vec<bool>, u32) {
         let context = AppContext::new(
             TestPlatform,
             AppConfig::generated_defaults([1; 32]),
@@ -204,12 +223,13 @@ mod tests {
             &mut delay,
             health
         ));
-        (0..polls)
+        let progress = (0..polls)
             .map(|_| {
                 assert!(looping.as_mut().poll(&mut cx).is_pending());
                 health.take_radio_progress()
             })
-            .collect()
+            .collect();
+        (progress, context.radio_health.starts.get())
     }
 
     #[test]
@@ -217,9 +237,10 @@ mod tests {
         let health = Health::default();
         let radio = FaultyRadio::default();
         radio.rx_errors.set(5);
-        let progress = run_loop(&radio, 10, &health);
+        let (progress, starts) = run_loop(&radio, 10, &health);
         assert_eq!(radio.rx_errors.get(), 0);
         assert_eq!(radio.starts.get(), 1);
+        assert_eq!(starts, 1);
         assert!(progress.iter().all(|&p| p));
     }
 
@@ -229,7 +250,7 @@ mod tests {
         let radio = FaultyRadio::default();
         radio.rx_errors.set(RX_ERRORS_BEFORE_REBOOT + 1);
         // The first poll only waits; each later one handles one receive.
-        let progress = run_loop(&radio, RX_ERRORS_BEFORE_REBOOT as usize + 3, &health);
+        let (progress, _) = run_loop(&radio, RX_ERRORS_BEFORE_REBOOT as usize + 3, &health);
         assert_eq!(radio.starts.get(), 10);
         let reboot = RX_ERRORS_BEFORE_REBOOT as usize;
         assert!(progress[..reboot].iter().all(|&p| p));

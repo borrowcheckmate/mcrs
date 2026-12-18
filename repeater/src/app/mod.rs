@@ -26,7 +26,9 @@ mod remote;
 pub mod settings_block;
 pub mod store;
 pub mod telnet;
+mod trace;
 pub(crate) mod ui;
+mod usb_test;
 
 use alloc::{string::String, vec::Vec};
 use core::{
@@ -179,6 +181,8 @@ pub struct AppContext<P, S> {
     noise_floor_dbm: Cell<Option<i16>>,
     pub(crate) fem_gain_support: FemGainSupport,
     last_snr_quarters: AtomicI16,
+    pub(crate) radio_health: radio_recovery::RadioHealth,
+    trace: trace::Trace,
 }
 
 impl<P: Platform, S: Storage> AppContext<P, S> {
@@ -234,6 +238,8 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             noise_floor_dbm: Cell::new(None),
             fem_gain_support: FemGainSupport::default(),
             last_snr_quarters: AtomicI16::new(0),
+            radio_health: radio_recovery::RadioHealth::default(),
+            trace: trace::Trace::default(),
         }
     }
 
@@ -1246,6 +1252,10 @@ where
             Ok(None) => continue,
             Ok(Some(packet)) => {
                 context.record_packet_received(packet.rssi, packet.snr_quarters);
+                context
+                    .radio_health
+                    .heard_at_ms
+                    .set(Some(context.platform.now_millis()));
                 if packet.len > receive_buffer.len() {
                     context.record_packet_error();
                     warn!(
@@ -1289,7 +1299,14 @@ where
                 rx_errors = rx_errors.saturating_add(1);
                 if rx_errors.is_multiple_of(radio_recovery::RX_ERRORS_BEFORE_RESET) {
                     warn!("Radio: resetting after {} receive errors", rx_errors);
-                    radio_recovery::start_radio(radio, radio_config, delay, health).await;
+                    radio_recovery::start_radio(
+                        radio,
+                        radio_config,
+                        delay,
+                        health,
+                        &context.radio_health,
+                    )
+                    .await;
                 }
             }
         }
@@ -1312,6 +1329,7 @@ pub(crate) async fn handler_loop<P: Platform, S: Storage>(
 async fn handle_rx_event<P: Platform, S: Storage>(context: &AppContext<P, S>, event: RxEvent) {
     match mcrs_protocol::Packet::decode(&event.payload) {
         Ok(protocol_packet) => {
+            let traced = context.trace.heard(&protocol_packet, &event);
             increment_route_counter(
                 protocol_packet.route_type,
                 &context.received_direct,
@@ -1363,14 +1381,24 @@ async fn handle_rx_event<P: Platform, S: Storage>(context: &AppContext<P, S>, ev
                     error!("Discovery response: outbound queue full");
                 }
             }
-            if !is_final_destination {
-                apply_repeater_rules(context, protocol_packet, event.snr_quarters, &node_hash)
-                    .await;
-            }
+            let verdict = if is_final_destination {
+                trace::Verdict::ForThisNode
+            } else {
+                apply_repeater_rules(
+                    context,
+                    protocol_packet,
+                    event.snr_quarters,
+                    &node_hash,
+                    false,
+                )
+                .await
+            };
+            context.trace.decided(traced, verdict);
         }
         Err(error) => {
             context.record_packet_error();
             error!("Protocol decode failed: {}", error);
+            context.trace.undecodable(&event, error);
         }
     }
 }
@@ -1625,15 +1653,18 @@ where
     .await
 }
 
+/// With `dry`, decides without queueing anything or changing what decides the
+/// next packet; see `usb_test`.
 async fn apply_repeater_rules<P: Platform, S: Storage>(
     context: &AppContext<P, S>,
     packet: Packet,
     snr_quarters: i16,
     node_hash: &[u8],
-) {
-    match prepare_forward(context, packet, snr_quarters, node_hash).await {
+    dry: bool,
+) -> trace::Verdict {
+    match prepare_forward(context, packet, snr_quarters, node_hash, dry).await {
         ForwardDecision::Forward { packet, signature } => {
-            queue_repeater_packet(context, packet, signature, node_hash, "forward").await;
+            queue_repeater_packet(context, packet, signature, node_hash, "forward", dry).await
         }
         ForwardDecision::Ack {
             packet,
@@ -1643,28 +1674,36 @@ async fn apply_repeater_rules<P: Platform, S: Storage>(
             let multi_acks = context.with_config(|config| config.multi_acks()).await;
             let Ok(encoded) = packet.encode() else {
                 error!("Protocol repeater: ACK encode failed");
-                return;
+                return trace::Verdict::Drop("encode failed");
             };
             let airtime_ms = context
                 .with_config(|config| config.radio().packet_airtime_ms(encoded.len()))
                 .await;
             let delay_ms =
                 forwarding_delay_ms(signature, node_hash, airtime_ms).saturating_add(wait_ms);
+            if dry {
+                return trace::Verdict::forward_unless_seen(context, signature, delay_ms);
+            }
             match context.enqueue_ack_forward(packet, signature, delay_ms, multi_acks) {
-                Ok(true) => {}
+                Ok(true) => trace::Verdict::Forward { delay_ms },
                 Ok(false) => {
                     context.duplicates_direct.fetch_add(1, Ordering::Relaxed);
+                    trace::Verdict::Duplicate
                 }
-                Err(OutboundError::QueueFull) => error!("ACK forward: outbound queue full"),
+                Err(OutboundError::QueueFull) => {
+                    error!("ACK forward: outbound queue full");
+                    trace::Verdict::QueueFull
+                }
             }
         }
         ForwardDecision::Capture { packet, signature } => {
-            queue_repeater_packet(context, packet, signature, node_hash, "capture").await;
+            queue_repeater_packet(context, packet, signature, node_hash, "capture", dry).await
         }
         ForwardDecision::Drop(reason) => {
             info!("Protocol repeater: drop: {}", reason);
+            trace::Verdict::Drop(reason)
         }
-        ForwardDecision::DoNotForward => {}
+        ForwardDecision::DoNotForward(reason) => trace::Verdict::NotForwarded(reason),
     }
 }
 
@@ -1674,10 +1713,11 @@ async fn queue_repeater_packet<P: Platform, S: Storage>(
     signature: [u8; 8],
     node_hash: &[u8],
     action: &'static str,
-) {
+    dry: bool,
+) -> trace::Verdict {
     let Ok(encoded) = packet.encode() else {
         error!("Protocol repeater: {} encode failed", action);
-        return;
+        return trace::Verdict::Drop("encode failed");
     };
     if encoded.len() > FORWARD_BUFFER_LEN {
         warn!(
@@ -1685,7 +1725,7 @@ async fn queue_repeater_packet<P: Platform, S: Storage>(
             action,
             encoded.len()
         );
-        return;
+        return trace::Verdict::Drop("too long to forward");
     }
 
     let encoded_len = encoded.len();
@@ -1706,6 +1746,9 @@ async fn queue_repeater_packet<P: Platform, S: Storage>(
             .await;
         forwarding_delay_ms(signature, node_hash, airtime_ms)
     };
+    if dry {
+        return trace::Verdict::forward_unless_seen(context, signature, delay_ms);
+    }
     match context.enqueue_forward(encoded, delay_ms, signature) {
         Ok(true) => {}
         Ok(false) => {
@@ -1715,11 +1758,11 @@ async fn queue_repeater_packet<P: Platform, S: Storage>(
                 &context.duplicates_flood,
             );
             info!("Protocol repeater: drop: duplicate");
-            return;
+            return trace::Verdict::Duplicate;
         }
         Err(OutboundError::QueueFull) => {
             error!("Protocol repeater: outbound queue full");
-            return;
+            return trace::Verdict::QueueFull;
         }
     }
 
@@ -1727,6 +1770,7 @@ async fn queue_repeater_packet<P: Platform, S: Storage>(
         "Protocol repeater: queued {} {} bytes, eligible in {} ms",
         action, encoded_len, delay_ms
     );
+    trace::Verdict::Forward { delay_ms }
 }
 
 async fn prepare_forward<P: Platform, S: Storage>(
@@ -1734,9 +1778,10 @@ async fn prepare_forward<P: Platform, S: Storage>(
     packet: Packet,
     snr_quarters: i16,
     node_hash: &[u8],
+    dry: bool,
 ) -> ForwardDecision {
     if !context.with_config(|config| config.repeat_enabled()).await {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("repeat off");
     }
     if matches!(
         packet.payload.kind(),
@@ -1751,7 +1796,7 @@ async fn prepare_forward<P: Platform, S: Storage>(
             prepare_direct_ack_forward(packet, node_hash)
         }
         _ if packet.route_type.is_flood() => {
-            prepare_flood_forward(context, packet, node_hash).await
+            prepare_flood_forward(context, packet, node_hash, dry).await
         }
         _ if packet.route_type.is_direct() => prepare_direct_forward(packet, node_hash),
         _ => ForwardDecision::Drop("unknown route"),
@@ -1762,6 +1807,7 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
     context: &AppContext<P, S>,
     mut packet: Packet,
     node_hash: &[u8],
+    dry: bool,
 ) -> ForwardDecision {
     if !matches!(
         packet.route_type,
@@ -1773,7 +1819,7 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
     if let Payload::Advert(advert) = &packet.payload
         && advert.public_key == context.public_key().await
     {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("own advert");
     }
 
     let captured = if packet.route_type == RouteType::Flood {
@@ -1824,10 +1870,10 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         return ForwardDecision::Drop("loop detected");
     }
     if packet.payload.kind() == PayloadKind::Advert && hop_count >= max_advert_hops as usize {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("advert hop limit");
     }
     if unscoped && hop_count >= max_unscoped_hops as usize {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("unscoped hop limit");
     }
 
     // Capture changes the flood routing namespace. Derive the signature only after
@@ -1843,10 +1889,16 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
     let airtime_ms =
         |packet: &Packet| radio.packet_airtime_ms(packet.encode().map_or(0, |bytes| bytes.len()));
     let now_ms = context.platform.now_millis();
-    let busy = context
-        .busy
-        .borrow_mut()
-        .is_busy(now_ms, gate.threshold, gate.hysteresis);
+    // A copy for `dry`, as asking latches the busy state.
+    let busy = if dry {
+        let mut copy = context.busy.borrow().clone();
+        copy.is_busy(now_ms, gate.threshold, gate.hysteresis)
+    } else {
+        context
+            .busy
+            .borrow_mut()
+            .is_busy(now_ms, gate.threshold, gate.hysteresis)
+    };
     if busy
         && gate.on
         && !context.is_seen_or_pending(signature)
@@ -1854,6 +1906,9 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
             .with_config(|config| busy::is_own_region(config.regions(), &packet))
             .await
     {
+        if dry {
+            return ForwardDecision::Drop("busy, and from another region");
+        }
         let mut state = context.busy.borrow_mut();
         state.shed(now_ms, airtime_ms(&packet));
         state.gated = state.gated.saturating_add(1);
@@ -1865,11 +1920,19 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         Payload::Advert(advert) if !context.is_seen_or_pending(signature) => {
             let now_ms = context.platform.now_millis();
             // Asked first, so that refused copies don't cost a signature check.
-            let allowed = context.advert_limiter.borrow_mut().allows(
-                &advert.public_key,
-                advert.timestamp,
-                now_ms,
-            );
+            let allowed = if dry {
+                context.advert_limiter.borrow().would_allow(
+                    &advert.public_key,
+                    advert.timestamp,
+                    now_ms,
+                )
+            } else {
+                context.advert_limiter.borrow_mut().allows(
+                    &advert.public_key,
+                    advert.timestamp,
+                    now_ms,
+                )
+            };
             if !allowed && limit_drops {
                 return ForwardDecision::Drop("old or too frequent advert");
             }
@@ -1890,6 +1953,9 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
             .with_config(|config| config.channel_filter().check(text, now_s))
             .await;
         if let Some(refusal) = refusal {
+            if dry {
+                return ForwardDecision::Drop("malformed or old group text");
+            }
             let mut refused = context.channel_refused.get();
             refused.count(refusal);
             context.channel_refused.set(refused);
@@ -1902,11 +1968,19 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         && !context.is_seen_or_pending(signature)
     {
         let limit = context.with_config(|config| config.direct_rate()).await;
-        if !context
-            .direct_limiter
-            .borrow_mut()
-            .allows(limit.rate(busy), now_ms)
-        {
+        let allowed = if dry {
+            let mut copy = context.direct_limiter.borrow().clone();
+            copy.allows(limit.rate(busy), now_ms)
+        } else {
+            context
+                .direct_limiter
+                .borrow_mut()
+                .allows(limit.rate(busy), now_ms)
+        };
+        if !allowed {
+            if dry {
+                return ForwardDecision::Drop("too many flooded direct messages");
+            }
             if busy && limit == direct_limit::DirectLimit::Auto {
                 context.busy.borrow_mut().shed(now_ms, airtime_ms(&packet));
             }
@@ -1918,10 +1992,10 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         }
     }
     if packet.append_flood_hop(node_hash).is_err() {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("path full");
     }
     // Last, so that only adverts we would repeat count against their node.
-    if let Some((public_key, timestamp, now_ms)) = new_advert {
+    if let Some((public_key, timestamp, now_ms)) = new_advert.filter(|_| !dry) {
         context
             .advert_limiter
             .borrow_mut()
@@ -1981,7 +2055,7 @@ fn prepare_direct_forward(mut packet: Packet, node_hash: &[u8]) -> ForwardDecisi
         return ForwardDecision::Drop("direct packet without normal path");
     };
     if path.hop_count() == 0 {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("path ends here");
     }
 
     let signature = match packet.dedup_signature() {
@@ -1990,7 +2064,7 @@ fn prepare_direct_forward(mut packet: Packet, node_hash: &[u8]) -> ForwardDecisi
     };
     match packet.consume_direct_hop(node_hash) {
         Ok(true) => ForwardDecision::Forward { packet, signature },
-        Ok(false) => ForwardDecision::DoNotForward,
+        Ok(false) => ForwardDecision::DoNotForward("not the next hop"),
         Err(_) => ForwardDecision::Drop("direct path mutation failed"),
     }
 }
@@ -2007,13 +2081,13 @@ fn prepare_trace_forward(
         return ForwardDecision::Drop("trace packet without trace path");
     }
     match packet.trace_is_complete() {
-        Ok(true) => return ForwardDecision::DoNotForward,
+        Ok(true) => return ForwardDecision::DoNotForward("trace complete"),
         Ok(false) => {}
         Err(_) => return ForwardDecision::Drop("trace completion check failed"),
     }
     match packet.trace_next_hop_matches(node_hash) {
         Ok(true) => {}
-        Ok(false) => return ForwardDecision::DoNotForward,
+        Ok(false) => return ForwardDecision::DoNotForward("not the next hop"),
         Err(_) => return ForwardDecision::Drop("trace next-hop check failed"),
     }
 
@@ -2025,7 +2099,7 @@ fn prepare_trace_forward(
         .append_trace_snr(snr_quarters.clamp(i8::MIN as i16, i8::MAX as i16) as i8)
         .is_err()
     {
-        return ForwardDecision::DoNotForward;
+        return ForwardDecision::DoNotForward("trace path full");
     }
 
     ForwardDecision::Forward { packet, signature }
@@ -2087,7 +2161,8 @@ enum ForwardDecision {
         signature: [u8; 8],
         wait_ms: u32,
     },
-    DoNotForward,
+    /// Not ours to repeat, with why, for `trace`.
+    DoNotForward(&'static str),
     Drop(&'static str),
 }
 
@@ -2255,16 +2330,16 @@ mod tests {
         advert.timestamp -= 2;
 
         assert!(matches!(
-            ready(prepare_forward(&context, valid, 0, &[0x11; 4])),
+            ready(prepare_forward(&context, valid, 0, &[0x11; 4], false)),
             ForwardDecision::Forward { .. }
         ));
         assert!(matches!(
-            ready(prepare_forward(&context, forged, 0, &[0x11; 4])),
+            ready(prepare_forward(&context, forged, 0, &[0x11; 4], false)),
             ForwardDecision::Drop("invalid advert signature")
         ));
         // Refused before its signature, which is wrong too, is looked at.
         assert!(matches!(
-            ready(prepare_forward(&context, old, 0, &[0x11; 4])),
+            ready(prepare_forward(&context, old, 0, &[0x11; 4], false)),
             ForwardDecision::Drop("old or too frequent advert")
         ));
     }

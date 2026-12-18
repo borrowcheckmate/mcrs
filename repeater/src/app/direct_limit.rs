@@ -84,7 +84,7 @@ impl DirectLimit {
 
 /// A generic cell rate algorithm: a burst of `limit`, then one message every
 /// `seconds / limit`. It keeps one time, so its memory never grows.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct DirectLimiter {
     /// When the allowance is full again.
     full_at_ms: u64,
