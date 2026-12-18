@@ -59,6 +59,8 @@ pub struct ChannelFilter {
 pub enum Refusal {
     Malformed,
     Old,
+    /// Over `filter rate`, of flooded direct messages.
+    Rate,
 }
 
 /// Messages refused since startup.
@@ -66,6 +68,7 @@ pub enum Refusal {
 pub struct Refused {
     pub malformed: u32,
     pub old: u32,
+    pub rate: u32,
 }
 
 impl Refused {
@@ -73,6 +76,7 @@ impl Refused {
         let counter = match refusal {
             Refusal::Malformed => &mut self.malformed,
             Refusal::Old => &mut self.old,
+            Refusal::Rate => &mut self.rate,
         };
         *counter = counter.saturating_add(1);
     }

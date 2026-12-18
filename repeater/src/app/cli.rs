@@ -1128,8 +1128,8 @@ async fn handle_command<P: Platform, S: Storage>(
         "stats-filter" => {
             let refused = context.channel_refused.get();
             format!(
-                "{{\"malformed\":{},\"age\":{}}}",
-                refused.malformed, refused.old
+                "{{\"malformed\":{},\"age\":{},\"rate\":{}}}",
+                refused.malformed, refused.old, refused.rate
             )
         }
         "board" => String::from(context.platform.model()),
@@ -1951,8 +1951,8 @@ async fn handle_unset_command<P: Platform, S: Storage>(
     }
 }
 
-/// `filter malformed`, `filter age` and `filter watch`, named as in the Dutch
-/// MeshCore firmware. Only privileged users get here.
+/// `filter malformed`, `filter age`, `filter watch` and `filter rate`, named as
+/// in the Dutch MeshCore firmware. Only privileged users get here.
 async fn handle_filter_command<P: Platform, S: Storage>(
     arguments: &str,
     context: &AppContext<P, S>,
@@ -1962,6 +1962,9 @@ async fn handle_filter_command<P: Platform, S: Storage>(
         .with_config(|config| config.channel_filter().clone())
         .await;
     let words: Vec<&str> = arguments.split_ascii_whitespace().collect();
+    if let ["rate", rest @ ..] = words.as_slice() {
+        return handle_filter_rate(rest, context).await;
+    }
     match words.as_slice() {
         ["malformed"] => return format!("> {}", on_off(filter.malformed)),
         ["age"] => {
@@ -1999,11 +2002,46 @@ async fn handle_filter_command<P: Platform, S: Storage>(
                 return String::from("Error, not watched");
             }
         }
-        _ => return String::from("Error, use filter malformed|age|watch"),
+        _ => return String::from("Error, use filter malformed|age|watch|rate"),
     }
     match context
         .update_config(|config| {
             *config.channel_filter_mut() = filter;
+            Ok(())
+        })
+        .await
+    {
+        Ok(()) => String::from("OK"),
+        Err(error) => format!("Error: {}", error),
+    }
+}
+
+/// `filter rate 02 <limit> <seconds>`. Dutch MeshCore limits any type and takes
+/// a soft cutoff; here only flooded direct messages, and only a cutoff of 0.
+async fn handle_filter_rate<P: Platform, S: Storage>(
+    words: &[&str],
+    context: &AppContext<P, S>,
+) -> String {
+    let rate = match words {
+        [] => {
+            let rate = context.with_config(|config| config.direct_rate()).await;
+            return format!("> {}", rate.text());
+        }
+        [kind, limit, seconds] | [kind, limit, seconds, "0"] => {
+            match super::direct_limit::DirectRate::parse(&format!("{kind} {limit} {seconds}")) {
+                Some(rate) => rate,
+                None => {
+                    return String::from(
+                        "Error, expected 02 <limit 0-65535> <seconds 1-86400>; only type 02",
+                    );
+                }
+            }
+        }
+        _ => return String::from("Error, use filter rate 02 <limit> <seconds>"),
+    };
+    match context
+        .update_config(|config| {
+            config.set_direct_rate(rate);
             Ok(())
         })
         .await

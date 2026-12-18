@@ -5,6 +5,7 @@ mod channel_filter;
 pub mod cli;
 pub mod config;
 mod crypto;
+mod direct_limit;
 pub mod discovery;
 pub mod identity;
 
@@ -152,6 +153,7 @@ pub struct AppContext<P, S> {
     pending_discover: RefCell<Option<PendingDiscover>>,
     advert_limiter: RefCell<advert_limit::AdvertLimiter>,
     channel_refused: Cell<channel_filter::Refused>,
+    direct_limiter: RefCell<direct_limit::DirectLimiter>,
     discover_limiter: RateLimiter,
     anonymous_limiter: RateLimiter,
     started_at_ms: u64,
@@ -204,6 +206,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             pending_discover: RefCell::new(None),
             advert_limiter: RefCell::new(advert_limit::AdvertLimiter::new()),
             channel_refused: Cell::new(channel_filter::Refused::default()),
+            direct_limiter: RefCell::new(direct_limit::DirectLimiter::default()),
             // The same limits as the official firmware.
             discover_limiter: RateLimiter::new(4, 120_000),
             anonymous_limiter: RateLimiter::new(4, 180_000),
@@ -1824,6 +1827,19 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
             // So that its copies are dropped as duplicates, and counted once.
             context.seen_packets.borrow_mut().touch(signature);
             return ForwardDecision::Drop("malformed or old group text");
+        }
+    }
+    if let Payload::TextMessage(_) = &packet.payload
+        && !context.is_seen_or_pending(signature)
+    {
+        let rate = context.with_config(|config| config.direct_rate()).await;
+        let now_ms = context.platform.now_millis();
+        if !context.direct_limiter.borrow_mut().allows(rate, now_ms) {
+            let mut refused = context.channel_refused.get();
+            refused.count(channel_filter::Refusal::Rate);
+            context.channel_refused.set(refused);
+            context.seen_packets.borrow_mut().touch(signature);
+            return ForwardDecision::Drop("too many flooded direct messages");
         }
     }
     if packet.append_flood_hop(node_hash).is_err() {

@@ -435,7 +435,10 @@ fn malformed_and_old_public_messages_are_not_repeated() {
         assert_eq!(payloads(mesh.sent_by(node)), expected, "node {node}");
     }
     let stats = mesh.ask(0, "stats-filter");
-    assert!(stats.contains(r#"{"malformed":1,"age":1}"#), "{stats}");
+    assert!(
+        stats.contains(r#"{"malformed":1,"age":1,"rate":0}"#),
+        "{stats}"
+    );
     // Without a set clock, the age of a message can't be told.
     mesh.world.clock_offset_s.set(0);
     mesh.inject(&in_region(
@@ -444,4 +447,49 @@ fn malformed_and_old_public_messages_are_not_repeated() {
     ));
     mesh.run_ms(5_000);
     assert_eq!(payloads(mesh.sent_by(2)).len(), expected.len() + 1);
+}
+
+#[test]
+fn flooded_direct_messages_are_limited_and_routed_ones_are_not() {
+    let mut mesh = Mesh::running(&[Firmware::OursDutch; 2], &[(2, 0), (0, 1)], 1);
+    assert!(mesh.ask(0, "filter rate 02 2 60").contains("OK"));
+    assert!(mesh.ask(0, "filter rate").contains("> 02 2 60"));
+    assert!(mesh.ask(0, "filter rate 05 2 60").contains("Error"));
+    let texts = |mesh: &Mesh, node| {
+        mesh.sent_by(node)
+            .into_iter()
+            .filter(|packet| packet.payload.kind() == mcrs_protocol::PayloadKind::TextMessage)
+            .count()
+    };
+    for id in 0..4 {
+        // Twice, as a neighbour's copy would arrive.
+        for _ in 0..2 {
+            mesh.inject(&load::direct_message(b'D', id));
+            mesh.run_ms(2_000);
+        }
+    }
+    assert_eq!(texts(&mesh, 0), 2);
+    // Routed through node 0, so not a flood, and passed on although the limit is spent.
+    let key = mesh.ask(0, "get public.key");
+    let key = key.split_whitespace().last().unwrap();
+    let hash = (0..2)
+        .map(|i| u8::from_str_radix(&key[2 * i..2 * i + 2], 16).unwrap())
+        .collect();
+    let mut routed = Packet::decode(&load::direct_message(b'D', 9)).unwrap();
+    routed.route_type = RouteType::Direct;
+    routed.transport_codes = None;
+    routed.path = RoutePath::Normal(Path::new(mcrs_protocol::HashSize::Two, hash).unwrap());
+    mesh.inject(&routed.encode().unwrap());
+    mesh.run_ms(5_000);
+    assert_eq!(texts(&mesh, 0), 3);
+    assert!(
+        mesh.ask(0, "stats-filter").contains(r#""rate":2}"#),
+        "{}",
+        mesh.ask(0, "stats-filter")
+    );
+    // One message's allowance comes back every 30 seconds.
+    mesh.run_ms(30_000);
+    mesh.inject(&load::direct_message(b'D', 10));
+    mesh.run_ms(5_000);
+    assert_eq!(texts(&mesh, 0), 4);
 }

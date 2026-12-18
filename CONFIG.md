@@ -213,8 +213,29 @@ on. Direct messages and other channels are never checked.
 behind has all its messages dropped by `filter age 60`. Set the clock with `clock sync` first and
 start with a generous limit.
 
+### Flooded direct messages
+
+A phone floods a direct message only while it has no route to the receiver; once one arrives, the
+answer brings a route back and the next ones go direct. So honest flooded direct messages are rare,
+but a spammer can send new ones without end, and a repeater can't read them.
+
+| Command | Default | Accepted values | What it does |
+| --- | --- | --- | --- |
+| `filter rate 02 <limit> <seconds>` | `02 20 60` | limit `0`–`65535`, seconds `1`–`86400` | Passes on at most `limit` new flooded direct messages in `seconds`, from all senders together. They come back one by one: with `02 5 60`, 5 at once, then one every 12 seconds. A limit of `0` is no limit. |
+
+The command is that of the Dutch MeshCore firmware, which limits any packet type and has a soft
+cutoff as a fourth argument. Here only type `02` is limited, and the cutoff can only be `0`.
+Direct messages on a route, acknowledgements and other packet types are never limited.
+
+The limit is shared, so during spam it also holds back honest flooded direct messages. The default
+is that of a typical repeater in the Dutch MeshCore guide, which loses none of them in the
+simulated mesh. A repeater under attack can use `filter rate 02 5 60`, from the guide's busy
+example, which stopped a spammer on the Dutch mesh in July 2026; then honest flooded direct
+messages are held back too, as long as the spam lasts.
+
 `stats-filter` shows how many messages each check has dropped since startup, for example
-`{"malformed":14,"age":2}`. Each message counts once, however often it is heard.
+`{"malformed":14,"age":2,"rate":31}`, where `rate` is `filter rate`. Each message counts once,
+however often it is heard.
 
 ### Low voltage
 
@@ -268,6 +289,9 @@ The firmware has some opinionated defaults when compared to the official repeate
 * Malformed group messages on the Public channel and watched hashtag channels are dropped. The
   official apps never send them, as they show only plain text in a group. `filter age` is off,
   because the clocks of phones and repeaters are often wrong; a wrong one would drop real messages.
+* At most 20 flooded direct messages a minute are passed on, as Dutch MeshCore advises for a
+  typical repeater: `filter rate 02 20 60`. Its advice for a busy or abused repeater, 5 a minute,
+  also holds back honest ones during spam, so it is not the default.
 * The default flood max for flood adverts, both scoped and unscoped, is 3 hops. This is configurable
   but the default should prevent the spread of flood adverts from going too far.
 * The default flood max for unscoped traffic is 5 hops.
