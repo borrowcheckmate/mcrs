@@ -1,6 +1,7 @@
 pub(crate) mod acl;
 mod advert_limit;
 pub(crate) mod battery;
+mod busy;
 mod channel_filter;
 pub mod cli;
 pub mod config;
@@ -154,6 +155,7 @@ pub struct AppContext<P, S> {
     advert_limiter: RefCell<advert_limit::AdvertLimiter>,
     channel_refused: Cell<channel_filter::Refused>,
     direct_limiter: RefCell<direct_limit::DirectLimiter>,
+    busy: RefCell<busy::Busy>,
     discover_limiter: RateLimiter,
     anonymous_limiter: RateLimiter,
     started_at_ms: u64,
@@ -207,6 +209,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             advert_limiter: RefCell::new(advert_limit::AdvertLimiter::new()),
             channel_refused: Cell::new(channel_filter::Refused::default()),
             direct_limiter: RefCell::new(direct_limit::DirectLimiter::default()),
+            busy: RefCell::new(busy::Busy::default()),
             // The same limits as the official firmware.
             discover_limiter: RateLimiter::new(4, 120_000),
             anonymous_limiter: RateLimiter::new(4, 180_000),
@@ -520,6 +523,8 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
     }
 
     fn record_tx_airtime(&self, airtime_ms: u32) {
+        let now_ms = self.platform.now_millis();
+        self.busy.borrow_mut().sent(now_ms, airtime_ms);
         self.tx_airtime_ms
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |total| {
                 Some(total.saturating_add(airtime_ms))
@@ -528,6 +533,8 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
     }
 
     fn record_rx_airtime(&self, airtime_ms: u32) {
+        let now_ms = self.platform.now_millis();
+        self.busy.borrow_mut().heard(now_ms, airtime_ms);
         self.rx_airtime_ms
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |total| {
                 Some(total.saturating_add(airtime_ms))
@@ -1791,6 +1798,30 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         Ok(signature) => signature,
         Err(_) => return ForwardDecision::Drop("dedup signature failed"),
     };
+    let (gate, radio) = context
+        .with_config(|config| (config.dc_gate(), config.radio()))
+        .await;
+    // Only for what is shed, as encoding allocates.
+    let airtime_ms =
+        |packet: &Packet| radio.packet_airtime_ms(packet.encode().map_or(0, |bytes| bytes.len()));
+    let now_ms = context.platform.now_millis();
+    let busy = context
+        .busy
+        .borrow_mut()
+        .is_busy(now_ms, gate.threshold, gate.hysteresis);
+    if busy
+        && gate.on
+        && !context.is_seen_or_pending(signature)
+        && !context
+            .with_config(|config| busy::is_own_region(config.regions(), &packet))
+            .await
+    {
+        let mut state = context.busy.borrow_mut();
+        state.shed(now_ms, airtime_ms(&packet));
+        state.gated = state.gated.saturating_add(1);
+        context.seen_packets.borrow_mut().touch(signature);
+        return ForwardDecision::Drop("busy, and from another region");
+    }
     // Verification is slow, so leave known duplicates for the duplicate check to drop.
     let new_advert = match &packet.payload {
         Payload::Advert(advert) if !context.is_seen_or_pending(signature) => {
@@ -1832,9 +1863,15 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
     if let Payload::TextMessage(_) = &packet.payload
         && !context.is_seen_or_pending(signature)
     {
-        let rate = context.with_config(|config| config.direct_rate()).await;
-        let now_ms = context.platform.now_millis();
-        if !context.direct_limiter.borrow_mut().allows(rate, now_ms) {
+        let limit = context.with_config(|config| config.direct_rate()).await;
+        if !context
+            .direct_limiter
+            .borrow_mut()
+            .allows(limit.rate(busy), now_ms)
+        {
+            if busy && limit == direct_limit::DirectLimit::Auto {
+                context.busy.borrow_mut().shed(now_ms, airtime_ms(&packet));
+            }
             let mut refused = context.channel_refused.get();
             refused.count(channel_filter::Refusal::Rate);
             context.channel_refused.set(refused);

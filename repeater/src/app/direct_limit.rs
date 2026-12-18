@@ -37,6 +37,51 @@ impl DirectRate {
     }
 }
 
+/// The limits of `filter rate 02 auto`, as Dutch MeshCore advises for a typical
+/// repeater and for a busy or abused one.
+pub const QUIET: DirectRate = DirectRate {
+    limit: 20,
+    seconds: 60,
+};
+pub const BUSY: DirectRate = DirectRate {
+    limit: 5,
+    seconds: 60,
+};
+
+/// `filter rate 02`: the limit an owner chose, or one that follows how busy the
+/// repeater is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DirectLimit {
+    Auto,
+    Fixed(DirectRate),
+}
+
+impl DirectLimit {
+    /// `auto`, or `<type> <limit> <seconds>` as `DirectRate::parse` takes it.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.trim() {
+            "02 auto" | "2 auto" | "auto" => Some(Self::Auto),
+            text => DirectRate::parse(text).map(Self::Fixed),
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match self {
+            Self::Auto => String::from("02 auto"),
+            Self::Fixed(rate) => rate.text(),
+        }
+    }
+
+    /// The rate that applies now.
+    pub fn rate(&self, busy: bool) -> DirectRate {
+        match self {
+            Self::Auto if busy => BUSY,
+            Self::Auto => QUIET,
+            Self::Fixed(rate) => *rate,
+        }
+    }
+}
+
 /// A generic cell rate algorithm: a burst of `limit`, then one message every
 /// `seconds / limit`. It keeps one time, so its memory never grows.
 #[derive(Debug, Default)]
@@ -137,6 +182,18 @@ mod tests {
             })
         );
         assert_eq!(FIVE_A_MINUTE.text(), "02 5 60");
+        assert_eq!(DirectLimit::parse("02 auto"), Some(DirectLimit::Auto));
+        assert_eq!(DirectLimit::parse("auto"), Some(DirectLimit::Auto));
+        assert_eq!(DirectLimit::Auto.text(), "02 auto");
+        assert_eq!(DirectLimit::Auto.rate(false), QUIET);
+        assert_eq!(DirectLimit::Auto.rate(true), BUSY);
+        let fixed = DirectLimit::parse("02 5 60").unwrap();
+        assert_eq!(fixed, DirectLimit::Fixed(FIVE_A_MINUTE));
+        assert_eq!(
+            (fixed.rate(false), fixed.text()),
+            (FIVE_A_MINUTE, "02 5 60".into())
+        );
+        assert_eq!(DirectLimit::parse("05 auto"), None);
         for bad in [
             "",
             "02",
