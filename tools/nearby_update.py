@@ -31,8 +31,16 @@ SETTINGS = [
     "dutycycle", "rxdelay", "txdelay", "direct.txdelay", "agc.reset.interval",
     "int.thresh", "radio.rxgain", "allow.read.only", "flood.max", "bridge.type",
     "bridge.enabled", "bridge.delay", "bridge.source", "bridge.baud",
-    "bridge.channel", "adc.multiplier", "wifi.ssid",
+    "bridge.channel", "adc.multiplier", "wifi.ssid", "wifi.telnet", "usb.console",
+    "lowvoltage.enabled", "lowvoltage.sleep", "lowvoltage.wake", "lowvoltage.interval",
+    "sensor.interval", "tier", "firmware.ident", "dc.gate", "dc.gate.thresh",
+    "dc.gate.hyst", "advert.limit", "radio.preamble", "ntp",
 ]
+# `get` keys of the firmware that are deliberately not copied: secrets, what
+# `radio` already holds, and read-only status. A test checks cli.rs against both lists.
+NOT_COPIED = ["public.key", "prv.key", "password", "wifi.pass", "freq", "status", "dc.gate.status"]
+# Read with `filter ...`, written back as `filter ...` lines.
+FILTERS = ["malformed", "age", "rate"]
 REPEATER = 2
 # Below this, wait at least this long for an answer over the mesh.
 MIN_WAIT_S = 0.5
@@ -187,6 +195,14 @@ async def read(mc, wanted, ask_password, say, then=None):
             answer = await session.ask("get " + key)
             if answer.startswith("> "):
                 settings[key] = answer[2:].strip()
+        for name in FILTERS:
+            answer = await session.ask(f"filter {name}")
+            if answer.startswith("> "):
+                settings[f"filter {name}"] = answer[2:].strip()
+        watched = await session.ask("filter watch")
+        if watched.startswith("> "):
+            # Public is always watched; the rest is shown as a comma list.
+            settings["filter watch"] = ",".join(c for c in watched[2:].split(",") if c and c != "Public")
         details["battery"] = f"{await session.battery_mv()} mV"
         if then:
             await then(session, details, settings)
@@ -204,7 +220,13 @@ def save(folder, name, details, settings):
     path = pathlib.Path(folder) / f"{safe}-{details['public key'][:8]}-{now:%Y%m%d-%H%M%S}.txt"
     lines = [f"# Settings of {name}, read {now:%Y-%m-%d %H:%M} UTC"]
     lines += [f"# {key}: {value}" for key, value in details.items()]
-    lines += [f"set {key} {value}" for key, value in settings.items()]
+    for key, value in settings.items():
+        if key == "filter watch":
+            lines += [f"filter watch add {name}" for name in value.split(",") if name]
+        elif key.startswith("filter "):
+            lines.append(f"{key} {value}")
+        else:
+            lines.append(f"set {key} {value}")
     with path.open("x", encoding="utf-8") as file:
         file.write("\n".join(lines) + "\n")
     return path
