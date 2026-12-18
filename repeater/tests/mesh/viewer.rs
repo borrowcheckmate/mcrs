@@ -438,7 +438,8 @@ path{{stroke:var(--link);stroke-width:1.5}}
 }
 
 /// Writes `target/mesh.html`, which plays the scenes back in a browser, and
-/// `target/mesh.svg`, the animation in the README.
+/// `target/mesh.svg`, the animation in the README. With the official firmware
+/// it also writes the runs that the website plays, `tools/mesh-runs.json`.
 #[test]
 #[ignore = "writes a page to look at; run with --ignored"]
 fn write_viewer() {
@@ -448,11 +449,16 @@ fn write_viewer() {
         .chain(&ATTACKS)
         .map(Scene::to_json)
         .collect();
+    let (scenes, metrics) = (scenes.join(",\n"), format!("{METRICS:?}"));
+    let metrics = &metrics[1..metrics.len() - 1];
     let page = include_str!("../../../tools/mesh-viewer.html")
-        .replace("/*SCENES*/", &scenes.join(",\n"))
-        .replace("/*METRICS*/", &format!("{METRICS:?}"));
-    let output = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mesh.html");
-    std::fs::write(output, page).unwrap();
-    let image = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mesh.svg");
-    std::fs::write(image, SCENES[0].to_svg()).unwrap();
+        .replace("/*SCENES*/", &scenes)
+        .replace("/*METRICS*/", metrics);
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    std::fs::write(format!("{root}/target/mesh.html"), page).unwrap();
+    std::fs::write(format!("{root}/target/mesh.svg"), SCENES[0].to_svg()).unwrap();
+    if PLAYED.len() > 1 {
+        let runs = format!("{{\"metrics\":[{metrics}],\"scenes\":[\n{scenes}\n]}}\n");
+        std::fs::write(format!("{root}/tools/mesh-runs.json"), runs).unwrap();
+    }
 }

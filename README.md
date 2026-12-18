@@ -6,6 +6,7 @@
   <img src="docs/src/mesh.svg" width="640" alt="Animation of one message spreading through twelve simulated repeaters">
 </p>
 <p align="center"><em>One message crossing twelve repeaters, recorded from the real firmware code.</em></p>
+<p align="center"><a href="https://borrowcheckmate.github.io/mcrs/tools/mesh-viewer.html"><strong>▶ Watch the simulated mesh</strong></a>: spam, replays and advert floods against this firmware and the official one, side by side. Simulated, not measured on radios.</p>
 
 A repeater is a radio that passes messages on, so that they reach further. MCRS replaces the
 official firmware on one, and works together with the official MeshCore firmware and apps.

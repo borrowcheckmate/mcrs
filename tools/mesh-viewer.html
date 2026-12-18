@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- Template for the simulated mesh. Write target/mesh.html with:
-     cargo test -p mcrs-repeater --test mesh -- --ignored -->
+     cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
+     Unfilled, as on the website, it plays mesh-runs.json next to it. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -102,7 +103,7 @@ text.why { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(-
 <div id="tip" hidden></div>
 <script>
 const scenes = [/*SCENES*/];
-const METRICS = /*METRICS*/;
+const METRICS = [/*METRICS*/];
 const UNITS = ["%", " s", "", " s"];
 const $ = id => document.getElementById(id);
 const ICON = { Received: "✓", Collision: "✕", Sending: "!" };
@@ -320,11 +321,30 @@ function row(texts, tag = "td") {
   return row;
 }
 
-scenes.forEach((s, index) => $("scene").add(new Option(s.name, index)));
-$("scene").onchange = event => { setPlaying(false); load(event.target.value); };
-$("play").onclick = () => setPlaying(!playing);
-$("time").oninput = event => seek(Number(event.target.value));
-addEventListener("resize", () => { panels.forEach(drawLanes); draw(); });
-load(0);
+async function start() {
+  if (!scenes.length) try {
+    const data = await (await fetch("mesh-runs.json")).json();
+    scenes.push(...data.scenes);
+    METRICS.push(...data.metrics);
+  } catch (error) {
+    $("note").textContent = "The recorded runs could not be loaded: " + error.message;
+    return;
+  }
+  scenes.forEach((s, index) => $("scene").add(new Option(s.name, index)));
+  // A scene can be linked to by name; the first attack that a protection stops is the default.
+  const named = decodeURIComponent(location.hash.slice(1));
+  const index = Math.max(0, scenes.findIndex(s => s.name === named), named ? -1 : scenes.findIndex(s => s.protection));
+  $("scene").value = index;
+  $("scene").onchange = event => {
+    setPlaying(false);
+    load(event.target.value);
+    history.replaceState(null, "", "#" + encodeURIComponent(scene.name));
+  };
+  $("play").onclick = () => setPlaying(!playing);
+  $("time").oninput = event => seek(Number(event.target.value));
+  addEventListener("resize", () => { panels.forEach(drawLanes); draw(); });
+  load(index);
+}
+start();
 </script>
 </html>
