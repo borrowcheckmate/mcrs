@@ -19,6 +19,7 @@ pub mod ota_page;
 pub mod periodic;
 mod protocol_log;
 pub mod radio_metrics;
+pub(crate) mod radio_recovery;
 pub mod regions;
 mod remote;
 pub mod settings_block;
@@ -1161,9 +1162,12 @@ where
         .await;
     let mut airtime_budget = AirtimeBudget::new(context.platform.now_millis(), duty_cycle_percent);
     let mut noise_floor = radio_metrics::NoiseFloor::new(context.platform.now_millis());
+    let mut rx_errors = 0u32;
 
     loop {
-        health.radio_progress();
+        if rx_errors < radio_recovery::RX_ERRORS_BEFORE_REBOOT {
+            health.radio_progress();
+        }
         // Use the settings passed to Radio::start, even if saved settings
         // change before the next reboot.
         let wait = if let Some(until_ms) =
@@ -1212,6 +1216,9 @@ where
             }
             RadioWait::Irq(Err(())) => Err(()),
         };
+        if received.is_ok() {
+            rx_errors = 0;
+        }
         match received {
             Ok(None) => continue,
             Ok(Some(packet)) => {
@@ -1255,6 +1262,12 @@ where
                 context.record_packet_error();
                 error!("Radio RX: packet error");
                 delay.delay_ms(1000).await;
+                // Silence never resets the chip, only errors in a row.
+                rx_errors = rx_errors.saturating_add(1);
+                if rx_errors.is_multiple_of(radio_recovery::RX_ERRORS_BEFORE_RESET) {
+                    warn!("Radio: resetting after {} receive errors", rx_errors);
+                    radio_recovery::start_radio(radio, radio_config, delay, health).await;
+                }
             }
         }
     }
