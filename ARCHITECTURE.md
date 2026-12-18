@@ -46,6 +46,7 @@ Other modules in `app/`:
 | `discovery.rs`, `neighbours.rs` | Adverts, discovery and the neighbour list |
 | `advert_limit.rs` | How often adverts are repeated |
 | `channel_filter.rs` | Malformed and old group texts on Public and watched hashtag channels |
+| `direct_limit.rs` | How many flooded direct messages are repeated |
 | `regions.rs` | Regions and their flood rules |
 | `ota_page.rs` | Who may use the update page a board serves over Wi-Fi: the `Origin` and `Host` decision, without allocation |
 | `mqtt.rs`, `mqtt/` | Packet reporting, with the `mqtt` feature |
@@ -54,7 +55,7 @@ Other modules in `app/`:
 
 1. `radio_loop` receives it and puts it in the inbound queue.
 2. `handler_loop` decodes it and answers it if it is for this node.
-3. The forwarding rules drop it or accept it: seen before, hop limits, regions, loops, own floods, advert signatures and how often its node advertises. A group text that a public channel's key opens is dropped when it is malformed or, with `filter age`, old; it is then marked as seen, so that its copies count once.
+3. The forwarding rules drop it or accept it: seen before, hop limits, regions, loops, own floods, advert signatures and how often its node advertises. A group text that a public channel's key opens is dropped when it is malformed or, with `filter age`, old; it is then marked as seen, so that its copies count once. New flooded direct messages beyond `filter rate` are dropped and marked the same way. All senders share that limit, which keeps one time: when it is full again.
 4. An accepted packet goes into the outbound queue with a random delay. For a flood that is up to 2.5 times its airtime, and less with a higher `tier`.
 5. `radio_loop` sends it once the delay has passed, the duty cycle allows it and the channel is clear. Of the packets whose delay has passed, the one with the fewest hops goes first. A forwarded flood waits at most 10 seconds, anything else 2 minutes.
 

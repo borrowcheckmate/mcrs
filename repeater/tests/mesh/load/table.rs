@@ -28,14 +28,18 @@ const BUSY: u64 = 5;
 const ATTACK_RATES: [u64; 3] = [10, 25, 100];
 /// A recording of an hour and 40 minutes of the mesh, which fits in the memory of
 /// every board, and of all of it, which doesn't.
-const ATTACKS: [(Attack, &str); 6] = [
+const ATTACKS: [(Attack, &str); 7] = [
     (Attack::Junk, "Junk"),
     (Attack::PublicJunk, "Junk on the Public channel"),
     (Attack::Advert, "Adverts of one node"),
     (Attack::Nodes, "Adverts of new nodes"),
     (Attack::Replay(500), "Replays of 500 messages"),
     (Attack::Replay(usize::MAX), "Replays of everything"),
+    (Attack::Direct, "Flooded direct messages"),
 ];
+/// Real direct messages that are flooded, a minute, alone and with that spam.
+const DIRECT_RATES: [u64; 4] = [1, 2, 5, 10];
+const DIRECT_BUSY: u64 = 2;
 
 /// The other villages, and the real messages a minute there.
 const VILLAGES: [(Village, &str); 2] = [
@@ -75,6 +79,16 @@ fn cases() -> Vec<(Firmware, Load)> {
                 .iter()
                 .map(move |&rate| load(village, rate, Attack::None, 0))
         }))
+        .chain(
+            DIRECT_RATES
+                .iter()
+                .map(|&rate| load(Village::Direct, rate, Attack::None, 0)),
+        )
+        .chain(
+            ATTACK_RATES
+                .iter()
+                .map(|&rate| load(Village::Direct, DIRECT_BUSY, Attack::Direct, rate)),
+        )
         .flat_map(|kind| FIRMWARE.map(|(_, firmware)| (firmware, kind)))
         .collect()
 }
@@ -271,6 +285,24 @@ fn table() {
         for rate in VILLAGE_RATES {
             writeln!(text, "| {rate}, {name} |{}", columns(rows.next().unwrap())).unwrap();
         }
+    }
+    writeln!(
+        text,
+        "\nReal direct messages from the phone, flooded as to a contact without a route, \
+         and with {DIRECT_BUSY} of them a minute and spam of flooded direct messages:\n\n{}",
+        header("Direct messages a minute")
+    )
+    .unwrap();
+    for rate in DIRECT_RATES {
+        writeln!(text, "| {rate} |{}", columns(rows.next().unwrap())).unwrap();
+    }
+    for rate in ATTACK_RATES {
+        writeln!(
+            text,
+            "| {DIRECT_BUSY}, spam {rate} |{}",
+            columns(rows.next().unwrap())
+        )
+        .unwrap();
     }
     let error = results
         .iter()

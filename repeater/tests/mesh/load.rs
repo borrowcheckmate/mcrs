@@ -13,8 +13,8 @@ use aes::{
 use ed25519_dalek::{Signer, SigningKey};
 use hmac::{Hmac, Mac};
 use mcrs_protocol::{
-    AdvertAppData, AdvertNodeType, AdvertPayload, GroupEncryptedPayload, HashSize, Packet, Path,
-    Payload, RoutePath, RouteType,
+    AdvertAppData, AdvertNodeType, AdvertPayload, DirectEncryptedPayload, GroupEncryptedPayload,
+    HashSize, Packet, Path, Payload, RoutePath, RouteType,
 };
 use sha2::Sha256;
 use std::collections::BTreeMap;
@@ -37,6 +37,8 @@ pub enum Attack {
     Nodes,
     /// The newest so many real messages of earlier, sent again.
     Replay(usize),
+    /// Ever new flooded direct messages, to and from made-up nodes.
+    Direct,
 }
 
 /// Where the real messages come from, and who repeats them.
@@ -50,6 +52,9 @@ pub enum Village {
     Spread,
     /// As `Spread`, and every other repeater runs the official firmware.
     Mixed,
+    /// One phone, whose messages are direct messages to contacts it has no
+    /// route to, so that it floods them.
+    Direct,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -143,6 +148,19 @@ fn public_junk(id: u32) -> Vec<u8> {
     public_message(&plaintext)
 }
 
+/// A flooded direct message that no other call gives, with as much text as `message`.
+pub fn direct_message(kind: u8, id: u32) -> Vec<u8> {
+    let mut ciphertext = vec![kind; 32];
+    ciphertext[1..5].copy_from_slice(&id.to_le_bytes());
+    let [destination_hash, source_hash, ..] = id.wrapping_mul(0x9e37_79b9).to_le_bytes();
+    flood(Payload::TextMessage(DirectEncryptedPayload {
+        destination_hash,
+        source_hash,
+        mac: [kind, kind],
+        ciphertext,
+    }))
+}
+
 pub fn advert(node: u32, timestamp: u32) -> Vec<u8> {
     let mut seed = [SPAM; 32];
     seed[..4].copy_from_slice(&node.to_le_bytes());
@@ -178,6 +196,9 @@ fn real_id(bytes: &[u8]) -> Option<u32> {
                 text.ciphertext[1..5].try_into().unwrap(),
             ))
         }
+        Payload::TextMessage(text) if text.ciphertext[0] == REAL => Some(u32::from_le_bytes(
+            text.ciphertext[1..5].try_into().unwrap(),
+        )),
         _ => None,
     }
 }
@@ -241,7 +262,7 @@ impl Sender {
 pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
     let repeaters = ATTACK.transmitter();
     let spreaders = match load.village {
-        Village::Phone => &[],
+        Village::Phone | Village::Direct => &[],
         Village::Spread | Village::Mixed => SPREADERS,
     };
     let firmwares: Vec<_> = (0..repeaters)
@@ -306,6 +327,7 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
                 Attack::PublicJunk => Some(public_junk(sender.count)),
                 Attack::Advert => Some(advert(0, sender.count + 1)),
                 Attack::Nodes => Some(advert(sender.count + 1, 1)),
+                Attack::Direct => Some(direct_message(SPAM, sender.count)),
                 // Oldest first, and round again. Twice the window old, so a replay
                 // can't pass for a slow message.
                 Attack::Replay(recording) => {
@@ -321,7 +343,10 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
                 }
             }
         } else {
-            let bytes = message(REAL, real.len() as u32);
+            let bytes = match load.village {
+                Village::Direct => direct_message(REAL, real.len() as u32),
+                _ => message(REAL, real.len() as u32),
+            };
             real.push((now, bytes.clone()));
             Some(bytes)
         };
@@ -404,4 +429,8 @@ fn real_messages_are_counted_and_spam_is_not() {
     assert_eq!(real_id(&public_junk(7)), None);
     assert_eq!(public_junk(7).len(), message(SPAM, 7).len());
     assert_eq!(real_id(&advert(1, 1)), None);
+    assert_eq!(real_id(&direct_message(REAL, 7)), Some(7));
+    assert_eq!(real_id(&direct_message(SPAM, 7)), None);
+    // Its two hashes take a byte more than a channel hash.
+    assert_eq!(direct_message(SPAM, 7).len(), message(SPAM, 7).len() + 1);
 }
