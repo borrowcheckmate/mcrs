@@ -8,10 +8,8 @@ can be repeated exactly and [played back in a browser](https://github.com/borrow
 pull request shows what it does to the mesh, before and after.
 
 It also runs the official MeshCore repeater, built from its own unmodified code. These are
-averages of 200 runs, against version 1.19.0. All rows use the same radio settings: 869.618 MHz,
-62.5 kHz, SF7 and coding rate 4/5. The Dutch mesh uses SF8 and 4/8, where a packet takes about
-2.5 times as long, so compare the firmwares here rather than read the rates as those of the
-Dutch mesh.
+averages of 200 runs, against version 1.19.0. All rows use the radio settings of the Dutch mesh:
+869.618 MHz, 62.5 kHz, SF7, coding rate 4/5 and a preamble of 32 symbols.
 
 ## Normal traffic
 
@@ -146,9 +144,9 @@ calculated. It takes about ten minutes on ten cores.
 ## Highest message rate
 
 How many real messages a minute the village takes before fewer than 90% or 75% of them reach
-the repeaters, with both firmwares on the Dutch setup and no spam. The radio runs at SF7,
-62.5 kHz and coding rate 4/5. The rates were measured from 10 to 60 a minute, every 5, then
-every rate in between. Updated by hand.
+the repeaters, with both firmwares on the Dutch setup and no spam: SF7 at 62.5 kHz, coding rate
+4/5. The rates were measured from 10 to 60 a minute, every 5, then every rate in between.
+Updated by hand.
 
 | Messages come from | Firmware | 90% arrives up to | 75% arrives up to | Of the theoretical limit, at 90% |
 | --- | --- | --- | --- | --- |
@@ -163,10 +161,6 @@ every rate in between. Updated by hand.
   takes 233 ms with the official firmware and 234 ms with this fork, and a repeater may send
   10% of the time. Sharing the channel with the repeaters it hears would allow 37. This is
   theory: no repeater can do better, and collisions lose messages well before it.
-* **With the Dutch radio settings the limit is lower,** calculated, not measured: at SF8 and
-  coding rate 4/8 the same packet takes 574 ms, which allows about 10 messages a minute by duty
-  cycle and 15 by channel. The rates in the table are for SF7. Their share of the limit is
-  what compares the firmwares.
 * From several places, fewer messages arrive at low rates too, so 90% is reached sooner,
   while 75% holds longer than from one phone.
 
