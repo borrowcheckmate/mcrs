@@ -70,7 +70,7 @@ The chart in the README, `docs/src/performance.svg`, and its table, `docs/src/pe
 tools/compare-official.sh chart
 ```
 
-Everything else is updated by hand when the results change: the other tables in `docs/src/simulated-mesh.md` and the numbers in the text there and in the README. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
+Everything else is updated by hand when the results change: the other tables in `docs/src/simulated-mesh.md`, of which `tools/compare-official.sh capacity` measures the highest message rate, and the numbers in the text there and in the README. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
 
 ### Documentation
 

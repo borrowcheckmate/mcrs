@@ -139,3 +139,27 @@ More cases, updated by hand, so they can be older than the table above:
 
 `tools/compare-official.sh load` prints every rate, with delays, airtime and how the limit is
 calculated. It takes about ten minutes on ten cores.
+
+## Highest message rate
+
+How many real messages a minute the village takes before fewer than 90% or 75% of them reach
+the repeaters, with both firmwares on the Dutch setup and no spam. The rates were measured from
+10 to 60 a minute, every 5, then every rate in between. Updated by hand.
+
+| Messages come from | Firmware | 90% arrives up to | 75% arrives up to | Of the theoretical limit, at 90% |
+| --- | --- | --- | --- | --- |
+| One phone | Official | 22 a minute | 31 a minute | 85% |
+| | This fork | 22 a minute | 32 a minute | 86% |
+| Several places | Official | 15 a minute | 36 a minute | 58% |
+| | This fork | 14 a minute | 34 a minute | 55% |
+
+* **Both firmwares take about as much.** The differences of 1 or 2 messages a minute are within
+  the spread of the runs.
+* **The theoretical limit is the same for both:** 26 messages a minute. Each packet of 45 bytes
+  takes 233 ms with the official firmware and 234 ms with this fork, and a repeater may send
+  10% of the time. Sharing the channel with the repeaters it hears would allow 37. This is
+  theory: no repeater can do better, and collisions lose messages well before it.
+* From several places, fewer messages arrive at low rates too, so 90% is reached sooner,
+  while 75% holds longer than from one phone.
+
+`tools/compare-official.sh capacity` measures it again, in about ten minutes on ten cores.

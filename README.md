@@ -52,6 +52,9 @@ How many real messages reach the repeaters of a simulated village, with the offi
 
 * **Normal and busy traffic:** about level. At 45 messages a minute MCRS delivers a little more,
   and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
+* **Highest message rate:** level. From one phone, 90% of the messages arrive up to 22 a minute
+  with both: 85 and 86% of the theoretical limit of 26 a minute, which is the same for both.
+  See the [table](docs/src/simulated-mesh.md#highest-message-rate).
 * **Replayed messages:** MCRS keeps 92 to 99%, the official firmware 48 to 61%.
 * **Adverts of one node:** MCRS keeps 98%, the official firmware 84%.
 * **Junk on the Public channel:** MCRS drops it and keeps 99%, the official firmware 59%.
