@@ -4,7 +4,8 @@
 # encryption library that uses, and builds both unchanged. Needs git, curl and
 # a C++ compiler. With `play` it only writes `target/mesh.html`, which plays both back.
 # With `load` it measures spam and throughput instead, and with `chart` only
-# writes the chart of the README and its table in `docs/src/`.
+# writes the chart of the README and its table in `docs/src/`. `capacity` finds the
+# highest rate at which 90% and 75% of the messages still arrive.
 set -eu
 cd "$(dirname "$0")/.."
 shim=$PWD/repeater/tests/mesh/official
@@ -80,6 +81,11 @@ fi
 if [ "${1:-}" = load ]; then
     MESH_AFTER=$work/load run --ignored load::table::table
     cat "$work/load"
+    exit
+fi
+if [ "${1:-}" = capacity ]; then
+    MESH_AFTER=$work/capacity run --ignored load::capacity::
+    cat "$work/capacity"
     exit
 fi
 if [ "${1:-}" = chart ]; then

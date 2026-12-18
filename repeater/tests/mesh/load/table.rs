@@ -1,5 +1,5 @@
 //! Runs the cases of the benchmark for both firmwares and prints them.
-use super::{Attack, Load, Measured, Village, airtime_ms, chart, measure};
+use super::{Attack, Load, Measured, Village, airtime_ms, capacity, chart, measure};
 use crate::{compare::Average, sim::Firmware, viewer::ATTACK};
 use mcrs_repeater::app::config::AppConfig;
 use std::{
@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-const FIRMWARE: [(&str, Firmware); 2] = [
+pub const FIRMWARE: [(&str, Firmware); 2] = [
     ("Official", Firmware::OfficialDutch),
     ("This fork", Firmware::OursDutch),
 ];
@@ -54,7 +54,12 @@ fn seeds(firmware: Firmware) -> usize {
     SEEDS.iter().find(|(kind, _)| *kind == firmware).unwrap().1
 }
 
-fn load(village: Village, real_per_minute: u64, attack: Attack, attack_per_minute: u64) -> Load {
+pub fn load(
+    village: Village,
+    real_per_minute: u64,
+    attack: Attack,
+    attack_per_minute: u64,
+) -> Load {
     Load {
         village,
         real_per_minute,
@@ -95,6 +100,11 @@ fn cases() -> Vec<(Firmware, Load)> {
         .collect()
 }
 
+/// The cases above, then those of the capacity sweep, which only `capacity` measures.
+pub fn all_cases() -> Vec<(Firmware, Load)> {
+    cases().into_iter().chain(capacity::cases()).collect()
+}
+
 /// Measures the case in `MESH_JOB` with the seed in `MESH_SEED`, for `run`.
 #[test]
 #[ignore = "run by table"]
@@ -102,7 +112,7 @@ fn job() {
     let Ok(job) = std::env::var("MESH_JOB") else {
         return;
     };
-    let (firmware, load) = cases()[job.parse::<usize>().unwrap()];
+    let (firmware, load) = all_cases()[job.parse::<usize>().unwrap()];
     let seed = std::env::var("MESH_SEED").unwrap().parse().unwrap();
     let run = measure(firmware, load, seed);
     println!(
@@ -135,8 +145,8 @@ fn run_job(job: usize, seed: usize) -> Measured {
 
 /// Measures the picked cases with every seed, on all processors. Each run is its
 /// own process, as the firmware's queues share one lock within a process.
-fn run(picked: &[usize]) -> Vec<Vec<Measured>> {
-    let cases = cases();
+pub fn run(picked: &[usize]) -> Vec<Vec<Measured>> {
+    let cases = all_cases();
     let jobs: Vec<_> = picked
         .iter()
         .enumerate()
@@ -169,7 +179,7 @@ fn run(picked: &[usize]) -> Vec<Vec<Measured>> {
         .collect()
 }
 
-fn mean(runs: &[Measured], value: fn(&Measured) -> f64) -> Average {
+pub fn mean(runs: &[Measured], value: fn(&Measured) -> f64) -> Average {
     Average::of(&runs.iter().map(value).collect::<Vec<_>>())
 }
 
@@ -197,8 +207,10 @@ fn header(first: &str) -> String {
 }
 
 /// What no repeater can do better than: every one of them sends every message
-/// once, within its duty cycle and one at a time with those it can hear.
-fn limits() -> String {
+/// once, within its duty cycle and one at a time with those it can hear. For each
+/// firmware its airtime of a packet of 45 bytes, and the messages a minute that the
+/// duty cycle and the channel allow.
+pub fn limits() -> (usize, [(&'static str, u32, f64, f64); 2]) {
     let repeaters = ATTACK.transmitter();
     let links = ATTACK.links();
     let sharing = (0..repeaters)
@@ -214,20 +226,30 @@ fn limits() -> String {
     let ours = AppConfig::generated_defaults([1; 32])
         .radio()
         .packet_airtime_ms(45);
+    let limit = |name, airtime: u32| {
+        (
+            name,
+            airtime,
+            6_000.0 / f64::from(airtime),
+            60_000.0 / (sharing as f64 * f64::from(airtime)),
+        )
+    };
+    (
+        sharing,
+        [limit("Official", airtime_ms(45)), limit("This fork", ours)],
+    )
+}
+
+fn limits_text() -> String {
+    let (sharing, limits) = limits();
     let mut text = format!(
         "Theoretical limit in messages a minute, for a packet of 45 bytes that takes a ms: \
          duty cycle 0.10 * 60000 / a, channel 60000 / (k * a) with k = {sharing}, the most \
          repeaters that share the air around one of them.\n\n\
          | Firmware | a | Duty cycle | Channel |\n| --- | --- | --- | --- |\n"
     );
-    for (name, airtime) in [("Official", airtime_ms(45)), ("This fork", ours)] {
-        writeln!(
-            text,
-            "| {name} | {airtime} ms | {:.0} | {:.0} |",
-            6_000.0 / f64::from(airtime),
-            60_000.0 / (sharing as f64 * f64::from(airtime))
-        )
-        .unwrap();
+    for (name, airtime, duty, channel) in limits {
+        writeln!(text, "| {name} | {airtime} ms | {duty:.0} | {channel:.0} |").unwrap();
     }
     text
 }
@@ -314,7 +336,7 @@ fn table() {
     write!(
         text,
         "\nLargest standard error of a delivery: {error:.1} points.\n\n{}",
-        limits()
+        limits_text()
     )
     .unwrap();
     std::fs::write(std::env::var("MESH_AFTER").unwrap(), text).unwrap();

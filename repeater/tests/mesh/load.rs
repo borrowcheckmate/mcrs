@@ -406,6 +406,9 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
     }
 }
 
+#[cfg(official)]
+#[path = "load/capacity.rs"]
+mod capacity;
 mod chart;
 #[cfg(official)]
 #[path = "load/table.rs"]

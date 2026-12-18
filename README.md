@@ -43,7 +43,8 @@ official firmware on one, and works together with the official MeshCore firmware
 ## Performance
 
 How many real messages reach the repeaters of a simulated village, with the official firmware
-1.19.0 and with MCRS. Both use the settings of the Dutch mesh.
+1.19.0 and with MCRS. Both use the settings of the Dutch mesh: SF7 at 62.5 kHz, coding rate 4/5,
+and its regions and limits.
 
 <p align="center">
   <img src="docs/src/performance.svg" width="720" alt="Bar chart of the messages that arrive with both firmwares. The numbers are in the table linked below.">
@@ -52,6 +53,9 @@ How many real messages reach the repeaters of a simulated village, with the offi
 
 * **Normal and busy traffic:** about level. At 45 messages a minute MCRS delivers a little more,
   and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
+* **Highest message rate:** level. From one phone, 90% of the messages arrive up to 22 a minute
+  with both: 85 and 86% of the theoretical limit of 26 a minute, which is the same for both.
+  See the [table](docs/src/simulated-mesh.md#highest-message-rate).
 * **Replayed messages:** MCRS keeps 92 to 99%, the official firmware 48 to 61%.
 * **Adverts of one node:** MCRS keeps 98%, the official firmware 84%.
 * **Junk on the Public channel:** MCRS drops it and keeps 99%, the official firmware 59%.
