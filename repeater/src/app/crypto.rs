@@ -7,9 +7,9 @@ use aes::{
 use alloc::vec::Vec;
 use hmac::{Hmac, Mac};
 use mcrs_protocol::{
-    AnonymousRequestPayload, DirectEncryptedPayload, PERM_ACL_ADMIN, Packet, Path, PathPlaintext,
-    Payload, PayloadKind, RepeaterLoginResponsePlaintext, RoutePath, RouteType,
-    TextMessagePlaintext, TextType,
+    AnonymousRequestPayload, DirectEncryptedPayload, GroupEncryptedPayload, PERM_ACL_ADMIN, Packet,
+    Path, PathPlaintext, Payload, PayloadKind, RepeaterLoginResponsePlaintext, RoutePath,
+    RouteType, TextMessagePlaintext, TextType,
 };
 use sha2::Sha256;
 
@@ -290,6 +290,14 @@ fn encrypt_payload(shared_secret: &[u8; 32], plaintext: &[u8]) -> Option<([u8; 2
     }
 
     Some((mac_for_ciphertext(shared_secret, &ciphertext)?, ciphertext))
+}
+
+/// The plaintext of a group message, if its MAC checks out under `key`.
+pub(super) fn open_group(key: &[u8; 32], payload: &GroupEncryptedPayload) -> Option<Vec<u8>> {
+    if mac_for_ciphertext(key, &payload.ciphertext)? != payload.mac {
+        return None;
+    }
+    decrypt_payload(key, &payload.ciphertext)
 }
 
 fn decrypt_payload(shared_secret: &[u8; 32], ciphertext: &[u8]) -> Option<Vec<u8>> {

@@ -24,11 +24,12 @@ fn every_setting_is_documented() {
     let docs = read("CONFIG.md");
     let missing: Vec<_> = settings
         .into_iter()
-        // Regions have their own commands: `region default`, `region capture`.
+        // Regions and filters have their own commands: `region default`, `filter age`.
         .filter(|name| {
-            let command = match name.strip_prefix("region.") {
-                Some(name) => format!("region {name} "),
-                None => format!("set {name} "),
+            let command = match (name.strip_prefix("region."), name.strip_prefix("filter.")) {
+                (Some(name), _) => format!("region {name} "),
+                (_, Some(name)) => format!("filter {name} "),
+                _ => format!("set {name} "),
             };
             !docs.contains(&command)
         })

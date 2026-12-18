@@ -1,6 +1,7 @@
 pub(crate) mod acl;
 mod advert_limit;
 pub(crate) mod battery;
+mod channel_filter;
 pub mod cli;
 pub mod config;
 mod crypto;
@@ -150,6 +151,7 @@ pub struct AppContext<P, S> {
     pending_forwards: RefCell<Vec<[u8; 8]>>,
     pending_discover: RefCell<Option<PendingDiscover>>,
     advert_limiter: RefCell<advert_limit::AdvertLimiter>,
+    channel_refused: Cell<channel_filter::Refused>,
     discover_limiter: RateLimiter,
     anonymous_limiter: RateLimiter,
     started_at_ms: u64,
@@ -201,6 +203,7 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             )),
             pending_discover: RefCell::new(None),
             advert_limiter: RefCell::new(advert_limit::AdvertLimiter::new()),
+            channel_refused: Cell::new(channel_filter::Refused::default()),
             // The same limits as the official firmware.
             discover_limiter: RateLimiter::new(4, 120_000),
             anonymous_limiter: RateLimiter::new(4, 180_000),
@@ -1807,6 +1810,22 @@ async fn prepare_flood_forward<P: Platform, S: Storage>(
         }
         _ => None,
     };
+    if let Payload::GroupText(text) = &packet.payload
+        && !context.is_seen_or_pending(signature)
+    {
+        let now_s = context.platform.now_seconds();
+        let refusal = context
+            .with_config(|config| config.channel_filter().check(text, now_s))
+            .await;
+        if let Some(refusal) = refusal {
+            let mut refused = context.channel_refused.get();
+            refused.count(refusal);
+            context.channel_refused.set(refused);
+            // So that its copies are dropped as duplicates, and counted once.
+            context.seen_packets.borrow_mut().touch(signature);
+            return ForwardDecision::Drop("malformed or old group text");
+        }
+    }
     if packet.append_flood_hop(node_hash).is_err() {
         return ForwardDecision::DoNotForward;
     }
