@@ -284,7 +284,9 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
             _ => firmware,
         })
         .collect();
-    let mut mesh = Mesh::running(&firmwares, &ATTACK.links_with(spreaders), seed);
+    let snr = ATTACK.fading_links_with(spreaders);
+    let links: Vec<_> = snr.iter().map(|&(link, _)| link).collect();
+    let mut mesh = Mesh::fading(&firmwares, &links, &snr, seed);
     let start = mesh.world.now.get();
     let counted = start + load.warmup_ms..start + load.warmup_ms + load.measure_ms;
     // Traffic goes on while the last counted messages are still on their way.

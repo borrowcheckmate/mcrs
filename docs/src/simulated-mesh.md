@@ -58,7 +58,7 @@ check before sending (the official one has it off).
 * Five repeaters that can't hear each other answer a discovery request about equally well
   with both: 40 to 43% of the replies arrive. With upstream v0.3.2 none did.
 
-The simulation has no noise or differences in signal strength, and how the official firmware
+These runs have no noise or differences in signal strength, and how the official firmware
 notices a busy channel is modelled. Read the numbers as a comparison, not as a prediction for
 a real mesh. Run it yourself with `tools/compare-official.sh`.
 
@@ -67,6 +67,26 @@ a real mesh. Run it yourself with `tools/compare-official.sh`.
 A phone sends messages into the village, with both firmwares on the Dutch setup. A second
 transmitter at the other end spams. The numbers are the share of real messages that reached
 the repeaters.
+
+Here links differ in strength, as in a real mesh where the far repeaters are near the edge
+of range. Each link has an average signal-to-noise ratio that falls with distance, and each
+packet fades by a random amount for each receiver, the same for both firmwares. A packet is
+decoded when its SNR is at least what the chip needs at the spreading factor: −7.5 dB at SF7,
+from the SX1261/2 datasheet. The neighbours of the village stay 6 to 10 dB above that and lose
+up to a few packets in a hundred. Repeaters and radios a bit farther apart, which didn't hear
+each other before, now do over weak links that lose a tenth to half of their packets.
+
+What this rests on, besides the datasheet, is assumed: SNR falls with the cube of the distance,
+fading spreads 3 dB, and a preamble shorter than 32 symbols needs 1.5 dB more for each halving,
+which follows MeshCore's field tests rather than a published figure (`MESH_PREAMBLE_DB=0`
+switches that off). The coding rate doesn't count: at 4/5 and 4/6 it only detects errors, and
+we found no published gain in dB for 4/7 and 4/8. A packet that is too weak still collides with
+others, and channel checks still notice every linked radio. All of this is in
+`repeater/tests/mesh/sim/link.rs`.
+
+So the published figures alone show no cost for `radio.preamble short`: its shorter packets
+only gain, 4 points at 25 messages a minute. With the assumed 1.5 dB, 10 messages a minute
+lose 0.3 points and the gain at 25 a minute shrinks to 3.
 
 The cases of the chart in the README are measured again after every change:
 
@@ -78,7 +98,8 @@ The cases of the chart in the README are measured again after every change:
 without a route. "Junk on an unknown channel": the repeaters can't read it, as on a private channel.
 The official numbers are averages of 5 runs, those of MCRS of 20.
 
-More cases, updated by hand, so they can be older than the table above:
+More cases, updated by hand and measured before links differed in strength, so they can be
+older than the table above:
 
 | Real a minute | Spam a minute | Official | This fork |
 | --- | --- | --- | --- |
@@ -146,7 +167,7 @@ calculated. It takes about ten minutes on ten cores.
 How many real messages a minute the village takes before fewer than 90% or 75% of them reach
 the repeaters, with both firmwares on the Dutch setup and no spam: SF7 at 62.5 kHz, coding rate
 4/5. The rates were measured from 10 to 60 a minute, every 5, then every rate in between.
-Updated by hand.
+Updated by hand, before links differed in strength.
 
 | Messages come from | Firmware | 90% arrives up to | 75% arrives up to | Of the theoretical limit, at 90% |
 | --- | --- | --- | --- | --- |

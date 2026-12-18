@@ -44,28 +44,35 @@ official firmware on one, and works together with the official MeshCore firmware
 
 How many real messages reach the repeaters of a simulated village, with the official firmware
 1.19.0 and with MCRS. Both use the settings of the Dutch mesh: SF7 at 62.5 kHz, coding rate 4/5,
-and its regions and limits.
+and its regions and limits. Links differ in strength, as in a real mesh: far radios hear each
+other over weak links that lose packets. The chip's sensitivity is from its datasheet; how
+signals weaken with distance, how much they fade and what a short preamble costs are assumed.
 
 <p align="center">
   <img src="docs/src/performance.svg" width="720" alt="Bar chart of the messages that arrive with both firmwares. The numbers are in the table linked below.">
 </p>
 <p align="center"><a href="docs/src/performance.md">The numbers of the chart as a table</a></p>
 
-* **Normal and busy traffic:** about level. At 45 messages a minute MCRS delivers a little more,
-  and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
+* **Normal and busy traffic:** about level. At 10 messages a minute MCRS delivers 1.4 points
+  less, as its forwards collide more where repeaters have many neighbours
+  ([issue 100](https://github.com/borrowcheckmate/mcrs/issues/100)). At 45 messages a minute MCRS
+  delivers a little more, and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
 * **Highest message rate:** level. From one phone, 90% of the messages arrive up to 22 a minute
   with both: 85 and 86% of the theoretical limit of 26 a minute, which is the same for both.
+  This was measured before links differed in strength.
   See the [table](docs/src/simulated-mesh.md#highest-message-rate).
-* **Replayed messages:** MCRS keeps 92 to 99%, the official firmware 48 to 61%.
-* **Adverts of one node:** MCRS keeps 98%, the official firmware 84%.
-* **Junk on the Public channel:** MCRS drops it and keeps 99%, the official firmware 59%.
-* **Flooded direct-message spam:** MCRS limits it and keeps 88% of the real direct messages, the
-  official firmware 60%.
-* **Junk on a channel the repeater can't read is not solved.** Both keep about 59%. To a
+* **Replayed messages:** MCRS keeps 88 to 96%, the official firmware 37 to 51%.
+* **Adverts of one node:** MCRS keeps 96%, the official firmware 63%.
+* **Junk on the Public channel:** MCRS drops it and keeps 96%, the official firmware 48%.
+* **Flooded direct-message spam:** MCRS limits it and keeps 66% of the real direct messages, the
+  official firmware 47%. When the spammer reaches several repeaters, each passes its own share
+  ([issue 99](https://github.com/borrowcheckmate/mcrs/issues/99)).
+* **Junk on a channel the repeater can't read is not solved.** Both keep about 48%. To a
   repeater it looks like real messages. The work on this is in
   [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).
-* **Spam in another region:** both keep about 59% by default. `set dc.gate on` raises MCRS to
-  99%, but it is off, as it can cut off real messages of other regions.
+* **Spam in another region:** both keep about 48% by default. Before links differed in
+  strength, `set dc.gate on` raised MCRS to 99%. It is off, as it can cut off real messages of
+  other regions.
 
 Read this as a comparison in simulation, not as a prediction for a real mesh. Nothing of this
 fork has run on a board yet. The [simulated mesh](docs/src/simulated-mesh.md) page has all
