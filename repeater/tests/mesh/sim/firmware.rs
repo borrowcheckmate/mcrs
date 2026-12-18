@@ -51,6 +51,11 @@ impl Firmware {
             Self::OfficialDutch => true,
         }
     }
+
+    /// Whether it is this firmware rather than the official one.
+    pub fn is_ours(self) -> bool {
+        matches!(self, Self::Ours | Self::OursDutch | Self::Filled(_))
+    }
 }
 
 /// Saved settings without regions, as a new repeater starts with some and most

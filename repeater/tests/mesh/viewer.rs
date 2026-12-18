@@ -1,12 +1,17 @@
 //! Plays simulated runs back in a browser.
 use crate::{
     compare::{METRICS, averages},
-    hops, load,
+    hops,
     sim::{Firmware, Mesh, link},
 };
 use mcrs_protocol::Packet;
 use mcrs_repeater::app::discovery::discover_neighbours_request;
 use std::fmt::Write;
+
+mod attacks;
+mod drops;
+
+pub use attacks::{ATTACK, ATTACKS};
 
 /// What the viewer plays side by side. Every one has its own default settings.
 const PLAYED: &[(&str, Firmware)] = &[
@@ -24,6 +29,11 @@ pub struct Scene {
     positions: &'static [(f64, f64)],
     /// A second transmitter, which spams.
     attacker: Option<(f64, f64)>,
+    /// Whether the attacker sends real messages again, rather than junk.
+    replays: bool,
+    /// What this firmware calls the protection that stops the attacker's
+    /// packets, for those that it doesn't stop as duplicates.
+    protection: &'static str,
     /// How many deliveries a perfect run has, as `compare` counts them.
     pub deliveries: usize,
     run: fn(&mut Mesh),
@@ -93,8 +103,13 @@ impl Scene {
             .take(self.transmitter())
             .collect();
         let mut mesh = Mesh::running(&firmware, &self.links(), seed);
-        let start = mesh.world.now.get();
+        let (start, started) = (mesh.world.now.get(), mesh.started);
         (self.run)(&mut mesh);
+        // A scene that moves `started` shows only what comes after.
+        let start = match mesh.started {
+            moved if moved != started => mesh.world.sent.borrow()[moved].start,
+            _ => start,
+        };
         (mesh, start)
     }
 
@@ -108,11 +123,44 @@ impl Scene {
         };
         let (mesh, start) = self.play(&[firmware], 1);
         let sent = mesh.world.sent.borrow();
+        let decoded: Vec<_> = sent
+            .iter()
+            .map(|packet| Packet::decode(&packet.bytes).unwrap())
+            .collect();
+        let encoded: Vec<_> = decoded
+            .iter()
+            .map(|packet| packet.payload.encode().unwrap())
+            .collect();
+        let heard: Vec<_> = sent
+            .iter()
+            .zip(&decoded)
+            .zip(&encoded)
+            .map(|((packet, decoded), payload)| drops::Heard {
+                from: packet.from,
+                payload,
+                flood: decoded.route_type.is_flood(),
+            })
+            .collect();
+        let repeaters = self.transmitter();
+        let waves = drops::waves(&heard, repeaters);
+        let class = |wave: usize| match sent[wave].from {
+            from if from <= repeaters => "Honest",
+            _ if self.replays => "Replay",
+            _ => "Spam",
+        };
+        let reasons = drops::reasons(
+            &heard,
+            &waves,
+            repeaters,
+            |node, index| mesh.world.received(node, index),
+            |wave| class(wave) != "Honest",
+            !self.protection.is_empty() && firmware.is_ours(),
+        );
         let mut payloads = Vec::new();
         let packets: Vec<_> = (mesh.started..sent.len())
             .map(|index| {
-                let packet = Packet::decode(&sent[index].bytes).unwrap();
-                let payload = packet.payload.encode().unwrap();
+                let packet = &decoded[index];
+                let payload = encoded[index].clone();
                 let message = payloads
                     .iter()
                     .position(|known| *known == payload)
@@ -122,15 +170,23 @@ impl Scene {
                     });
                 let outcomes: Vec<_> = (0..nodes)
                     .filter_map(|node| Some((node, mesh.world.outcome(node, index)?)))
-                    .map(|(node, outcome)| format!(r#"[{node},"{outcome:?}"]"#))
+                    .map(|(node, outcome)| {
+                        match reasons[index].iter().find(|(quiet, _)| *quiet == node) {
+                            Some((_, reason)) => format!(r#"[{node},"{outcome:?}","{reason:?}"]"#),
+                            None => format!(r#"[{node},"{outcome:?}"]"#),
+                        }
+                    })
                     .collect();
+                // Waves that started before what the scene shows have no number.
+                let wave = waves[index] as i64 - mesh.started as i64;
                 format!(
-                    r#"{{"from":{},"start":{},"end":{},"kind":"{:?}","hops":{},"message":{message},"outcomes":[{}]}}"#,
+                    r#"{{"from":{},"start":{},"end":{},"kind":"{:?}","class":"{}","wave":{wave},"hops":{},"message":{message},"outcomes":[{}]}}"#,
                     sent[index].from,
                     sent[index].start - start,
                     sent[index].end - start,
                     packet.payload.kind(),
-                    hops(&packet),
+                    class(waves[index]),
+                    hops(packet),
                     outcomes.join(",")
                 )
             })
@@ -168,9 +224,10 @@ impl Scene {
             .map(|(a, b)| format!("[{a},{b}]"))
             .collect();
         format!(
-            r#"{{"name":"{}","note":"{}","range":{},"phone":{},"positions":[{}],"links":[{}],"runs":[{}]}}"#,
+            r#"{{"name":"{}","note":"{}","protection":"{}","range":{},"phone":{},"positions":[{}],"links":[{}],"runs":[{}]}}"#,
             self.name,
             self.note,
+            self.protection,
             self.range,
             self.transmitter(),
             positions.join(","),
@@ -203,6 +260,8 @@ pub const SCENES: [Scene; 4] = [
         range: 3.1,
         positions: VILLAGE,
         attacker: None,
+        replays: false,
+        protection: "",
         deliveries: 35,
         run: |mesh| {
             mesh.send_text(1);
@@ -219,6 +278,8 @@ pub const SCENES: [Scene; 4] = [
         range: 2.5,
         positions: &[(2.0, 0.6), (4.0, 0.0), (6.0, 0.6), (8.0, 0.0), (0.0, 0.0)],
         attacker: None,
+        replays: false,
+        protection: "",
         deliveries: 4,
         run: |mesh| {
             mesh.send_text(1);
@@ -239,6 +300,8 @@ pub const SCENES: [Scene; 4] = [
             (2.0, 2.0),
         ],
         attacker: None,
+        replays: false,
+        protection: "",
         deliveries: 6,
         run: |mesh| {
             mesh.send_text(1);
@@ -258,6 +321,8 @@ pub const SCENES: [Scene; 4] = [
             (2.0, 2.0),
         ],
         attacker: None,
+        replays: false,
+        protection: "",
         deliveries: 5,
         run: |mesh| {
             mesh.inject(&discover_neighbours_request(1).unwrap());
@@ -272,28 +337,6 @@ pub const ATTACKER: usize = VILLAGE.len();
 /// Radios that send real messages in several places of the village, as node
 /// numbers after `ATTACK`'s phone and attacker. `load` measures them.
 pub const SPREADERS: &[(f64, f64)] = &[(2.6, 5.0), (6.9, 4.1), (9.3, 4.1)];
-
-/// The village with a spammer at the far end. `load` measures it.
-pub const ATTACK: Scene = Scene {
-    name: "Spam",
-    note: "A spammer fills the village with junk while the phone sends three messages.",
-    range: 3.1,
-    positions: VILLAGE,
-    attacker: Some((12.3, 3.6)),
-    deliveries: 0,
-    run: |mesh| {
-        for id in 0..24 {
-            if id % 8 == 4 {
-                mesh.send_text(id as u8);
-            }
-            let junk = load::message(b'S', id);
-            mesh.world
-                .transmit(ATTACKER, &junk, load::airtime_ms(junk.len()));
-            mesh.run_ms(1_500);
-        }
-        mesh.run_ms(30_000);
-    },
-};
 
 impl Scene {
     /// An animation of how the first message spreads, for the README.
@@ -399,7 +442,12 @@ path{{stroke:var(--link);stroke-width:1.5}}
 #[test]
 #[ignore = "writes a page to look at; run with --ignored"]
 fn write_viewer() {
-    let scenes: Vec<_> = SCENES.iter().chain([&ATTACK]).map(Scene::to_json).collect();
+    let scenes: Vec<_> = SCENES
+        .iter()
+        .chain([&ATTACK])
+        .chain(&ATTACKS)
+        .map(Scene::to_json)
+        .collect();
     let page = include_str!("../../../tools/mesh-viewer.html")
         .replace("/*SCENES*/", &scenes.join(",\n"))
         .replace("/*METRICS*/", &format!("{METRICS:?}"));
