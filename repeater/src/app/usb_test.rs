@@ -1,7 +1,7 @@
 //! `selftest`, `trace` and `test rx`: commands for testing a repeater on a USB
-//! cable. Only the USB console takes them. Over the radio and over Telnet they
-//! are refused, so that nobody away from the board can watch its traffic or
-//! try packets on it.
+//! cable. `selftest` also answers an admin over Telnet, and over the radio in
+//! one short line. `trace` and `test rx` only work on the USB console, so that
+//! nobody away from the board can watch its traffic or try packets on it.
 //!
 //! `test rx` runs a packet through the forwarding rules with `dry` set: it
 //! queues and sends nothing, and leaves the seen packets, the advert, direct
@@ -19,12 +19,20 @@ use mcrs_protocol::{MAX_TRANS_UNIT, Packet};
 const QUIET_MS: u64 = 3_600_000;
 const LOW_BATTERY_PERCENT: u8 = 20;
 
-/// Answers the command if it is one of these, or returns `None`. `usb` says
-/// whether it came from the USB console.
+/// Where a command came from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum From {
+    Usb,
+    Telnet,
+    Radio,
+}
+
+/// Answers the command if it is one of these, or returns `None`. The caller
+/// has already refused it to anyone but an admin.
 pub(super) async fn handle<P: Platform, S: Storage>(
     command: &str,
     context: &AppContext<P, S>,
-    usb: bool,
+    from: From,
 ) -> Option<String> {
     let mut words = command.split_ascii_whitespace();
     let first = words.next()?;
@@ -34,11 +42,18 @@ pub(super) async fn handle<P: Platform, S: Storage>(
     ) {
         return None;
     }
-    if !usb {
+    if first == "selftest" {
+        let report = selftest(context).await;
+        return Some(if from == From::Radio {
+            report.short()
+        } else {
+            report.full
+        });
+    }
+    if from != From::Usb {
         return Some(String::from("Error: only on the USB console"));
     }
     Some(match first {
-        "selftest" => selftest(context).await,
         "trace" => trace_command(words.next(), words.next(), context),
         _ => {
             words.next();
@@ -118,13 +133,36 @@ fn decode_hex(hex: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn line(output: &mut String, name: &str, ok: bool, detail: core::fmt::Arguments<'_>) {
-    let state = if ok { "OK" } else { "WARN" };
-    let _ = writeln!(output, "{name}: {state} {detail}");
+#[derive(Default)]
+struct Report {
+    full: String,
+    /// The short reasons of the warnings, for a reply over the radio.
+    warnings: String,
 }
 
-async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String {
-    let mut output = String::new();
+impl Report {
+    /// A line that is OK, or WARN with a short reason.
+    fn line(&mut self, name: &str, warning: Option<String>, detail: core::fmt::Arguments<'_>) {
+        let state = if warning.is_some() { "WARN" } else { "OK" };
+        let _ = writeln!(self.full, "{name}: {state} {detail}");
+        if let Some(warning) = warning {
+            let separator = if self.warnings.is_empty() { "" } else { ", " };
+            let _ = write!(self.warnings, "{separator}{warning}");
+        }
+    }
+
+    /// One line, which the remote reply cuts at its length if it must.
+    fn short(&self) -> String {
+        if self.warnings.is_empty() {
+            String::from("OK")
+        } else {
+            format!("WARN {}", self.warnings)
+        }
+    }
+}
+
+async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> Report {
+    let mut output = Report::default();
     let now_ms = context.platform.now_millis();
     let status = context.status();
 
@@ -135,10 +173,13 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
     let noise = status
         .noise_floor_dbm
         .map_or_else(|| String::from("not measured"), |dbm| format!("{dbm} dBm"));
-    line(
-        &mut output,
+    output.line(
         "radio",
-        started && failed == 0 && resets == 0,
+        match (started, failed + resets) {
+            (false, _) => Some(String::from("radio not started")),
+            (true, 0) => None,
+            (true, _) => Some(format!("radio recovered {}x", failed + resets)),
+        },
         format_args!(
             "{}, {failed} failed starts, {resets} resets after errors, noise floor {noise}",
             if started { "started" } else { "not started" }
@@ -148,10 +189,9 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
     match radio.heard_at_ms.get() {
         Some(at_ms) => {
             let ago_ms = now_ms.saturating_sub(at_ms);
-            line(
-                &mut output,
+            output.line(
                 "heard",
-                ago_ms < QUIET_MS,
+                (ago_ms >= QUIET_MS).then(|| format!("nothing heard for {} min", ago_ms / 60_000)),
                 format_args!(
                     "last packet {} s ago, rssi {} snr {}",
                     ago_ms / 1000,
@@ -160,7 +200,11 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
                 ),
             );
         }
-        None => line(&mut output, "heard", false, format_args!("nothing yet")),
+        None => output.line(
+            "heard",
+            Some(String::from("nothing heard")),
+            format_args!("nothing yet"),
+        ),
     }
 
     let readings = *context.sensor_readings.borrow();
@@ -174,10 +218,9 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
             reading.value.lpp_type()
         );
     }
-    line(
-        &mut output,
+    output.line(
         "sensors",
-        !channels.is_empty(),
+        channels.is_empty().then(|| String::from("sensors: none")),
         format_args!(
             "{}",
             if channels.is_empty() {
@@ -197,44 +240,45 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
             .read(config::APP_CONFIG_KEY, &mut buffer)
     };
     match read {
-        Ok(len) => line(
-            &mut output,
+        Ok(len) => output.line(
             "storage",
-            true,
+            None,
             format_args!("settings read back, {len} bytes"),
         ),
-        Err(Error::NotAvailable) => line(
-            &mut output,
+        Err(Error::NotAvailable) => output.line(
             "storage",
-            false,
+            Some(String::from("no storage")),
             format_args!("none, settings are lost at a restart"),
         ),
-        Err(error) => line(
-            &mut output,
+        Err(error) => output.line(
             "storage",
-            false,
+            Some(String::from("storage unreadable")),
             format_args!("settings unreadable: {error:?}"),
         ),
     }
 
     match (status.battery_millivolts, status.battery_level_percent) {
-        (Some(mv), percent) => line(
-            &mut output,
+        (Some(mv), percent) => output.line(
             "battery",
-            percent.is_none_or(|percent| percent >= LOW_BATTERY_PERCENT),
+            percent
+                .filter(|&percent| percent < LOW_BATTERY_PERCENT)
+                .map(|_| String::from("battery low")),
             format_args!(
                 "{mv} mV{}",
                 percent.map_or_else(String::new, |percent| format!(", {percent}%"))
             ),
         ),
-        (None, _) => line(&mut output, "battery", false, format_args!("no reading")),
+        (None, _) => output.line(
+            "battery",
+            Some(String::from("battery: no reading")),
+            format_args!("no reading"),
+        ),
     }
 
     let up_s = status.uptime_seconds;
-    line(
-        &mut output,
+    output.line(
         "uptime",
-        true,
+        None,
         format_args!(
             "{}d {}h {}m {}s",
             up_s / 86_400,
@@ -247,10 +291,9 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
     let version = context
         .with_config(|config| super::ident::ver(config.official_ident(), true))
         .await;
-    line(
-        &mut output,
+    output.line(
         "firmware",
-        true,
+        None,
         format_args!("{version} on {}", context.platform.model()),
     );
 
@@ -262,10 +305,9 @@ async fn selftest<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String
     let filling = queues
         .iter()
         .any(|&(len, capacity)| len.saturating_mul(4) >= capacity.saturating_mul(3));
-    line(
-        &mut output,
+    output.line(
         "queues",
-        !filling,
+        filling.then(|| String::from("queues filling")),
         format_args!(
             "inbound {}/{}, outbound {}/{}, console {}/{}",
             queues[0].0, queues[0].1, queues[1].0, queues[1].1, queues[2].0, queues[2].1
@@ -293,7 +335,7 @@ mod tests {
     }
 
     fn run(command: &str, context: &AppContext<TestPlatform, NoStorage>) -> Option<String> {
-        ready(handle(command, context, true))
+        ready(handle(command, context, From::Usb))
     }
 
     fn advert(timestamp: u32) -> String {
@@ -311,15 +353,39 @@ mod tests {
     }
 
     #[test]
-    fn refused_away_from_the_usb_console() {
+    fn trace_and_test_rx_only_on_the_usb_console() {
         let context = context();
-        for command in ["selftest", "trace on", "test rx 1100"] {
-            assert_eq!(
-                ready(handle(command, &context, false)).unwrap(),
-                "Error: only on the USB console"
-            );
+        for from in [From::Telnet, From::Radio] {
+            for command in ["trace on", "trace", "test rx 1100"] {
+                assert_eq!(
+                    ready(handle(command, &context, from)).unwrap(),
+                    "Error: only on the USB console"
+                );
+            }
         }
         assert!(!context.trace.is_on());
+    }
+
+    #[test]
+    fn selftest_is_one_line_over_the_radio() {
+        let context = context();
+        let full = run("selftest", &context).unwrap();
+        assert_eq!(
+            ready(handle("selftest", &context, From::Telnet)).unwrap(),
+            full
+        );
+        assert_eq!(
+            ready(handle("selftest", &context, From::Radio)).unwrap(),
+            "WARN radio not started, nothing heard, sensors: none, no storage, battery: no reading"
+        );
+        context.radio_health.started.set(true);
+        context.radio_health.starts.set(4);
+        context.radio_health.heard_at_ms.set(Some(0));
+        context.set_battery_millivolts(Some(3900));
+        assert_eq!(
+            ready(handle("selftest", &context, From::Radio)).unwrap(),
+            "WARN radio recovered 3x, sensors: none, no storage"
+        );
     }
 
     #[test]

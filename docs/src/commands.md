@@ -24,11 +24,11 @@ Run these over USB or Telnet, or log in from the MeshCore app with the admin pas
 
 ## Testing on a USB cable
 
-These work only on the USB console. Over the radio and over Telnet they are refused, so nobody away from the board can watch its traffic or try packets on it.
+`trace` and `test rx` work only on the USB console. Over the radio and over Telnet they are refused, so nobody away from the board can watch its traffic or try packets on it. `selftest` also works over Telnet and, for an admin, from the MeshCore app; there it answers in one line, `OK` or `WARN` with the short reasons, for example `WARN radio recovered 3x, sensors: none`.
 
 | Command | What it does |
 | --- | --- |
-| `selftest` | One line each, OK or WARN with why: radio started, failed starts and resets after receive errors, noise floor, the last packet heard, sensor readings, settings in flash read back, battery, uptime, firmware, and how full the inbound, outbound and console queues are |
+| `selftest` | Over USB and Telnet, one line each, OK or WARN with why: radio started, failed starts and resets after receive errors, noise floor, the last packet heard, sensor readings, settings in flash read back, battery, uptime, firmware, and how full the inbound, outbound and console queues are |
 | `trace on`, `trace off`, `trace` | While on, a line for each received packet: seconds since the start, RSSI and SNR, route and payload, the start of its hash, and what the repeater did: `forward in … ms`, `drop:` with the reason the forwarding rules give (the spam filters also count it in `stats-filter` and `stats-adverts`), `not forwarded:` with why, such as a hop limit, or `for this node`. Lines the console can't take at once are left out and counted, never waited for. Off at every start |
 | `test rx <hex> [snr]` | Takes a packet in hex, as if heard with that SNR in whole dB (0 if left out), and says what the repeater would do with it and why. It sends and queues nothing, and doesn't change the seen packets, the advert, direct message and busy limits, the counters or the neighbours, so the real copy of the packet is still handled as new. It doesn't answer a packet for this node either |
 
