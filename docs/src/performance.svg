@@ -15,29 +15,29 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 <line x1="650" y1="52" x2="650" y2="620"/><text class="soft" x="650" y="636" text-anchor="middle">100%</text>
 <text x="20" y="79">Normal traffic</text><text class="soft" x="20" y="96">10 messages a minute</text>
 <path class="official" d="M250 62h395.2q4 0 4 4v10q0 4 -4 4h-395.2z"/><text x="656.2" y="76">99.8%</text>
-<path class="ours" d="M250 82h395.6q4 0 4 4v10q0 4 -4 4h-395.6z"/><text x="656.6" y="96">99.9%</text>
+<path class="ours" d="M250 82h395.2q4 0 4 4v10q0 4 -4 4h-395.2z"/><text x="656.2" y="96">99.8%</text>
 <text x="20" y="141">Busy traffic</text><text class="soft" x="20" y="158">30 messages a minute</text>
 <path class="official" d="M250 124h304.8q4 0 4 4v10q0 4 -4 4h-304.8z"/><text x="565.8" y="138">77.2%</text>
-<path class="ours" d="M250 144h292.8q4 0 4 4v10q0 4 -4 4h-292.8z"/><text x="553.8" y="158">74.2%</text>
+<path class="ours" d="M250 144h308.8q4 0 4 4v10q0 4 -4 4h-308.8z"/><text x="569.8" y="158">78.2%</text>
 <text x="20" y="203">Busy, from several places</text><text class="soft" x="20" y="220">30 messages a minute</text>
 <path class="official" d="M250 186h313.6q4 0 4 4v10q0 4 -4 4h-313.6z"/><text x="574.6" y="200">79.4%</text>
-<path class="ours" d="M250 206h312.0q4 0 4 4v10q0 4 -4 4h-312.0z"/><text x="573.0" y="220">79.0%</text>
+<path class="ours" d="M250 206h309.2q4 0 4 4v10q0 4 -4 4h-309.2z"/><text x="570.2" y="220">78.3%</text>
 <text x="20" y="265">Busy, half official repeaters</text><text class="soft" x="20" y="282">30 messages a minute</text>
 <path class="official" d="M250 248h313.6q4 0 4 4v10q0 4 -4 4h-313.6z"/><text x="574.6" y="262">79.4%</text>
-<path class="ours" d="M250 268h314.0q4 0 4 4v10q0 4 -4 4h-314.0z"/><text x="575.0" y="282">79.5%</text>
+<path class="ours" d="M250 268h312.0q4 0 4 4v10q0 4 -4 4h-312.0z"/><text x="573.0" y="282">79.0%</text>
 <text x="20" y="327">Very busy, several places</text><text class="soft" x="20" y="344">45 messages a minute</text>
 <path class="official" d="M250 310h244.0q4 0 4 4v10q0 4 -4 4h-244.0z"/><text x="505.0" y="324">62.0%</text>
-<path class="ours" d="M250 330h260.0q4 0 4 4v10q0 4 -4 4h-260.0z"/><text x="521.0" y="344">66.0%</text>
+<path class="ours" d="M250 330h262.8q4 0 4 4v10q0 4 -4 4h-262.8z"/><text x="523.8" y="344">66.7%</text>
 <text x="20" y="389">Replayed messages</text><text class="soft" x="20" y="406">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 372h238.0q4 0 4 4v10q0 4 -4 4h-238.0z"/><text x="499.0" y="386">60.5%</text>
-<path class="ours" d="M250 392h392.4q4 0 4 4v10q0 4 -4 4h-392.4z"/><text x="653.4" y="406">99.1%</text>
+<path class="ours" d="M250 392h391.6q4 0 4 4v10q0 4 -4 4h-391.6z"/><text x="652.6" y="406">98.9%</text>
 <text x="20" y="451">Many replayed messages</text><text class="soft" x="20" y="468">100 a minute, next to 5 real ones</text>
 <path class="official" d="M250 434h188.8q4 0 4 4v10q0 4 -4 4h-188.8z"/><text x="449.8" y="448">48.2%</text>
-<path class="ours" d="M250 454h364.8q4 0 4 4v10q0 4 -4 4h-364.8z"/><text x="625.8" y="468">92.2%</text>
+<path class="ours" d="M250 454h362.4q4 0 4 4v10q0 4 -4 4h-362.4z"/><text x="623.4" y="468">91.6%</text>
 <text x="20" y="513">Adverts of one node</text><text class="soft" x="20" y="530">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 496h330.0q4 0 4 4v10q0 4 -4 4h-330.0z"/><text x="591.0" y="510">83.5%</text>
-<path class="ours" d="M250 516h390.0q4 0 4 4v10q0 4 -4 4h-390.0z"/><text x="651.0" y="530">98.5%</text>
+<path class="ours" d="M250 516h389.2q4 0 4 4v10q0 4 -4 4h-389.2z"/><text x="650.2" y="530">98.3%</text>
 <text x="20" y="575">Junk messages</text><text class="soft" x="20" y="592">25 a minute, next to 5 real ones</text>
 <path class="official" d="M250 558h232.0q4 0 4 4v10q0 4 -4 4h-232.0z"/><text x="493.0" y="572">59.0%</text>
-<path class="ours" d="M250 578h244.8q4 0 4 4v10q0 4 -4 4h-244.8z"/><text x="505.8" y="592">62.2%</text>
+<path class="ours" d="M250 578h229.2q4 0 4 4v10q0 4 -4 4h-229.2z"/><text x="490.2" y="592">58.3%</text>
 </svg>

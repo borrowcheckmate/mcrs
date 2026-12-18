@@ -20,7 +20,7 @@ Building firmware also needs:
 1. Every change starts from an issue. Split large work into sub-issues.
 2. Branch from `develop`, keep the change focused on one issue.
 3. Write tests first or alongside. Every behaviour needs an automated test; use the simulated mesh for anything that involves more than one node.
-4. Run the tests, Clippy and rustfmt before opening a PR; CI runs the tests again and compiles every board.
+4. Run the tests, Clippy and rustfmt before opening a PR; CI runs the tests again and compiles every board. A PR that changes only documents or the web pages skips the Rust tests, and the comparisons on the simulated mesh run only when it changes the firmware, the protocol or the simulator.
 5. Open a PR into `develop` with a conventional title. PRs are squash-merged, so the title becomes the commit.
 
 ## Tasks
@@ -43,7 +43,7 @@ Building firmware also needs:
 cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
 ```
 
-`tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. Every pull request links that page in a comment, with the results below.
+`tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. Every pull request that touches the Rust tests links that page in a comment; the results below it appear only when the firmware, protocol or simulator changed.
 
 To see what a change does to the mesh, compare your working tree with `develop` or another commit:
 
@@ -64,7 +64,7 @@ To compare with the official MeshCore repeater, run the script below or the Comp
 tools/compare-official.sh
 ```
 
-The chart in the README, `docs/src/performance.svg`, and its table, `docs/src/performance.md`, update themselves: after every merge into `develop`, a workflow measures them and commits them if they changed. Don't edit them by hand. A pull request shows the new numbers and the change in its comment. To write both files yourself:
+The chart in the README, `docs/src/performance.svg`, and its table, `docs/src/performance.md`, update themselves: after a merge into `develop` that changes the firmware, protocol or simulator, a workflow measures them and commits them if they changed. Don't edit them by hand. A pull request shows the new numbers and the change in its comment. To write both files yourself:
 
 ```sh
 tools/compare-official.sh chart
