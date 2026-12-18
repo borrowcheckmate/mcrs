@@ -65,7 +65,9 @@ pub trait Radio {
     /// reception and pending packet IRQs intact.
     fn sample_noise_floor(&mut self) -> impl Future<Output = Option<i16>>;
 
-    fn transmit(&mut self, payload: &[u8]) -> impl Future<Output = Result<(), ()>>;
+    /// Sends `payload` after `preamble` symbols. Reception keeps
+    /// [`RadioConfig::preamble_length`].
+    fn transmit(&mut self, payload: &[u8], preamble: u16) -> impl Future<Output = Result<(), ()>>;
 
     fn shutdown(&mut self) -> impl Future<Output = Result<(), ()>>;
 }
@@ -151,9 +153,9 @@ impl<R: Radio, F: RadioFrontend> Radio for BoardRadio<R, F> {
         self.radio.sample_noise_floor().await
     }
 
-    async fn transmit(&mut self, payload: &[u8]) -> Result<(), ()> {
+    async fn transmit(&mut self, payload: &[u8], preamble: u16) -> Result<(), ()> {
         self.frontend.set_tx_mode();
-        let result = self.radio.transmit(payload).await;
+        let result = self.radio.transmit(payload, preamble).await;
         self.frontend.set_rx_mode();
         result
     }

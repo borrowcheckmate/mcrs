@@ -22,6 +22,8 @@ struct RadioState {
     standby_commands: Cell<u32>,
     rx_starts: Cell<u32>,
     finish_on_standby: Cell<bool>,
+    /// The preamble of the last SetPacketParams.
+    preamble: Cell<u16>,
 }
 
 struct Spi<'a>(&'a RadioState);
@@ -50,6 +52,9 @@ impl SpiDevice for Spi<'_> {
                 }
             }
             0x82 => radio.rx_starts.set(radio.rx_starts.get() + 1), // SetRx
+            0x8c => radio
+                .preamble
+                .set(u16::from_be_bytes([command[1], command[2]])), // SetPacketParams
             0xc5 => {
                 // SetCad
                 radio.cad_scans.set(radio.cad_scans.get() + 1);
@@ -233,14 +238,17 @@ fn tx_checks_latched_status_when_dio1_never_asserts() {
 
     for (flags, expected) in [(1, Ok(())), (0, Err(RadioError::TransmitTimeout))] {
         {
-            let mut tx = pin!(radio.started().unwrap().transmit(&[0x42]));
+            let mut tx = pin!(radio.started().unwrap().transmit(&[0x42], 16));
             assert!(tx.as_mut().poll(&mut cx).is_pending());
             state.flags.set(flags);
             clock.advance(Duration::from_secs(1));
             assert_eq!(tx.as_mut().poll(&mut cx), Poll::Ready(expected));
         }
         assert_eq!(state.flags.get(), 0);
+        // The shorter preamble is only for sending.
+        assert_eq!(state.preamble.get(), 16);
         run(radio.start_receive()).unwrap();
+        assert_eq!(state.preamble.get(), 32);
     }
 }
 

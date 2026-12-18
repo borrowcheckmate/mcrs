@@ -75,6 +75,7 @@ pub struct AppConfig {
     loop_detection: LoopDetection,
     multi_acks: bool,
     advert_limit_drops: bool,
+    tx_preamble: TxPreamble,
     channel_filter: ChannelFilter,
     direct_rate: DirectLimit,
     dc_gate: GateSettings,
@@ -413,6 +414,7 @@ impl AppConfig {
             loop_detection: stored.loop_detection,
             multi_acks: stored.multi_acks,
             advert_limit_drops: stored.advert_limit_drops,
+            tx_preamble: stored.tx_preamble,
             channel_filter: stored.channel_filter,
             direct_rate: stored.direct_rate,
             dc_gate: stored.dc_gate,
@@ -666,6 +668,7 @@ impl AppConfig {
             "loop.detect" => self.loop_detection = defaults.loop_detection,
             "multi.acks" => self.multi_acks = defaults.multi_acks,
             "advert.limit" => self.advert_limit_drops = defaults.advert_limit_drops,
+            "radio.preamble" => self.tx_preamble = defaults.tx_preamble,
             "filter.malformed" => self.channel_filter.malformed = defaults.channel_filter.malformed,
             "filter.age" => self.channel_filter.age_minutes = defaults.channel_filter.age_minutes,
             "filter.watch" => {
@@ -813,6 +816,15 @@ impl AppConfig {
 
     pub fn set_advert_limit_drops(&mut self, drops: bool) {
         self.advert_limit_drops = drops;
+    }
+
+    /// `radio.preamble`: how long a preamble this repeater sends.
+    pub fn tx_preamble(&self) -> TxPreamble {
+        self.tx_preamble
+    }
+
+    pub fn set_tx_preamble(&mut self, mode: TxPreamble) {
+        self.tx_preamble = mode;
     }
 
     /// The check of group texts on channels whose key is public.
@@ -1023,6 +1035,42 @@ pub(crate) fn format_scaled(value: u32, scale: u32, decimals: usize) -> String {
     output
 }
 
+/// Preamble symbols of `radio.preamble short`: what the official firmware sent
+/// at every spreading factor until MeshCore #1954, and above the chip's default of 12.
+pub const SHORT_PREAMBLE: u16 = 16;
+
+/// `radio.preamble`: how long a preamble this repeater sends. Experimental:
+/// never run on a board, and official nodes might miss shorter preambles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TxPreamble {
+    /// As the official firmware: [`RadioConfig::preamble_length`].
+    #[default]
+    Official,
+    /// [`SHORT_PREAMBLE`] symbols.
+    Short,
+    /// Short while the repeater is busy, as `dc.gate.thresh` decides.
+    Busy,
+}
+
+impl TxPreamble {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "official" => Some(Self::Official),
+            "short" => Some(Self::Short),
+            "busy" => Some(Self::Busy),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Official => "official",
+            Self::Short => "short",
+            Self::Busy => "busy",
+        }
+    }
+}
+
 impl RadioConfig {
     /// Preamble symbols before every packet, as many as the official firmware
     /// uses. Radios send and expect this many, and the airtime includes them.
@@ -1051,6 +1099,11 @@ impl RadioConfig {
     }
 
     pub fn packet_airtime_ms(self, payload_len: usize) -> u32 {
+        self.airtime_with_preamble_ms(payload_len, self.preamble_length())
+    }
+
+    /// The airtime of a packet sent with `preamble` symbols.
+    pub fn airtime_with_preamble_ms(self, payload_len: usize, preamble: u16) -> u32 {
         let symbol_time_us = self.symbol_time_us();
         let low_data_rate_optimize = symbol_time_us >= 16_000;
         let payload_symbols = payload_symbol_count(
@@ -1059,7 +1112,7 @@ impl RadioConfig {
             self.coding_rate,
             low_data_rate_optimize,
         );
-        let preamble_symbols_quarters = u64::from(self.preamble_length()) * 4 + 17;
+        let preamble_symbols_quarters = u64::from(preamble) * 4 + 17;
         let preamble_us = div_ceil_u64(symbol_time_us * preamble_symbols_quarters, 4);
         let payload_us = payload_symbols as u64 * symbol_time_us;
 
@@ -1146,6 +1199,7 @@ struct StoredAppConfig {
     loop_detection: LoopDetection,
     multi_acks: bool,
     advert_limit_drops: bool,
+    tx_preamble: TxPreamble,
     channel_filter: ChannelFilter,
     direct_rate: DirectLimit,
     dc_gate: GateSettings,
@@ -1210,6 +1264,7 @@ impl StoredAppConfig {
             loop_detection: LoopDetection::default(),
             multi_acks: false,
             advert_limit_drops: true,
+            tx_preamble: TxPreamble::Official,
             channel_filter: ChannelFilter::new(false, 0),
             direct_rate: DirectLimit::Auto,
             dc_gate: GateSettings::default(),
@@ -1274,6 +1329,7 @@ impl StoredAppConfig {
             loop_detection: config.loop_detection,
             multi_acks: config.multi_acks,
             advert_limit_drops: config.advert_limit_drops,
+            tx_preamble: config.tx_preamble,
             channel_filter: config.channel_filter.clone(),
             direct_rate: config.direct_rate,
             dc_gate: config.dc_gate,
@@ -1489,6 +1545,7 @@ fn decode_config_layer(
             "advert.limit" => {
                 config.advert_limit_drops = parse_advert_limit(&value)?;
             }
+            "radio.preamble" => config.tx_preamble = TxPreamble::parse(&value)?,
             "filter.malformed" => config.channel_filter.malformed = parse_on_off(&value)?,
             "filter.age" => config.channel_filter.age_minutes = parse_filter_age(&value)?,
             "filter.watch" => config.channel_filter.set_watch_list(&value).ok()?,
@@ -1786,6 +1843,9 @@ fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> 
             advert_limit_text(config.advert_limit_drops)
         );
     }
+    if config.tx_preamble != defaults.tx_preamble {
+        let _ = writeln!(&mut out, "radio.preamble={}", config.tx_preamble.as_str());
+    }
     let (filter, default_filter) = (&config.channel_filter, &defaults.channel_filter);
     if filter.malformed != default_filter.malformed {
         let _ = writeln!(&mut out, "filter.malformed={}", on_off(filter.malformed));
@@ -1983,6 +2043,7 @@ fn encode_full_config_text_redacted(config: &StoredAppConfig, redact_secrets: bo
         "advert.limit={}",
         advert_limit_text(config.advert_limit_drops)
     );
+    let _ = writeln!(&mut out, "radio.preamble={}", config.tx_preamble.as_str());
     let filter = &config.channel_filter;
     let _ = writeln!(&mut out, "filter.malformed={}", on_off(filter.malformed));
     let _ = writeln!(
@@ -3333,6 +3394,8 @@ mod tests {
             ..radio
         };
         assert_eq!((radio.preamble_length(), slow.preamble_length()), (32, 16));
+        // 16 symbols fewer.
+        assert_eq!(radio.airtime_with_preamble_ms(10, SHORT_PREAMBLE), 215);
         assert_eq!(
             RadioConfig {
                 coding_rate: CodingRate::Cr4_6,
@@ -3414,6 +3477,26 @@ mod tests {
                 .is_none()
             );
         }
+    }
+
+    #[test]
+    fn tx_preamble_defaults_persists_and_resets() {
+        let mut config = AppConfig::from_stored(defaults(), "test");
+        assert_eq!(config.tx_preamble(), TxPreamble::Official);
+        let old = decode_config_text(b"version=1\n", &defaults()).unwrap();
+        assert_eq!(old.tx_preamble, TxPreamble::Official);
+        for mode in [TxPreamble::Short, TxPreamble::Busy] {
+            config.set_tx_preamble(mode);
+            let saved = encode_config_text(&StoredAppConfig::from_app_config(&config));
+            let decoded = decode_config_text(&saved, &defaults()).unwrap();
+            assert_eq!(
+                AppConfig::from_stored(decoded, "storage").tx_preamble(),
+                mode
+            );
+        }
+        config.unset("radio.preamble").unwrap();
+        assert_eq!(config.tx_preamble(), TxPreamble::Official);
+        assert!(decode_config_text(b"version=1\nradio.preamble=8\n", &defaults()).is_none());
     }
 
     #[test]
