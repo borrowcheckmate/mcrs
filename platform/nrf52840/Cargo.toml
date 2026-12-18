@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 mcrs-repeater = { path = "../../repeater" }
 mcrs-sx1262 = { path = "../peripherals/sx1262" }
+mcrs-i2c-sensors = { path = "../peripherals/i2c-sensors" }
 
 embassy-executor = { version = "0.10.0", features = [
     "platform-cortex-m",

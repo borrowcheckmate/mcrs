@@ -92,7 +92,7 @@ numbers and how to measure them yourself.
 | Checks that the channel is free before sending | Off by default | **On** |
 | Telnet and MQTT reports over Wi-Fi | No | **Yes**, on Heltec boards |
 | Boards | **Many** | 7 |
-| Sensors | **Many, and GPS** | Temperature of the chip |
+| Sensors | **Many, and GPS** | Temperature of the chip; on the RAK4631 also the common I²C climate sensors |
 | In use | **Widely** | Little |
 
 ## Boards

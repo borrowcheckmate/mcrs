@@ -96,7 +96,7 @@ Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads,
 
 - `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots. It marks itself as working after the first watchdog check, or before a restart on purpose. Until then the official bootloader goes back to the previous app if it crashes. While updates are on, the page serves plain HTTP, and only `/update`, `/reboot` and `/status` are taken from the board itself (an IPv4 `Host`) or from `https://borrowcheckmate.github.io`, as `app/ota_page.rs` decides; any other `Origin` gets 403 before the body is read, and the setup page may read the answers. It sends no header that needs a CORS preflight, which the page does not answer, and pauses between requests, as the board takes one connection at a time. A failed upload leaves the old firmware selected: only a finished, verified image is activated.
 - `nrf52840`: USB console, sleep and battery. Updates go through the bootloader, which firmware must not overwrite; `memory.x` sets the bounds. GPREGRET tells the bootloader which update mode to start: `ota start` for Bluetooth, `ota start usb` for a USB drive and a serial port, the 1200 baud touch for only the port.
-- `peripherals`: the SX1262 radio and SSD1306 display, for any chip.
+- `peripherals`: the SX1262 radio and SSD1306 display, for any chip, and `i2c-sensors`, the climate sensors the official firmware finds on I²C. Each found one takes the next telemetry channel from 2, in the order of the official sensor table, at the first sample; a missing or failing one is left out. Its tests run them on a simulated bus in `mock.rs`.
 
 ## Simulated mesh
 

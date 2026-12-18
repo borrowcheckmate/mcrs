@@ -12,6 +12,7 @@ use embassy_nrf::{
     peripherals,
     rng::Rng,
     spim::{self, Spim},
+    twim::{self, Twim},
 };
 use embassy_time::Delay;
 use embedded_alloc::LlffHeap as Heap;
@@ -43,6 +44,7 @@ bind_interrupts!(struct Irqs {
     USBD => embassy_nrf::usb::InterruptHandler<peripherals::USBD>;
     CLOCK_POWER => embassy_nrf::usb::vbus_detect::InterruptHandler;
     TWISPI1 => spim::InterruptHandler<peripherals::TWISPI1>;
+    TWISPI0 => twim::InterruptHandler<peripherals::TWISPI0>;
 });
 
 #[embassy_executor::main]
@@ -123,7 +125,25 @@ async fn main(_spawner: embassy_executor::Spawner) -> ! {
     .unwrap();
     let mut display = NoDisplay;
     let mut button = NoButton;
-    let mut sensors = mcrs_nrf::sensors::NrfSensors(embassy_nrf::temp::Temp::new(p.TEMP, Irqs));
+    // The WisBlock sensor bus, where the official firmware looks for sensors.
+    let mut i2c_config = twim::Config::default();
+    // As the Arduino core does; harmless next to a base board's own pull-ups.
+    i2c_config.sda_pullup = true;
+    i2c_config.scl_pullup = true;
+    // Room for the longest command a sensor driver sends from flash.
+    let mut i2c_buffer = [0; 4];
+    let i2c = Twim::new(
+        p.TWISPI0,
+        Irqs,
+        p.P0_13,
+        p.P0_14,
+        i2c_config,
+        &mut i2c_buffer,
+    );
+    let mut sensors = (
+        mcrs_nrf::sensors::NrfSensors(embassy_nrf::temp::Temp::new(p.TEMP, Irqs)),
+        mcrs_i2c_sensors::I2cSensors::new(i2c, Delay),
+    );
 
     let repeater = Repeater::new(
         platform,

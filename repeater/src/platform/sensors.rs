@@ -208,12 +208,6 @@ impl SensorReadings {
     pub fn iter(&self) -> impl Iterator<Item = &SensorReading> {
         self.readings.iter().flatten()
     }
-
-    pub(crate) fn encode_lpp(&self, output: &mut alloc::vec::Vec<u8>) {
-        for reading in self.iter() {
-            reading.value.encode_lpp(reading.channel, output);
-        }
-    }
 }
 
 /// One driver or a collection of drivers, independent of I²C or MCU peripherals.
@@ -286,7 +280,9 @@ mod tests {
             let mut readings = SensorReadings::default();
             assert!(readings.push(2, value));
             let mut bytes = Vec::new();
-            readings.encode_lpp(&mut bytes);
+            for reading in readings.iter() {
+                reading.value.encode_lpp(reading.channel, &mut bytes);
+            }
             assert_eq!(bytes[0], 2);
             assert_eq!(&bytes[1..], expected, "{value:?}");
             assert_eq!(bytes.len(), readings.encoded_len);

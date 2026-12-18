@@ -8,7 +8,7 @@ use crate::{
     },
     platform::{
         OtaStatus, Platform, Storage,
-        sensors::{CHANNEL_SELF, SensorValue},
+        sensors::{CHANNEL_SELF, SensorReadings, SensorValue},
     },
 };
 use alloc::{format, string::String, string::ToString, vec, vec::Vec};
@@ -29,6 +29,7 @@ const ANON_REQ_TYPE_OWNER: u8 = 0x02;
 const ANON_REQ_TYPE_BASIC: u8 = 0x03;
 const REQ_TYPE_GET_STATUS: u8 = 0x01;
 const REQ_TYPE_GET_TELEMETRY_DATA: u8 = 0x03;
+const TELEM_PERM_ENVIRONMENT: u8 = 0x04;
 const REQ_TYPE_GET_NEIGHBOURS: u8 = 0x06;
 const REQ_TYPE_GET_OWNER_INFO: u8 = 0x07;
 const REPEATER_STATS_LEN: usize = 56;
@@ -583,14 +584,19 @@ async fn handle_binary_request<P: Platform, S: Storage>(
             Some(response)
         }
         REQ_TYPE_GET_TELEMETRY_DATA => {
-            let mut response = Vec::new();
-            response.extend_from_slice(&request.timestamp.to_le_bytes());
-            if let Some(millivolts) = context.status().battery_millivolts {
-                let centivolts = millivolts.saturating_add(5) / 10;
-                SensorValue::Voltage(centivolts).encode_lpp(CHANNEL_SELF, &mut response);
-            }
-            context.sensor_readings.borrow().encode_lpp(&mut response);
-            Some(response)
+            // The byte after the type masks permissions out; guests get only the node's own.
+            let permissions = match privilege {
+                super::remote::RemotePrivilege::Admin => {
+                    !request.request_data.get(1).copied().unwrap_or(0)
+                }
+                super::remote::RemotePrivilege::Guest => 0,
+            };
+            Some(telemetry_response(
+                request.timestamp,
+                context.status().battery_millivolts,
+                &context.sensor_readings.borrow(),
+                permissions,
+            ))
         }
         REQ_TYPE_GET_NEIGHBOURS => {
             let mut response = Vec::new();
@@ -628,6 +634,31 @@ async fn handle_binary_request<P: Platform, S: Storage>(
             None
         }
     }
+}
+
+/// In the official repeater's order: battery, sensors on channels 2 and up,
+/// then the node's own, such as the chip's temperature.
+fn telemetry_response(
+    timestamp: u32,
+    battery_millivolts: Option<u16>,
+    readings: &SensorReadings,
+    permissions: u8,
+) -> Vec<u8> {
+    let mut response = Vec::new();
+    response.extend_from_slice(&timestamp.to_le_bytes());
+    if let Some(millivolts) = battery_millivolts {
+        // Truncated as the official firmware does, but without its float error,
+        // which reports 2100 mV as 2.09 V.
+        SensorValue::Voltage(millivolts / 10).encode_lpp(CHANNEL_SELF, &mut response);
+    }
+    let external = readings
+        .iter()
+        .filter(|r| r.channel != CHANNEL_SELF && permissions & TELEM_PERM_ENVIRONMENT != 0);
+    let own = readings.iter().filter(|r| r.channel == CHANNEL_SELF);
+    for reading in external.chain(own) {
+        reading.value.encode_lpp(reading.channel, &mut response);
+    }
+    response
 }
 
 async fn handle_anonymous_subrequest<P: Platform, S: Storage>(
@@ -3240,6 +3271,59 @@ mod tests {
                 alloc::format!("Repeater\n{}", owner).as_bytes()
             );
         }
+    }
+
+    #[test]
+    fn telemetry_matches_the_official_order_permissions_and_rounding() {
+        use crate::platform::sensors::{SensorReadings, SensorValue};
+        let mut readings = SensorReadings::default();
+        readings.push(1, SensorValue::Temperature(235));
+        readings.push(2, SensorValue::Temperature(-55));
+        readings.push(2, SensorValue::RelativeHumidity(101));
+        let all = super::telemetry_response(0x12345678, Some(2109), &readings, 0xff);
+        assert_eq!(
+            all,
+            [
+                0x78, 0x56, 0x34, 0x12, // timestamp
+                1, 116, 0, 210, // 2109 mV, truncated
+                2, 103, 0xff, 0xc9, // sensor temperature
+                2, 104, 101, // humidity
+                1, 103, 0, 235, // the chip's own temperature, last
+            ]
+        );
+        // Without the environment permission only channel 1 is left.
+        let base = super::telemetry_response(0x12345678, None, &readings, !0x04);
+        assert_eq!(base, [0x78, 0x56, 0x34, 0x12, 1, 103, 0, 235]);
+    }
+
+    #[test]
+    fn guests_and_masked_requests_get_only_the_nodes_own_telemetry() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        use super::super::remote::RemotePrivilege;
+        use crate::platform::sensors::SensorValue;
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        {
+            let mut readings = context.sensor_readings.borrow_mut();
+            readings.push(1, SensorValue::Temperature(235));
+            readings.push(2, SensorValue::Temperature(-55));
+        }
+        let ask = |data: &[u8], privilege| {
+            let request = super::RequestPlaintext {
+                timestamp: 7,
+                request_data: data.to_vec(),
+            };
+            ready(super::handle_binary_request(
+                &request, &context, 0, privilege,
+            ))
+            .unwrap()
+            .len()
+        };
+        let own = 4 + 4;
+        assert_eq!(ask(&[0x03, 0, 0, 0, 0], RemotePrivilege::Admin), own + 4);
+        assert_eq!(ask(&[0x03], RemotePrivilege::Admin), own + 4);
+        assert_eq!(ask(&[0x03, 0x04, 0, 0, 0], RemotePrivilege::Admin), own);
+        assert_eq!(ask(&[0x03, 0, 0, 0, 0], RemotePrivilege::Guest), own);
     }
 
     #[test]
