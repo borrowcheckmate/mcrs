@@ -91,14 +91,16 @@ More cases, updated by hand, so they can be older than the table above:
 | 5 | 25 replays of 6 hours | 60.5% | 61.3% |
 | 5 | 25 adverts of one node | 83.5% | 98.3% |
 | 5 | 25 adverts of new nodes | 83.0% | 90.0% |
-| 5 | 25 flooded direct messages | 59.8% | 60.0% |
+| 5 | 25 flooded direct messages | 59.8% | 86.5% |
+| 5 | 25 messages in another region | 59.0% | 57.9%, with `dc.gate on` 98.8% |
 | 5 | 100 junk messages | 47.8% | 47.2% |
 | 5 | 100 junk messages on the Public channel | 47.8% | 92.2% |
 | 5 | 100 replays of 500 messages | 48.2% | 91.6% |
 | 5 | 100 replays of 6 hours | 47.5% | 52.2% |
 | 5 | 100 adverts of one node | 71.8% | 85.5% |
 | 5 | 100 adverts of new nodes | 72.8% | 79.0% |
-| 5 | 100 flooded direct messages | 45.7% | 56.0% |
+| 5 | 100 flooded direct messages | 45.7% | 78.6% |
+| 5 | 100 messages in another region | 47.8% | 46.7%, with `dc.gate on` 92.3% |
 
 * **Neither firmware protects against junk on a channel it can't read.** One transmitter that
   keeps to the duty cycle, about 25 packets a minute, costs both firmwares about 40% of the messages.
@@ -115,12 +117,19 @@ More cases, updated by hand, so they can be older than the table above:
 * **This fork limits adverts.** Of one node it repeats 3, then one an hour, and only newer ones
   than the last. All nodes that it doesn't remember share a limit of 360 an hour, after the first
   240. During a flood of adverts from new nodes, honest nodes it doesn't remember are held back too.
-* **This fork limits flooded direct messages.** A phone floods one only while it has no route to
-  the receiver, and a repeater can't read it. By default a repeater passes on 20 a minute, which
-  cuts spam of 100 a minute to a fifth. Real flooded direct messages, up to 10 a minute, all
-  arrive, and with spam as many as without the limit. With `filter rate 02 5 60` the group
-  messages keep 89% under 25 spam a minute, but real direct messages are held back with the spam:
-  37% to 41% of them arrive instead of 48% to 78%, and of 10 a minute without spam only 58%.
+* **This fork limits flooded direct messages, more strictly when it is busy.** A phone floods one
+  only while it has no route to the receiver, and a repeater can't read it. A quiet repeater
+  passes on 20 a minute; one that transmits more than 8% of the time, 5. Spam of 25 or 100 a
+  minute makes the repeaters busy, so the group messages keep 87% and 79% instead of 60% and 56%,
+  and 2 real flooded direct messages a minute keep 88% and 79% instead of 60% and 48%. Without
+  spam, real ones up to 10 a minute all arrive. With Dutch MeshCore's 5% threshold, 10 a minute
+  would lose 1.2 points, so the threshold is 8%. At 10 spam a minute the repeaters don't get busy,
+  and nothing changes.
+* **`dc.gate` sheds other regions, but is off.** While busy it passes on only floods of the own
+  region. Spam in `eu` then costs the `nl` messages almost nothing. But real messages in `eu`
+  reach only the repeaters next to the phone (16.7%) as soon as they alone make the repeaters
+  busy, from 15 a minute with a threshold of 5% and from 30 with 8%. So an owner turns it on
+  where other regions are the problem.
 * **In busy traffic both keep 95% up to 19 messages a minute.** Above that this fork delivers
   about as much, and at 45 a minute much sooner: it drops a forwarded flood that waited 10
   seconds, the official firmware keeps it. See [issue 47](https://github.com/borrowcheckmate/mcrs/issues/47).

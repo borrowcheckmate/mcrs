@@ -254,13 +254,15 @@ floods without a region are. Direct messages on a route are never held back.
 | Command | Default | Accepted values | What it does |
 | --- | --- | --- | --- |
 | `set dc.gate <state>` | `off` | `on`, `off` (`1`, `0`) | While busy, passes on only floods of the repeater's own region. |
-| `set dc.gate.thresh <percent>` | `5` | `1`–`100` | Busy above this share of the time transmitting. |
-| `set dc.gate.hyst <percent>` | `2` | `0`–`50` | Quiet again this far below the threshold, and always once it sends nothing. |
+| `set dc.gate.thresh <percent>` | `8` | `1`–`100` | Busy above this share of the time transmitting. |
+| `set dc.gate.hyst <percent>` | `3` | `0`–`50` | Quiet again this far below the threshold, and always once it sends nothing. |
 
 `get dc.gate.status` shows the state, for example
 `> duty 4%, shed 3%, heard 21%, busy for 140 s, gate on, gated 12`: the share of the last minute
 spent transmitting, what was held back because the repeater is busy, and what it heard; how long
 it has been busy or quiet; and how many floods the gate has dropped since startup.
+
+`dc.gate` is off by default: see [why](#why-these-defaults).
 
 Dutch MeshCore gates in steps, from the widest region down to its own, because its regions can lie
 within each other. Here they can't, so there is one step: everything but the own region.
@@ -318,8 +320,15 @@ The firmware has some opinionated defaults when compared to the official repeate
   official apps never send them, as they show only plain text in a group. `filter age` is off,
   because the clocks of phones and repeaters are often wrong; a wrong one would drop real messages.
 * At most 20 flooded direct messages a minute are passed on, as Dutch MeshCore advises for a
-  typical repeater: `filter rate 02 20 60`. Its advice for a busy or abused repeater, 5 a minute,
-  also holds back honest ones during spam, so it is not the default.
+  typical repeater, and 5 while the repeater is busy, as it advises for a busy or abused one:
+  `filter rate 02 auto`. In the simulated mesh that keeps 79–88% of group messages under spam of
+  flooded direct messages instead of 48–60%, and loses no honest flooded direct messages.
+* Busy is above 8% of the time transmitting, and quiet again below 5%. Dutch MeshCore's 5% and 2%
+  made the strict limit hold back honest flooded direct messages at 10 a minute.
+* `dc.gate` is off. Against spam in another region it keeps 99% of the own region's messages
+  instead of 58%, but messages that are really in another region then reach only the repeaters
+  next to their sender, as soon as they alone keep the repeater busy. Turn it on where traffic of
+  other regions is the problem: `set dc.gate on`.
 * The default flood max for flood adverts, both scoped and unscoped, is 3 hops. This is configurable
   but the default should prevent the spread of flood adverts from going too far.
 * The default flood max for unscoped traffic is 5 hops.

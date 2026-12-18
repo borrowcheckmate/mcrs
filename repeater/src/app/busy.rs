@@ -15,9 +15,10 @@ const SLOTS: usize = 6;
 const SLOT_MS: u64 = 10_000;
 const WINDOW_MS: u64 = SLOTS as u64 * SLOT_MS;
 
-/// The threshold and hysteresis of Dutch MeshCore, in percent of the time.
-pub const DEFAULT_THRESHOLD: u8 = 5;
-pub const DEFAULT_HYSTERESIS: u8 = 2;
+/// In percent of the time. Dutch MeshCore takes 5 and 2; then the strict limit
+/// also holds back honest flooded direct messages at 10 a minute in the simulated mesh.
+pub const DEFAULT_THRESHOLD: u8 = 8;
+pub const DEFAULT_HYSTERESIS: u8 = 3;
 pub const MAX_HYSTERESIS: u8 = 50;
 
 /// Whether a flood is in the repeater's default region. Without one, only
