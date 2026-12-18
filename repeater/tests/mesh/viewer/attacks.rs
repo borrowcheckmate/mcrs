@@ -4,8 +4,8 @@ use crate::{load, sim::Mesh};
 
 /// The village with a spammer at the far end. `load` measures it.
 pub const ATTACK: Scene = attack(
-    "Spam",
-    "A spammer next to the village sends junk on a channel no repeater can read, so both firmwares repeat it: see how much air it takes.",
+    "Junk on an unknown channel",
+    "The attacker sends group messages on a channel that no repeater has the key for: 24 in 36 s, 40 a minute, while the phone sends 3 real ones. A repeater can't tell them from messages on a private channel, so both firmwares have to repeat them.",
     "",
     false,
     |mesh| spam(mesh, |id| load::message(b'S', id)),
@@ -14,15 +14,15 @@ pub const ATTACK: Scene = attack(
 /// The other attacks that the viewer plays, from the same place.
 pub const ATTACKS: [Scene; 3] = [
     attack(
-        "Public channel junk",
-        "The spammer seals made-up contents with the Public channel's key. This firmware sees it isn't text and stops it at the first repeater.",
+        "Junk on the Public channel",
+        "The attacker seals made-up contents with the key of the Public channel, which everyone has: 24 group messages in 36 s, 40 a minute. This firmware opens them, sees they aren't text and drops them at the first repeater; the official firmware repeats them as real messages.",
         "spam filter",
         false,
         |mesh| spam(mesh, load::public_junk),
     ),
     attack(
-        "Replay",
-        "After 200 real messages, the spammer sends the oldest again. This firmware still remembers them and drops them as duplicates; the official firmware remembers 160.",
+        "Replayed messages",
+        "First the phone sends 200 real messages, not shown. Then the attacker sends the oldest 24 again, unchanged, in 36 s, 40 a minute. They are real messages, so a repeater can only tell by remembering them: this firmware remembers 1024 packets and drops them as duplicates, the official firmware remembers 160 and repeats them.",
         "",
         true,
         |mesh| {
@@ -39,8 +39,8 @@ pub const ATTACKS: [Scene; 3] = [
         },
     ),
     attack(
-        "Advert flood",
-        "The spammer sends ever newer adverts of one node. This firmware repeats three of them, then one an hour.",
+        "Adverts of one node",
+        "The attacker sends 24 adverts of one made-up node in 36 s, 40 a minute, each newer and validly signed, so a repeater can't tell them from real ones. This firmware passes on 3 of one node, then one an hour; the official firmware repeats most of them.",
         "advert limit",
         false,
         |mesh| spam(mesh, |id| load::advert(0, id + 1)),

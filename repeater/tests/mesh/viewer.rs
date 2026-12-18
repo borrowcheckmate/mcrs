@@ -10,6 +10,7 @@ use std::fmt::Write;
 
 mod attacks;
 mod drops;
+mod typical;
 
 pub use attacks::{ATTACK, ATTACKS};
 
@@ -113,15 +114,23 @@ impl Scene {
         (mesh, start)
     }
 
+    /// The firmware as the scene runs it: an attack is played the way `load`
+    /// measures it.
+    fn setup(&self, firmware: Firmware) -> Firmware {
+        match self.attacker {
+            Some(_) => firmware.in_dutch_setup(),
+            None => firmware,
+        }
+    }
+
     /// One run as the viewer shows it.
     fn run_json(&self, name: &str, firmware: Firmware) -> String {
         let nodes = self.radios().len();
-        // The attack is played the way it is measured.
-        let firmware = match self.attacker {
-            Some(_) => firmware.in_dutch_setup(),
-            None => firmware,
-        };
-        let (mesh, start) = self.play(&[firmware], 1);
+        let runs = self.deliveries(firmware, 1..=typical::RUNS);
+        let seed = typical::typical(&runs) as u32 + 1;
+        let average = 100.0 * runs.iter().sum::<f64>() / runs.len() as f64;
+        let firmware = self.setup(firmware);
+        let (mesh, start) = self.play(&[firmware], seed);
         let sent = mesh.world.sent.borrow();
         let decoded: Vec<_> = sent
             .iter()
@@ -202,7 +211,8 @@ impl Scene {
             Vec::new()
         };
         format!(
-            r#"{{"firmware":"{name}","metrics":{:?},"packets":[{}]}}"#,
+            r#"{{"firmware":"{name}","seed":{seed},"runs":{},"average":{average:.1},"metrics":{:?},"packets":[{}]}}"#,
+            typical::RUNS,
             averages,
             packets.join(",")
         )

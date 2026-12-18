@@ -27,6 +27,7 @@
 body { margin: 0 auto; max-width: 1500px; padding: 20px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
 h1 { font-size: 20px; margin: 0 0 12px; }
 p { margin: 0; color: var(--muted); }
+p + p { margin-top: 6px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
 button, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 12px; }
 button { min-width: 76px; }
@@ -87,6 +88,7 @@ text.why { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(-
     <span><b style="background:var(--Collision);color:#fff">✕</b> Lost: packets collided</span>
     <span><b style="background:var(--Sending);color:#0b0b0b">!</b> Missed: was sending itself</span>
   </div>
+  <p>Each side plays its typical run: out of 100 with different timing, the one whose share of real messages delivered is nearest the median. Next to its score is the average of all 100.</p>
   <p>Under a repeater, a label says why it didn't pass on what it heard: <b>duplicate</b> (it had it already), the name of a protection such as <b>spam filter</b>, <b>not repeated</b> (for another reason), <b>collision</b> or <b>was sending</b>. The firmwares don't report this, so it follows from what each repeater did. Below a map, each bar is one transmission. A marker means at least one node in range lost it.</p>
 </div>
 <template>
@@ -211,7 +213,8 @@ function score({ score, run, waves }) {
   }
   for (const packet of run.packets)
     if (packet.class !== "Honest" && packet.from < scene.phone && packet.start <= now) through++;
-  const parts = [["Real messages delivered", sent ? `${delivered} of ${sent}` : "–"]];
+  const parts = [["Real messages delivered", sent ? `${delivered} of ${sent}` : "–"],
+    [`Average of ${run.runs} runs`, run.average.toFixed(0) + "%"]];
   if (scene.runs.some(r => r.packets.some(p => p.class !== "Honest")))
     parts.push(["Spam repeated", through], ["Spam stopped", stopped]);
   score.replaceChildren(...parts.map(([name, value]) => {
@@ -288,9 +291,7 @@ function load(index) {
   scene = scenes[index];
   length = Math.max(...scene.runs.flatMap(run => run.packets.map(p => p.end))) + 1500;
   now = 0;
-  // One run of an attack can be lucky or not; the docs average many.
-  $("note").textContent = scene.note + (scene.runs.some(r => r.packets.some(p => p.class !== "Honest"))
-    ? " One run, which chance decides in part: the averages of many are under Busy and spammed in the documentation." : "");
+  $("note").textContent = scene.note;
   $("time").max = length;
   $("runs").replaceChildren();
   panels = scene.runs.map(run => {
