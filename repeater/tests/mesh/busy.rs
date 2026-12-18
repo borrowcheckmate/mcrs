@@ -1,9 +1,11 @@
-//! What a repeater does when it is busy: `dc.gate` and `filter rate 02 auto`.
+//! What a repeater does when it is busy: `dc.gate`, `filter rate 02 auto` and
+//! `radio.preamble busy`.
 use crate::{
     group_text, in_region, load,
     sim::{Firmware, Mesh},
 };
 use mcrs_protocol::PayloadKind;
+use mcrs_repeater::app::config::AppConfig;
 
 fn sent(mesh: &Mesh, node: usize, kind: PayloadKind) -> usize {
     mesh.sent_by(node)
@@ -96,4 +98,50 @@ fn flooded_direct_messages_get_the_strict_limit_only_when_busy() {
     assert_eq!(flood_direct_messages(&mut fixed, 7), 3);
     assert!(fixed.ask(0, "filter rate 02 auto").contains("OK"));
     assert!(fixed.ask(0, "filter rate").contains("> 02 auto"));
+}
+
+/// The preamble of each packet node 0 sent, from its airtime.
+fn preambles(mesh: &Mesh) -> Vec<u16> {
+    let radio = AppConfig::generated_defaults([1; 32]).radio();
+    mesh.world.sent.borrow()[mesh.started..]
+        .iter()
+        .filter(|packet| packet.from == 0)
+        .map(|packet| {
+            let airtime = u32::try_from(packet.end - packet.start).unwrap();
+            [32, 16]
+                .into_iter()
+                .find(|&preamble| {
+                    radio.airtime_with_preamble_ms(packet.bytes.len(), preamble) == airtime
+                })
+                .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn the_preamble_is_short_only_as_set() {
+    for (mode, first, last) in [("official", 32, 32), ("short", 16, 16), ("busy", 32, 16)] {
+        let mut mesh = Mesh::running(&[Firmware::OursDutch; 2], &[(2, 0), (0, 1)], 1);
+        for line in ["set dc.gate.thresh 1", "set dc.gate.hyst 0"] {
+            assert!(mesh.ask(0, line).contains("OK"), "{line}");
+        }
+        let reply = mesh.ask(0, &format!("set radio.preamble {mode}"));
+        assert!(reply.contains("OK"), "{mode}: {reply}");
+        assert!(
+            mesh.ask(0, "get radio.preamble")
+                .contains(&format!("> {mode}"))
+        );
+        for id in 1..=6 {
+            mesh.send_text(id);
+            mesh.run_ms(2_000);
+        }
+        let sent = preambles(&mesh);
+        assert_eq!(sent.len(), 6, "{mode}");
+        assert_eq!((sent[0], sent[5]), (first, last), "{mode}: {sent:?}");
+        // Node 1 still receives everything, as the simulation assumes.
+        assert_eq!(mesh.sent_by(1).len(), 6, "{mode}");
+    }
+    let mut mesh = Mesh::running(&[Firmware::OursDutch], &[(1, 0)], 1);
+    assert!(mesh.ask(0, "set radio.preamble 8").contains("Error"));
+    assert!(mesh.ask(0, "get radio.preamble").contains("> official"));
 }

@@ -1391,6 +1391,11 @@ async fn handle_get_command<P: Platform, S: Storage>(
                 .with_config(|config| format!("> {}", config.loop_detection().as_str()))
                 .await
         }
+        "radio.preamble" => {
+            context
+                .with_config(|config| format!("> {}", config.tx_preamble().as_str()))
+                .await
+        }
         "ntp" => {
             context
                 .with_config(|config| format!("> {}", config.ntp()))
@@ -1899,6 +1904,22 @@ async fn handle_set_command<P: Platform, S: Storage>(
             .await
         {
             Ok(()) => format!("OK - advert.limit now: {}", value),
+            Err(error) => format!("Error: {}", error),
+        };
+    }
+
+    if let Some(mode) = config.strip_prefix("radio.preamble ").map(str::trim) {
+        let Some(mode) = super::config::TxPreamble::parse(mode) else {
+            return String::from("Error, expected official, short or busy");
+        };
+        return match context
+            .update_config(|config| {
+                config.set_tx_preamble(mode);
+                Ok(())
+            })
+            .await
+        {
+            Ok(()) => format!("OK - radio.preamble now: {}", mode.as_str()),
             Err(error) => format!("Error: {}", error),
         };
     }

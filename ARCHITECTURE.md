@@ -49,7 +49,7 @@ Other modules in `app/`:
 | `direct_limit.rs` | How many flooded direct messages are repeated |
 | `regions.rs` | Regions and their flood rules |
 | `radio_recovery.rs` | A failed radio start is retried after 1, 2, 4 … seconds, then once a minute; three receive errors in a row reset the chip. After ten failed starts or thirty errors in a row the radio stops reporting progress, so the watchdog reboots the board |
-| `busy.rs` | Whether the repeater is busy, for `dc.gate` and `filter rate 02 auto` |
+| `busy.rs` | Whether the repeater is busy, for `dc.gate`, `filter rate 02 auto` and `radio.preamble busy` |
 | `ota_page.rs` | Who may use the update page a board serves over Wi-Fi: the `Origin` and `Host` decision, without allocation |
 | `mqtt.rs`, `mqtt/` | Packet reporting, with the `mqtt` feature |
 

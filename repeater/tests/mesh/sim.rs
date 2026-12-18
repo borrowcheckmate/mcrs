@@ -273,8 +273,10 @@ impl Radio for SimRadio {
         Some(-120)
     }
 
-    async fn transmit(&mut self, payload: &[u8]) -> Result<(), ()> {
-        let airtime_ms = self.config().packet_airtime_ms(payload.len());
+    async fn transmit(&mut self, payload: &[u8], preamble: u16) -> Result<(), ()> {
+        let airtime_ms = self
+            .config()
+            .airtime_with_preamble_ms(payload.len(), preamble);
         let end = self.world.transmit(self.node, payload, airtime_ms);
         self.world.sleep_until(end).await;
         Ok(())

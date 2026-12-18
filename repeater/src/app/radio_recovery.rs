@@ -108,7 +108,7 @@ mod tests {
         async fn sample_noise_floor(&mut self) -> Option<i16> {
             None
         }
-        async fn transmit(&mut self, _: &[u8]) -> Result<(), ()> {
+        async fn transmit(&mut self, _: &[u8], _: u16) -> Result<(), ()> {
             Ok(())
         }
         async fn shutdown(&mut self) -> Result<(), ()> {

@@ -523,6 +523,28 @@ impl<P: Platform, S: Storage> AppContext<P, S> {
             .ok();
     }
 
+    /// Preamble symbols of the next transmission, as `radio.preamble` asks.
+    /// Never longer than the official preamble.
+    async fn tx_preamble(&self, radio: config::RadioConfig) -> u16 {
+        let (mode, gate) = self
+            .with_config(|config| (config.tx_preamble(), config.dc_gate()))
+            .await;
+        let short = match mode {
+            config::TxPreamble::Official => false,
+            config::TxPreamble::Short => true,
+            config::TxPreamble::Busy => self.busy.borrow_mut().is_busy(
+                self.platform.now_millis(),
+                gate.threshold,
+                gate.hysteresis,
+            ),
+        };
+        if short {
+            radio.preamble_length().min(config::SHORT_PREAMBLE)
+        } else {
+            radio.preamble_length()
+        }
+    }
+
     fn record_tx_airtime(&self, airtime_ms: u32) {
         let now_ms = self.platform.now_millis();
         self.busy.borrow_mut().sent(now_ms, airtime_ms);
@@ -1381,10 +1403,11 @@ where
     if next.eligible_at_ms > now_ms {
         return None;
     }
+    let preamble = context.tx_preamble(radio_config).await;
     let required_ms = if duty_cycle_percent >= 100 {
         0
     } else {
-        radio_config.packet_airtime_ms(next.packet_len)
+        radio_config.airtime_with_preamble_ms(next.packet_len, preamble)
     };
     if airtime_budget
         .ready_at_ms(now_ms, required_ms, duty_cycle_percent)
@@ -1395,7 +1418,7 @@ where
     let mut queued = context.outbound.take_first()?;
     let region = context.outbound_region_label(&queued.packet).await;
     let transmit_result = match radio.channel_status(context.platform.now_millis()).await {
-        Ok(ChannelStatus::Clear) => radio.transmit(&queued.packet).await,
+        Ok(ChannelStatus::Clear) => radio.transmit(&queued.packet, preamble).await,
         Ok(ChannelStatus::Receiving { until_ms }) => {
             let eligible_at_ms = queued.eligible_at_ms;
             context.outbound.defer_current(queued, eligible_at_ms);
@@ -1470,7 +1493,7 @@ where
         .mqtt
         .report_packet(mqtt::Direction::Tx, &queued.packet, 0, 0);
 
-    let airtime_ms = radio_config.packet_airtime_ms(queued.packet.len());
+    let airtime_ms = radio_config.airtime_with_preamble_ms(queued.packet.len(), preamble);
     context.record_tx_airtime(airtime_ms);
     airtime_budget.record_transmit(
         context.platform.now_millis(),
@@ -1533,11 +1556,12 @@ where
         .await;
     let now_ms = context.platform.now_millis();
     let next = context.outbound.next_after_reset();
+    let preamble = context.tx_preamble(radio_config).await;
     let budget_ready_ms = match next {
         Some(_) if duty_cycle_percent >= 100 => Some(now_ms),
         Some(queued) => airtime_budget.ready_at_ms(
             now_ms,
-            radio_config.packet_airtime_ms(queued.packet_len),
+            radio_config.airtime_with_preamble_ms(queued.packet_len, preamble),
             duty_cycle_percent,
         ),
         None => Some(now_ms),
@@ -2099,7 +2123,7 @@ mod tests {
         async fn sample_noise_floor(&mut self) -> Option<i16> {
             None
         }
-        async fn transmit(&mut self, _: &[u8]) -> Result<(), ()> {
+        async fn transmit(&mut self, _: &[u8], _: u16) -> Result<(), ()> {
             Ok(())
         }
         async fn shutdown(&mut self) -> Result<(), ()> {

@@ -232,11 +232,14 @@ where
             .flatten()
     }
 
-    async fn transmit(&mut self, payload: &[u8]) -> Result<(), ()> {
+    async fn transmit(&mut self, payload: &[u8], preamble: u16) -> Result<(), ()> {
         let log_fmt = self.log_fmt;
-        self.started()?.transmit(payload).await.map_err(|error| {
-            log_fmt(format_args!("tx: {error:?}"));
-        })
+        self.started()?
+            .transmit(payload, preamble)
+            .await
+            .map_err(|error| {
+                log_fmt(format_args!("tx: {error:?}"));
+            })
     }
 
     async fn shutdown(&mut self) -> Result<(), ()> {
@@ -492,7 +495,7 @@ where
         }
     }
 
-    async fn transmit(&mut self, payload: &[u8]) -> Result<(), RadioError> {
+    async fn transmit(&mut self, payload: &[u8], preamble: u16) -> Result<(), RadioError> {
         if core::mem::replace(&mut self.listening, false) {
             self.chip.set_standby().await?;
         }
@@ -506,6 +509,7 @@ where
         let packet_params = PacketParams {
             payload_length: u8::try_from(payload.len())
                 .map_err(|_| RadioError::PayloadSizeUnexpected(payload.len()))?,
+            preamble_length: preamble,
             ..self.rx_packet_params
         };
         self.chip.set_packet_params(&packet_params).await?;

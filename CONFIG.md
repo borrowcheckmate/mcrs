@@ -161,6 +161,7 @@ Telnet has the same privilege level as the serial console and requires no additi
 | `set radio.rxgain <state>` | `true` | `true`, `false` | More sensitive reception, for a little more power. Applies after a reboot. |
 | `set radio.fem.rxgain <state>` | `on` | `on`, `off` | Receive amplifier, on boards that have one. Applies after a reboot. |
 | `set radio.fem.txgain <state>` | `on` | `on`, `off` | Transmit amplifier, on boards that have one. Applies after a reboot. |
+| `set radio.preamble <mode>` | `official` | `official`, `short`, `busy` | **Experimental, never run on a board.** The preamble of what this repeater sends: as the official firmware (32 symbols up to spreading factor 8, 16 above), 16 symbols, or 16 only while the repeater is [busy](#when-the-repeater-is-busy). It listens for the official preamble either way. Shorter packets leave more airtime, but official nodes might miss them: the official firmware went from 16 to 32 because 16 was less reliable on weak links. |
 | `set repeat <state>` | `on` | `on`, `off` | Whether it passes on messages of others. |
 | `set advert.interval <minutes>` | `240` | Whole minutes, `0` = never; `1`–`59` becomes `60` | How often it announces itself to who hears it directly. |
 | `set flood.advert.interval <hours>` | `47` | Whole hours, `0` = never | How often it announces itself to the whole mesh. |
@@ -248,7 +249,8 @@ again as soon as they work, and busy again a minute later.
 
 The repeater is busy above `dc.gate.thresh` and quiet again below `dc.gate.thresh` minus
 `dc.gate.hyst`. Then `filter rate 02 auto` is strict, and with `dc.gate on` floods of other
-regions than the repeater's default region are not passed on. Without a default region, only
+regions than the repeater's default region are not passed on. With the experimental
+`radio.preamble busy`, it sends a shorter preamble. Without a default region, only
 floods without a region are. Direct messages on a route are never held back.
 
 | Command | Default | Accepted values | What it does |
