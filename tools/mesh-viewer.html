@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- Template for the simulated mesh. Write target/mesh.html with:
-     cargo test -p mcrs-repeater --test mesh -- --ignored -->
+     cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
+     Unfilled, as on the website, it plays mesh-runs.json next to it. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,11 +19,15 @@
   --Received: #0aac23;
   --Collision: #dc3c3d;
   --Sending: #fbb315;
+  --Honest: var(--send);
+  --Spam: #d0368a;
+  --Replay: #8a4fd8;
 }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 1500px; padding: 20px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
 h1 { font-size: 20px; margin: 0 0 12px; }
 p { margin: 0; color: var(--muted); }
+p + p { margin-top: 6px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
 button, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 12px; }
 button { min-width: 76px; }
@@ -47,6 +52,11 @@ td.number { font-variant-numeric: tabular-nums; }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; }
 th, td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
 summary { cursor: pointer; }
+.score { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.score span { color: var(--muted); }
+.score b { color: var(--ink); font-size: 16px; }
+.legend i { display: inline-block; width: 22px; height: 10px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+text.why { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 </style>
 <h1>Simulated mesh</h1>
 <div class="bar">
@@ -69,32 +79,43 @@ summary { cursor: pointer; }
 <div id="runs"></div>
 <div class="card">
   <div class="legend">
-    <span><b style="color:var(--send)">●</b> Sending</span>
+    <span><i style="background:var(--Honest)"></i>Real message</span>
+    <span><i style="background:var(--Spam)"></i>Spam</span>
+    <span><i style="background:var(--Replay)"></i>Replayed old message</span>
+  </div>
+  <div class="legend">
     <span><b style="background:var(--Received);color:#fff">✓</b> Received</span>
     <span><b style="background:var(--Collision);color:#fff">✕</b> Lost: packets collided</span>
     <span><b style="background:var(--Sending);color:#0b0b0b">!</b> Missed: was sending itself</span>
   </div>
-  <p>Below a map, each bar is one transmission. A marker means at least one node in range lost it.</p>
+  <p>Each side plays its typical run: out of 100 with different timing, the one whose share of real messages delivered is nearest the median. Next to its score is the average of all 100.</p>
+  <p>Under a repeater, a label says why it didn't pass on what it heard: <b>duplicate</b> (it had it already), the name of a protection such as <b>spam filter</b>, <b>not repeated</b> (for another reason), <b>collision</b> or <b>was sending</b>. The firmwares don't report this, so it follows from what each repeater did. Below a map, each bar is one transmission. A marker means at least one node in range lost it.</p>
 </div>
 <template>
   <section class="card">
     <h2></h2>
+    <div class="score" aria-live="off"></div>
     <svg class="map" role="img"></svg>
     <div class="scroll"><svg class="lanes"></svg></div>
     <details><summary>All transmissions</summary>
-      <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Packet</th><th>Received</th><th>Collided</th><th>Missed while sending</th></tr></thead><tbody></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Packet</th><th>Received</th><th>Collided</th><th>Missed while sending</th><th>Not passed on</th></tr></thead><tbody></tbody></table></div>
     </details>
   </section>
 </template>
 <div id="tip" hidden></div>
 <script>
 const scenes = [/*SCENES*/];
-const METRICS = /*METRICS*/;
+const METRICS = [/*METRICS*/];
 const UNITS = ["%", " s", "", " s"];
 const $ = id => document.getElementById(id);
 const ICON = { Received: "✓", Collision: "✕", Sending: "!" };
 const WORD = { Received: "Received", Collision: "Collided", Sending: "Missed while sending" };
 const SHOW_MS = 700; // How long an outcome stays on the map.
+const WHY_MS = 1500; // How long a reason stays, to be read.
+const CLASS = { Honest: "Real message", Spam: "Spam", Replay: "Replayed old message" };
+const RANK = ["Duplicate", "NotRepeated", "Sending", "Collision", "Protection"];
+const why = (outcome, reason) => outcome === "Collision" ? "collision" : outcome === "Sending" ? "was sending"
+  : reason === "Duplicate" ? "duplicate" : reason === "Protection" ? scene.protection : reason === "NotRepeated" ? "not repeated" : "";
 let scene, length, panels = [], now = 0, playing = false, last;
 
 function el(parent, tag, attributes = {}, text) {
@@ -106,7 +127,8 @@ function el(parent, tag, attributes = {}, text) {
 const label = node => node === scene.phone ? "Phone" : node > scene.phone ? "Spam" : "R" + node;
 const seconds = ms => (ms / 1000).toFixed(1) + " s";
 const kind = packet => packet.kind.replace(/(.)([A-Z])/g, "$1 $2");
-const title = packet => `${kind(packet)} #${packet.message + 1}, ${packet.hops} hop${packet.hops === 1 ? "" : "s"}`;
+const title = packet => `${packet.class === "Honest" ? "" : CLASS[packet.class] + ": "}${kind(packet)} #${packet.message + 1}, ${packet.hops} hop${packet.hops === 1 ? "" : "s"}`;
+const quiet = packet => packet.outcomes.filter(o => o[2]).map(o => `${label(o[0])} (${why(o[1], o[2])})`).join(", ");
 const names = (packet, outcome) => packet.outcomes.filter(o => o[1] === outcome).map(o => label(o[0])).join(", ");
 
 function badge(parent, x, y, outcome, size) {
@@ -134,7 +156,7 @@ function drawMap({ map, run }) {
     const [cx, cy] = place(packet.from);
     for (let ring = 0; ring < 3; ring++) {
       const part = ((now - packet.start) / 600 + ring / 3) % 1;
-      el(map, "circle", { cx, cy, r: 14 + part * (scene.range * scale - 14), fill: "none", stroke: "var(--send)", "stroke-width": 2, opacity: (1 - part) * 0.7 });
+      el(map, "circle", { cx, cy, r: 14 + part * (scene.range * scale - 14), fill: "none", stroke: `var(--${packet.class})`, "stroke-width": 2, opacity: (1 - part) * 0.7 });
     }
   }
   for (const packet of done) for (const [node, outcome] of packet.outcomes) {
@@ -142,14 +164,64 @@ function drawMap({ map, run }) {
     el(map, "line", { x1, y1, x2, y2, stroke: `var(--${outcome})`, "stroke-width": 2, "stroke-dasharray": outcome === "Received" ? "none" : "5 5" });
   }
   scene.positions.forEach((_, node) => {
-    const [x, y] = place(node), sending = live.some(p => p.from === node), phone = node >= scene.phone;
-    el(map, "circle", { cx: x, cy: y, r: phone ? 20 : 15, fill: sending ? "var(--send)" : "var(--surface)", stroke: sending ? "var(--send)" : "var(--muted)", "stroke-width": 2 });
+    const [x, y] = place(node), sending = live.find(p => p.from === node), phone = node >= scene.phone;
+    const colour = sending ? `var(--${sending.class})` : "var(--muted)";
+    el(map, "circle", { cx: x, cy: y, r: phone ? 20 : 15, fill: sending ? colour : "var(--surface)", stroke: colour, "stroke-width": 2 });
     el(map, "text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", style: `font-size:11px;font-weight:600${sending ? ";fill:#fff" : ""}` }, label(node));
   });
   for (const packet of done) for (const [node, outcome] of packet.outcomes) {
     const [x, y] = place(node);
     badge(map, x + 15, y - 15, outcome, 9);
   }
+  // One reason at each repeater, so that they don't pile up: the most telling,
+  // then the latest. Duplicates are normal for a flood, so they stay grey.
+  const reasons = new Map();
+  for (const packet of run.packets) if (packet.end <= now && now < packet.end + WHY_MS)
+    for (const [node, outcome, reason] of packet.outcomes) {
+      // A remembered replay is the protection at work.
+      const stops = reason === "Protection" || reason === "Duplicate" && packet.class !== "Honest";
+      const text = why(outcome, reason), rank = stops ? RANK.length : RANK.indexOf(reason ?? outcome);
+      if (node < scene.phone && text && rank >= (reasons.get(node)?.rank ?? -1)) reasons.set(node, { packet, text, reason, rank, stops });
+    }
+  for (const [node, { packet, text, reason, stops }] of reasons) {
+    const [x, y] = place(node);
+    const colour = stops ? `var(--${packet.class})` : reason === "Duplicate" ? "var(--muted)" : "var(--ink)";
+    el(map, "text", { x, y: y + 27, "text-anchor": "middle", class: "why", style: `fill:${colour}` }, text);
+  }
+}
+
+// Every repeater that heard a wave and whether it passed it on, with when it heard it.
+function tally(run) {
+  const waves = new Map();
+  for (const packet of run.packets) {
+    if (packet.wave < 0) continue;
+    const wave = waves.get(packet.wave) ?? { class: packet.class, start: packet.start, heard: new Map(), repeated: new Set() };
+    waves.set(packet.wave, wave);
+    if (packet.from < scene.phone) wave.repeated.add(packet.from);
+    for (const [node, outcome] of packet.outcomes)
+      if (node < scene.phone && outcome === "Received" && !wave.heard.has(node)) wave.heard.set(node, packet.end);
+  }
+  return [...waves.values()];
+}
+function score({ score, run, waves }) {
+  let delivered = 0, sent = 0, through = 0, stopped = 0;
+  for (const wave of waves) {
+    if (wave.start > now) continue;
+    const heard = [...wave.heard].filter(([, end]) => end <= now).map(([node]) => node);
+    if (wave.class === "Honest") { sent += scene.phone; delivered += heard.length; continue; }
+    stopped += heard.filter(node => !wave.repeated.has(node)).length;
+  }
+  for (const packet of run.packets)
+    if (packet.class !== "Honest" && packet.from < scene.phone && packet.start <= now) through++;
+  const parts = [["Real messages delivered", sent ? `${delivered} of ${sent}` : "–"],
+    [`Average of ${run.runs} runs`, run.average.toFixed(0) + "%"]];
+  if (scene.runs.some(r => r.packets.some(p => p.class !== "Honest")))
+    parts.push(["Spam repeated", through], ["Spam stopped", stopped]);
+  score.replaceChildren(...parts.map(([name, value]) => {
+    const span = document.createElement("span");
+    span.append(name + " ", Object.assign(document.createElement("b"), { textContent: value }));
+    return span;
+  }));
 }
 
 const LEFT = 62, ROW = 24;
@@ -170,10 +242,11 @@ function drawLanes(panel) {
     const x = laneX(lanes, packet.start), y = packet.from * ROW + 6, width = Math.max(4, laneX(lanes, packet.end) - x);
     const lost = packet.outcomes.filter(o => o[1] !== "Received").length;
     const text = `${title(packet)}\n${label(packet.from)} at ${seconds(packet.start)}, ${packet.end - packet.start} ms on air`
-      + Object.keys(WORD).map(o => names(packet, o) && `\n${ICON[o]} ${WORD[o]}: ${names(packet, o)}`).join("");
+      + Object.keys(WORD).map(o => names(packet, o) && `\n${ICON[o]} ${WORD[o]}: ${names(packet, o)}`).join("")
+      + (quiet(packet) && `\nNot passed on: ${quiet(packet)}`);
     const group = el(lanes, "g", { class: "packet", tabindex: 0, role: "button", "aria-label": text });
     el(group, "rect", { x: x - 6, y: y - 3, width: width + 12, height: ROW, fill: "transparent", style: "stroke:none" });
-    el(group, "rect", { x, y, width, height: ROW - 8, rx: 4, fill: "var(--send)" });
+    el(group, "rect", { x, y, width, height: ROW - 8, rx: 4, fill: `var(--${packet.class})` });
     if (lost) badge(group, x + width + 9, y + (ROW - 8) / 2, packet.outcomes.some(o => o[1] === "Collision") ? "Collision" : "Sending", 7);
     const show = () => {
       const tip = $("tip"), box = group.getBoundingClientRect();
@@ -197,6 +270,7 @@ function draw() {
     panel.head.setAttribute("x1", laneX(panel.lanes, now));
     panel.head.setAttribute("x2", laneX(panel.lanes, now));
     drawMap(panel);
+    score(panel);
   }
 }
 function seek(ms) { now = Math.max(0, Math.min(length, ms)); draw(); }
@@ -226,10 +300,10 @@ function load(index) {
     part.querySelector("h2").textContent = run.firmware;
     map.setAttribute("aria-label", `Map of the nodes, ${run.firmware}`);
     part.querySelector("tbody").append(...run.packets.map(packet => row(
-      [seconds(packet.start), label(packet.from), title(packet), ...Object.keys(WORD).map(o => names(packet, o) || "–")])));
+      [seconds(packet.start), label(packet.from), title(packet), ...Object.keys(WORD).map(o => names(packet, o) || "–"), quiet(packet) || "–"])));
     lanes.onclick = event => seek((event.clientX - lanes.getBoundingClientRect().left - LEFT) / (lanes.clientWidth - LEFT - 12) * length);
     $("runs").append(part);
-    return { run, map, lanes };
+    return { run, map, lanes, score: part.querySelector(".score"), waves: tally(run) };
   });
   $("differences").hidden = scene.runs.length < 2 || !scene.runs[0].metrics.length;
   $("differences").querySelector("thead").replaceChildren(row(["", ...METRICS], "th"));
@@ -248,11 +322,30 @@ function row(texts, tag = "td") {
   return row;
 }
 
-scenes.forEach((s, index) => $("scene").add(new Option(s.name, index)));
-$("scene").onchange = event => { setPlaying(false); load(event.target.value); };
-$("play").onclick = () => setPlaying(!playing);
-$("time").oninput = event => seek(Number(event.target.value));
-addEventListener("resize", () => { panels.forEach(drawLanes); draw(); });
-load(0);
+async function start() {
+  if (!scenes.length) try {
+    const data = await (await fetch("mesh-runs.json")).json();
+    scenes.push(...data.scenes);
+    METRICS.push(...data.metrics);
+  } catch (error) {
+    $("note").textContent = "The recorded runs could not be loaded: " + error.message;
+    return;
+  }
+  scenes.forEach((s, index) => $("scene").add(new Option(s.name, index)));
+  // A scene can be linked to by name; the first attack that a protection stops is the default.
+  const named = decodeURIComponent(location.hash.slice(1));
+  const index = Math.max(0, scenes.findIndex(s => s.name === named), named ? -1 : scenes.findIndex(s => s.protection));
+  $("scene").value = index;
+  $("scene").onchange = event => {
+    setPlaying(false);
+    load(event.target.value);
+    history.replaceState(null, "", "#" + encodeURIComponent(scene.name));
+  };
+  $("play").onclick = () => setPlaying(!playing);
+  $("time").oninput = event => seek(Number(event.target.value));
+  addEventListener("resize", () => { panels.forEach(drawLanes); draw(); });
+  load(index);
+}
+start();
 </script>
 </html>

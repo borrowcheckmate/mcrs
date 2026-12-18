@@ -68,6 +68,28 @@ A phone sends messages into the village, with both firmwares on the Dutch setup.
 transmitter at the other end spams. The numbers are the share of real messages that reached
 the repeaters.
 
+### What the attacks are
+
+The second transmitter, the attacker, keeps to the duty cycle like a real radio. What it sends:
+
+- **Junk on an unknown channel:** group messages on a channel that no repeater has the key
+  for. A repeater can't tell them from messages on a private channel, so both firmwares have
+  to repeat them.
+- **Junk on the Public channel:** made-up contents sealed with the key of the Public channel,
+  which everyone has. MCRS opens them and drops what isn't text; the official firmware repeats them.
+- **Replayed messages:** real messages from earlier, sent again unchanged. A repeater can only
+  tell by remembering them.
+- **Adverts of one node:** ever newer adverts of one made-up node, each validly signed. A
+  repeater can only limit how many of one node it passes on.
+- **Adverts of new nodes:** adverts of ever new made-up nodes.
+- **Flooded direct-message spam:** direct messages between made-up nodes, flooded as to a
+  contact without a route. A repeater can't read them, so it can only limit their rate.
+- **Messages in another region:** group messages with the transport code of `eu` instead of `nl`.
+
+The [playback page](https://borrowcheckmate.github.io/mcrs/tools/mesh-viewer.html) shows the
+first four: 24 packets in 36 seconds, 40 a minute, while the phone sends 3 real messages. Each
+firmware shows its typical run out of 100, the one nearest the median of real messages delivered.
+
 Here links differ in strength, as in a real mesh where the far repeaters are near the edge
 of range. Each link has an average signal-to-noise ratio that falls with distance, and each
 packet fades by a random amount for each receiver, the same for both firmwares. A packet is

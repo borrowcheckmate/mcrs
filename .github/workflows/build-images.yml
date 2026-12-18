@@ -17,7 +17,7 @@ on:
   push:
     branches: [develop]
     # The commit of the performance chart changes no firmware.
-    paths-ignore: ["docs/src/performance.*"]
+    paths-ignore: ["docs/src/performance.*", "tools/mesh-runs.json"]
     tags: ["v[0-9]*"]
   workflow_dispatch:
     inputs:

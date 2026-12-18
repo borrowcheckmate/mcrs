@@ -154,7 +154,7 @@ pub fn public_text(timestamp: u32, text: &str) -> Vec<u8> {
 }
 
 /// Made-up contents on the Public channel, as long as `message`.
-fn public_junk(id: u32) -> Vec<u8> {
+pub fn public_junk(id: u32) -> Vec<u8> {
     let mut random = Random(u64::from(id).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let plaintext: Vec<u8> = (0..32).map(|_| random.below(256) as u8).collect();
     public_message(&plaintext)

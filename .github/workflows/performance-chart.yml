@@ -49,6 +49,9 @@ jobs:
       - name: Measure
         run: tools/compare-official.sh chart
 
+      - name: Record the runs that the website plays
+        run: tools/compare-official.sh play
+
       - name: Upload the chart and its table
         uses: actions/upload-artifact@v7
         with:
@@ -56,6 +59,7 @@ jobs:
           path: |
             docs/src/performance.svg
             docs/src/performance.md
+            tools/mesh-runs.json
           if-no-files-found: error
 
   # Apart from measuring, so that the job that may write runs no project code.
@@ -84,8 +88,9 @@ jobs:
             echo "::notice::develop moved on, so the run of the newer push measures"
             exit 0
           fi
-          cp "$RUNNER_TEMP/chart/performance.svg" "$RUNNER_TEMP/chart/performance.md" docs/src/
-          git add docs/src/performance.svg docs/src/performance.md
+          cp "$RUNNER_TEMP/chart/docs/src/performance.svg" "$RUNNER_TEMP/chart/docs/src/performance.md" docs/src/
+          cp "$RUNNER_TEMP/chart/tools/mesh-runs.json" tools/
+          git add docs/src/performance.svg docs/src/performance.md tools/mesh-runs.json
           if git diff --cached --quiet; then
             echo "The chart is up to date."
             exit 0

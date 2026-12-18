@@ -43,7 +43,7 @@ Building firmware also needs:
 cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
 ```
 
-`tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. Every pull request that touches the Rust tests links that page in a comment; the results below it appear only when the firmware, protocol or simulator changed.
+`tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. It also writes `tools/mesh-runs.json`, which the same page plays on the website; the workflow that updates the performance chart commits it, so don't commit it by hand. Every pull request that touches the Rust tests links that page in a comment; the results below it appear only when the firmware, protocol or simulator changed.
 
 To see what a change does to the mesh, compare your working tree with `develop` or another commit:
 
