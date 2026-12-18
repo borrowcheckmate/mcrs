@@ -32,7 +32,6 @@ const REQ_TYPE_GET_TELEMETRY_DATA: u8 = 0x03;
 const REQ_TYPE_GET_NEIGHBOURS: u8 = 0x06;
 const REQ_TYPE_GET_OWNER_INFO: u8 = 0x07;
 const REPEATER_STATS_LEN: usize = 56;
-const FIRMWARE_VERSION: &str = concat!("MCRS ", env!("MESHCORE_FIRMWARE_VERSION"));
 
 pub struct Cli {
     line: [u8; LINE_BUFFER_LEN],
@@ -607,7 +606,12 @@ async fn handle_binary_request<P: Platform, S: Storage>(
         REQ_TYPE_GET_OWNER_INFO => Some(
             context
                 .with_config(|config| {
-                    owner_info_response(request.timestamp, config.node_name(), config.owner_info())
+                    owner_info_response(
+                        request.timestamp,
+                        super::ident::version(config.official_ident()),
+                        config.node_name(),
+                        config.owner_info(),
+                    )
                 })
                 .await,
         ),
@@ -698,10 +702,15 @@ fn anonymous_basic_response(
     response.encode()
 }
 
-fn owner_info_response(request_timestamp: u32, node_name: &str, owner_info: &str) -> Vec<u8> {
+fn owner_info_response(
+    request_timestamp: u32,
+    version: &str,
+    node_name: &str,
+    owner_info: &str,
+) -> Vec<u8> {
     let mut response = Vec::new();
     response.extend_from_slice(&request_timestamp.to_le_bytes());
-    response.extend_from_slice(FIRMWARE_VERSION.as_bytes());
+    response.extend_from_slice(version.as_bytes());
     response.push(b'\n');
     response.extend_from_slice(node_name.as_bytes());
     response.push(b'\n');
@@ -1136,7 +1145,12 @@ async fn handle_command<P: Platform, S: Storage>(
             )
         }
         "board" => String::from(context.platform.model()),
-        "ver" | "version" => String::from(FIRMWARE_VERSION),
+        "ver" | "version" => {
+            let local = request.origin != CliOrigin::Remote;
+            context
+                .with_config(|config| super::ident::ver(config.official_ident(), local))
+                .await
+        }
         _ => String::from("CLI: unknown command; use help"),
     };
 
@@ -1338,6 +1352,11 @@ async fn handle_get_command<P: Platform, S: Storage>(
         "tier" => {
             context
                 .with_config(|config| format!("> {}", config.tier()))
+                .await
+        }
+        "firmware.ident" => {
+            context
+                .with_config(|config| format!("> {}", super::ident::text(config.official_ident())))
                 .await
         }
         "dc.gate" => {
@@ -1865,6 +1884,22 @@ async fn handle_set_command<P: Platform, S: Storage>(
         };
         return match context.update_config(|config| config.set_tier(tier)).await {
             Ok(()) => format!("OK - tier now: {}", tier),
+            Err(error) => format!("Error: {}", error),
+        };
+    }
+
+    if let Some(value) = config.strip_prefix("firmware.ident ").map(str::trim) {
+        let Some(official) = super::ident::parse(value) else {
+            return String::from("Error, expected official or mcrs");
+        };
+        return match context
+            .update_config(|config| {
+                config.set_official_ident(official);
+                Ok(())
+            })
+            .await
+        {
+            Ok(()) => String::from("OK"),
             Err(error) => format!("Error: {}", error),
         };
     }
@@ -2831,6 +2866,41 @@ mod tests {
     }
 
     #[test]
+    fn firmware_ident_hides_the_fork_over_the_radio_only() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let ask = |command, request| ready(super::handle_command(command, &context, request));
+        let remote = super::CliRequest::remote(super::CliPrivilege::PasswordedRemote, 0);
+        let mcrs = concat!("MCRS ", env!("MESHCORE_FIRMWARE_VERSION"));
+        let official = "v1.19.0-a292187 (Build: 03-Dec-2026)";
+        assert_eq!(
+            ask("get firmware.ident", super::CliRequest::serial())
+                .unwrap()
+                .text,
+            "> official"
+        );
+        assert_eq!(ask("ver", remote).unwrap().text, official);
+        for local in [super::CliRequest::serial(), super::CliRequest::tcp()] {
+            assert_eq!(
+                ask("ver", local).unwrap().text,
+                alloc::format!("{official} ({mcrs} underneath)")
+            );
+        }
+        assert_eq!(
+            ask("set firmware.ident MCRS", super::CliRequest::serial())
+                .unwrap()
+                .text,
+            "Error, expected official or mcrs"
+        );
+        ask("set firmware.ident mcrs", super::CliRequest::serial()).unwrap();
+        assert_eq!(ask("get firmware.ident", remote).unwrap().text, "> mcrs");
+        for request in [super::CliRequest::serial(), remote] {
+            assert_eq!(ask("version", request).unwrap().text, mcrs);
+        }
+    }
+
+    #[test]
     fn ota_start_usb_on_a_board_without_it_is_an_error() {
         use super::super::crypto::tests::{TestPlatform, ready};
         let config = super::super::config::AppConfig::generated_defaults([1; 32]);
@@ -3135,11 +3205,12 @@ mod tests {
     #[test]
     fn owner_info_responses_match_meshcore() {
         for owner in ["", "Alice\nalice@example.org"] {
-            let authenticated = super::owner_info_response(0x12345678, "Repeater", owner);
+            let authenticated =
+                super::owner_info_response(0x12345678, "v1.19.0-a292187", "Repeater", owner);
             assert_eq!(&authenticated[..4], &0x12345678u32.to_le_bytes());
             assert_eq!(
                 &authenticated[4..],
-                alloc::format!("{}\nRepeater\n{}", super::FIRMWARE_VERSION, owner).as_bytes()
+                alloc::format!("v1.19.0-a292187\nRepeater\n{}", owner).as_bytes()
             );
             let anonymous = super::anonymous_owner_response(0x12345678, "Repeater", owner, 5);
             assert_eq!(&anonymous[..4], &0x12345678u32.to_le_bytes());

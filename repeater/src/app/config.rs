@@ -78,6 +78,7 @@ pub struct AppConfig {
     channel_filter: ChannelFilter,
     direct_rate: DirectLimit,
     dc_gate: GateSettings,
+    official_ident: bool,
     path_hash_mode: u8,
     tier: u8,
     duty_cycle_percent: u8,
@@ -415,6 +416,7 @@ impl AppConfig {
             channel_filter: stored.channel_filter,
             direct_rate: stored.direct_rate,
             dc_gate: stored.dc_gate,
+            official_ident: stored.official_ident,
             path_hash_mode: stored.path_hash_mode,
             tier: stored.tier,
             duty_cycle_percent: stored.duty_cycle_percent,
@@ -675,6 +677,7 @@ impl AppConfig {
             "dc.gate" => self.dc_gate.on = defaults.dc_gate.on,
             "dc.gate.thresh" => self.dc_gate.threshold = defaults.dc_gate.threshold,
             "dc.gate.hyst" => self.dc_gate.hysteresis = defaults.dc_gate.hysteresis,
+            "firmware.ident" => self.official_ident = defaults.official_ident,
             "path.hash.mode" => self.path_hash_mode = defaults.path_hash_mode,
             "tier" => self.tier = defaults.tier,
             _ => return Err(ConfigError::UnknownSetting),
@@ -784,6 +787,15 @@ impl AppConfig {
         }
         self.tier = tier;
         Ok(())
+    }
+
+    /// `firmware.ident`: whether others see the official firmware's name.
+    pub fn official_ident(&self) -> bool {
+        self.official_ident
+    }
+
+    pub fn set_official_ident(&mut self, official: bool) {
+        self.official_ident = official;
     }
 
     pub fn multi_acks(&self) -> bool {
@@ -1137,6 +1149,7 @@ struct StoredAppConfig {
     channel_filter: ChannelFilter,
     direct_rate: DirectLimit,
     dc_gate: GateSettings,
+    official_ident: bool,
     path_hash_mode: u8,
     duty_cycle_percent: u8,
     #[cfg(feature = "mqtt")]
@@ -1200,6 +1213,7 @@ impl StoredAppConfig {
             channel_filter: ChannelFilter::new(false, 0),
             direct_rate: DirectLimit::Auto,
             dc_gate: GateSettings::default(),
+            official_ident: true,
             path_hash_mode: 0,
             duty_cycle_percent: 0,
             #[cfg(feature = "mqtt")]
@@ -1263,6 +1277,7 @@ impl StoredAppConfig {
             channel_filter: config.channel_filter.clone(),
             direct_rate: config.direct_rate,
             dc_gate: config.dc_gate,
+            official_ident: config.official_ident,
             path_hash_mode: config.path_hash_mode,
             duty_cycle_percent: config.duty_cycle_percent,
             #[cfg(feature = "mqtt")]
@@ -1481,6 +1496,7 @@ fn decode_config_layer(
             "dc.gate" => config.dc_gate.on = parse_on_off(&value)?,
             "dc.gate.thresh" => config.dc_gate.threshold = GateSettings::parse_threshold(&value)?,
             "dc.gate.hyst" => config.dc_gate.hysteresis = GateSettings::parse_hysteresis(&value)?,
+            "firmware.ident" => config.official_ident = super::ident::parse(&value)?,
             "loop.detect" => {
                 config.loop_detection = LoopDetection::parse(&value)?;
             }
@@ -1797,6 +1813,13 @@ fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> 
     if gate.hysteresis != default_gate.hysteresis {
         let _ = writeln!(&mut out, "dc.gate.hyst={}", gate.hysteresis);
     }
+    if config.official_ident != defaults.official_ident {
+        let _ = writeln!(
+            &mut out,
+            "firmware.ident={}",
+            super::ident::text(config.official_ident)
+        );
+    }
     if config.loop_detection != defaults.loop_detection {
         let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     }
@@ -1972,6 +1995,11 @@ fn encode_full_config_text_redacted(config: &StoredAppConfig, redact_secrets: bo
     let _ = writeln!(&mut out, "dc.gate={}", on_off(config.dc_gate.on));
     let _ = writeln!(&mut out, "dc.gate.thresh={}", config.dc_gate.threshold);
     let _ = writeln!(&mut out, "dc.gate.hyst={}", config.dc_gate.hysteresis);
+    let _ = writeln!(
+        &mut out,
+        "firmware.ident={}",
+        super::ident::text(config.official_ident)
+    );
     let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     #[cfg(feature = "mqtt")]
     for (index, mqtt) in config.mqtt.iter().enumerate() {
@@ -3333,6 +3361,25 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn firmware_ident_defaults_persist_and_reset() {
+        let mut config = AppConfig::generated_defaults([7; 32]);
+        assert!(config.official_ident());
+        assert!(defaults().official_ident);
+        config.set_official_ident(false);
+        let encoded = encode_config_text(&StoredAppConfig::from_app_config(&config));
+        assert!(
+            core::str::from_utf8(&encoded)
+                .unwrap()
+                .contains("firmware.ident=mcrs\n")
+        );
+        let decoded = decode_config_text(&encoded, &defaults()).unwrap();
+        assert!(!AppConfig::from_stored(decoded, "storage").official_ident());
+        config.unset("firmware.ident").unwrap();
+        assert!(config.official_ident());
+        assert!(decode_config_text(b"version=1\nfirmware.ident=MCRS\n", &defaults()).is_none());
     }
 
     #[test]

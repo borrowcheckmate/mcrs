@@ -51,6 +51,7 @@ Other modules in `app/`:
 | `radio_recovery.rs` | A failed radio start is retried after 1, 2, 4 … seconds, then once a minute; three receive errors in a row reset the chip. After ten failed starts or thirty errors in a row the radio stops reporting progress, so the watchdog reboots the board |
 | `busy.rs` | Whether the repeater is busy, for `dc.gate` and `filter rate 02 auto` |
 | `ota_page.rs` | Who may use the update page a board serves over Wi-Fi: the `Origin` and `Host` decision, without allocation |
+| `ident.rs` | The name and version others see: the official firmware's or MCRS, as `firmware.ident` sets it |
 | `mqtt.rs`, `mqtt/` | Packet reporting, with the `mqtt` feature |
 
 ### A packet's way through
