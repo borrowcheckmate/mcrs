@@ -8,4 +8,7 @@
 | Replayed messages, 25 a minute, next to 5 real ones | 60.5% | 98.9% |
 | Many replayed messages, 100 a minute, next to 5 real ones | 48.2% | 91.6% |
 | Adverts of one node, 25 a minute, next to 5 real ones | 83.5% | 98.3% |
-| Junk messages, 25 a minute, next to 5 real ones | 59.0% | 58.3% |
+| Junk on the Public channel, 25 a minute, next to 5 real ones | 59.0% | 98.9% |
+| Flooded direct-message spam, 25 a minute, next to 2 real ones | 59.5% | 87.9% |
+| Junk on an unknown channel, 25 a minute, next to 5 real ones | 59.0% | 58.3% |
+| Messages in another region, 25 a minute, next to 5 real ones | 59.0% | 57.9% |

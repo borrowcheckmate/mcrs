@@ -73,6 +73,8 @@ The cases of the chart in the README are measured again after every change:
 
 "From several places": the messages come from four places in the village instead of one phone.
 "Half official": in the MCRS column, half of the repeaters run the official firmware.
+"Flooded direct-message spam": the real messages are direct messages, flooded as to a contact
+without a route. "Junk on an unknown channel": the repeaters can't read it, as on a private channel.
 The official numbers are averages of 5 runs, those of MCRS of 20.
 
 More cases, updated by hand, so they can be older than the table above:
