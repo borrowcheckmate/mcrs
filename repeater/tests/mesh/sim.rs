@@ -10,7 +10,7 @@ use mcrs_repeater::{
 };
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     future::{Future, poll_fn},
     pin::Pin,
     rc::Rc,
@@ -22,6 +22,7 @@ use std::{
 };
 
 mod firmware;
+pub mod link;
 #[cfg(official)]
 #[path = "official/node.rs"]
 pub mod official;
@@ -42,6 +43,8 @@ pub struct Transmission {
     pub start: u64,
     pub end: u64,
     pub bytes: Vec<u8>,
+    /// Symbols of preamble.
+    pub preamble: u16,
 }
 
 impl Transmission {
@@ -55,6 +58,8 @@ pub enum Outcome {
     Received,
     Collision,
     Sending,
+    /// Too weak to decode, on a link with an SNR.
+    Faded,
 }
 
 /// The clock and the radio channel that all nodes share.
@@ -64,6 +69,10 @@ pub struct World {
     deadlines: RefCell<BTreeSet<u64>>,
     /// Pairs of nodes that hear each other.
     links: RefCell<BTreeSet<(usize, usize)>>,
+    /// The average SNR of links that can fade. The others always decode.
+    snr: RefCell<BTreeMap<(usize, usize), f64>>,
+    /// Picks the fading.
+    seed: Cell<u32>,
     pub sent: RefCell<Vec<Transmission>>,
     /// The longest airtime so far.
     longest_ms: Cell<u64>,
@@ -90,7 +99,18 @@ impl World {
         sent.partition_point(|packet| packet.start + self.longest_ms.get() < time)
     }
 
+    /// A transmission with the 32 symbols of preamble that MeshCore sends.
     pub fn transmit(&self, from: usize, bytes: &[u8], airtime_ms: u32) -> u64 {
+        self.transmit_with_preamble(from, bytes, airtime_ms, 32)
+    }
+
+    pub fn transmit_with_preamble(
+        &self,
+        from: usize,
+        bytes: &[u8],
+        airtime_ms: u32,
+        preamble: u16,
+    ) -> u64 {
         let start = self.now.get();
         let end = start + u64::from(airtime_ms);
         self.deadlines.borrow_mut().insert(end);
@@ -101,6 +121,7 @@ impl World {
             start,
             end,
             bytes: bytes.to_vec(),
+            preamble,
         });
         end
     }
@@ -113,7 +134,7 @@ impl World {
 
     /// What became of a transmission at `node`, or `None` if it's out of range.
     /// A packet is lost if `node` was transmitting, or if anything else was
-    /// audible on the channel at the same time.
+    /// audible on the channel at the same time, or if it faded.
     pub fn outcome(&self, node: usize, index: usize) -> Option<Outcome> {
         let sent = self.sent.borrow();
         let packet = &sent[index];
@@ -133,6 +154,13 @@ impl World {
             if self.hears(node, other.from) {
                 outcome = Outcome::Collision;
             }
+        }
+        let pair = (node.min(packet.from), node.max(packet.from));
+        if outcome == Outcome::Received
+            && let Some(&snr) = self.snr.borrow().get(&pair)
+            && !link::decodes(snr, packet.preamble, self.seed.get(), node, index)
+        {
+            outcome = Outcome::Faded;
         }
         Some(outcome)
     }
@@ -277,7 +305,9 @@ impl Radio for SimRadio {
         let airtime_ms = self
             .config()
             .airtime_with_preamble_ms(payload.len(), preamble);
-        let end = self.world.transmit(self.node, payload, airtime_ms);
+        let end = self
+            .world
+            .transmit_with_preamble(self.node, payload, airtime_ms, preamble);
         self.world.sleep_until(end).await;
         Ok(())
     }
@@ -404,12 +434,27 @@ impl Mesh {
 
     /// The same, with a choice of firmware for each node.
     pub fn running(firmware: &[Firmware], links: &[(usize, usize)], seed: u32) -> Self {
+        Self::fading(firmware, links, &[], seed)
+    }
+
+    /// The same, where the links in `snr` fade: see `link`.
+    pub fn fading(
+        firmware: &[Firmware],
+        links: &[(usize, usize)],
+        snr: &[((usize, usize), f64)],
+        seed: u32,
+    ) -> Self {
         let repeaters = firmware.len();
         let world = Rc::new(World::default());
         world
             .links
             .borrow_mut()
             .extend(links.iter().map(|&(a, b)| (a.min(b), a.max(b))));
+        world
+            .snr
+            .borrow_mut()
+            .extend(snr.iter().map(|&((a, b), snr)| ((a.min(b), a.max(b)), snr)));
+        world.seed.set(seed);
         let consoles: Vec<_> = (0..repeaters).map(|_| SimConsole::default()).collect();
         let nodes = consoles
             .iter()

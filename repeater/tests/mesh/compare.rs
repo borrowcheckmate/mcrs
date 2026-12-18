@@ -52,7 +52,7 @@ fn measure(scene: &Scene, firmware: &[Firmware], seed: u32) -> [f64; 4] {
         for node in 0..=transmitter {
             match mesh.world.outcome(node, index) {
                 Some(Outcome::Received) => {}
-                Some(Outcome::Collision | Outcome::Sending) => {
+                Some(Outcome::Collision | Outcome::Sending | Outcome::Faded) => {
                     collisions += 1;
                     continue;
                 }

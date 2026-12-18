@@ -2,7 +2,7 @@
 use crate::{
     compare::{METRICS, averages},
     hops, load,
-    sim::{Firmware, Mesh},
+    sim::{Firmware, Mesh, link},
 };
 use mcrs_protocol::Packet;
 use mcrs_repeater::app::discovery::discover_neighbours_request;
@@ -54,6 +54,24 @@ impl Scene {
                 let ((ax, ay), (bx, by)) = (radios[a], radios[b]);
                 if (ax - bx).hypot(ay - by) < self.range {
                     links.push((a, b));
+                }
+            }
+        }
+        links
+    }
+
+    /// Every link with `extra` radios as in `links_with`, with its average SNR.
+    /// Those that `links_with` leaves out are weak.
+    pub fn fading_links_with(&self, extra: &[(f64, f64)]) -> Vec<((usize, usize), f64)> {
+        let mut radios = self.radios();
+        radios.extend_from_slice(extra);
+        let mut links = Vec::new();
+        for b in 0..radios.len() {
+            for a in 0..b {
+                let ((ax, ay), (bx, by)) = (radios[a], radios[b]);
+                let distance = (ax - bx).hypot(ay - by);
+                if distance < link::EDGE * self.range {
+                    links.push(((a, b), link::snr_db(distance, self.range)));
                 }
             }
         }
