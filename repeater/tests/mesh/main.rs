@@ -392,3 +392,56 @@ fn a_zero_hop_advert_doesnt_block_the_flood_of_the_same_second() {
     mesh.run_ms(60_000);
     assert_eq!(repeated_adverts(&mesh, 0), [100]);
 }
+
+#[test]
+fn malformed_and_old_public_messages_are_not_repeated() {
+    let mut mesh = Mesh::running(&[Firmware::OursDutch; 3], &[(3, 0), (0, 1), (1, 2)], 1);
+    let now = 1_790_000_000;
+    mesh.world.clock_offset_s.set(now);
+    mesh.ask(0, "filter age 60");
+    let mut bad_mac = load::public_text(now, "alice: hi");
+    let last = bad_mac.len() - 1;
+    bad_mac[last] ^= 1;
+    let messages = [
+        (load::public_text(now, "alice: hello"), true),
+        (load::public_text(now, "alice: \u{1f44b}"), true),
+        (load::public_text(now, "alice: \u{fffd}\0\u{ff}"), true),
+        (load::public_message(b"\x01\0\0\0\0alice: \xff\xfe"), false),
+        (load::public_text(now - 7200, "alice: late"), false),
+        // A private channel that shares Public's hash byte, as far as anyone can tell.
+        (bad_mac, true),
+        (group_text(9), true),
+    ];
+    for (bytes, _) in &messages {
+        // Twice, as a neighbour's copy would arrive.
+        for _ in 0..2 {
+            mesh.inject(&in_region(bytes, "nl"));
+            mesh.run_ms(5_000);
+        }
+    }
+    let payloads = |packets: Vec<Packet>| -> Vec<Vec<u8>> {
+        packets
+            .into_iter()
+            .filter(|packet| packet.payload.kind() == mcrs_protocol::PayloadKind::GroupText)
+            .map(|packet| packet.payload.encode().unwrap())
+            .collect()
+    };
+    let expected: Vec<Vec<u8>> = messages
+        .iter()
+        .filter(|(_, repeated)| *repeated)
+        .map(|(bytes, _)| Packet::decode(bytes).unwrap().payload.encode().unwrap())
+        .collect();
+    for node in 0..3 {
+        assert_eq!(payloads(mesh.sent_by(node)), expected, "node {node}");
+    }
+    let stats = mesh.ask(0, "stats-filter");
+    assert!(stats.contains(r#"{"malformed":1,"age":1}"#), "{stats}");
+    // Without a set clock, the age of a message can't be told.
+    mesh.world.clock_offset_s.set(0);
+    mesh.inject(&in_region(
+        &load::public_text(now - 7200, "alice: later"),
+        "nl",
+    ));
+    mesh.run_ms(5_000);
+    assert_eq!(payloads(mesh.sent_by(2)).len(), expected.len() + 1);
+}

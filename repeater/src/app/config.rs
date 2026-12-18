@@ -1,5 +1,6 @@
 use super::{
     LoopDetection,
+    channel_filter::{ChannelFilter, MAX_AGE_MINUTES},
     identity::{self, Identity, PrivateKey},
     official::OfficialFiles,
     regions::{RegionError, RegionMap},
@@ -72,6 +73,7 @@ pub struct AppConfig {
     loop_detection: LoopDetection,
     multi_acks: bool,
     advert_limit_drops: bool,
+    channel_filter: ChannelFilter,
     path_hash_mode: u8,
     tier: u8,
     duty_cycle_percent: u8,
@@ -406,6 +408,7 @@ impl AppConfig {
             loop_detection: stored.loop_detection,
             multi_acks: stored.multi_acks,
             advert_limit_drops: stored.advert_limit_drops,
+            channel_filter: stored.channel_filter,
             path_hash_mode: stored.path_hash_mode,
             tier: stored.tier,
             duty_cycle_percent: stored.duty_cycle_percent,
@@ -655,6 +658,13 @@ impl AppConfig {
             "loop.detect" => self.loop_detection = defaults.loop_detection,
             "multi.acks" => self.multi_acks = defaults.multi_acks,
             "advert.limit" => self.advert_limit_drops = defaults.advert_limit_drops,
+            "filter.malformed" => self.channel_filter.malformed = defaults.channel_filter.malformed,
+            "filter.age" => self.channel_filter.age_minutes = defaults.channel_filter.age_minutes,
+            "filter.watch" => {
+                let list = defaults.channel_filter.watch_list();
+                // Valid, as it was stored.
+                let _ = self.channel_filter.set_watch_list(&list);
+            }
             "path.hash.mode" => self.path_hash_mode = defaults.path_hash_mode,
             "tier" => self.tier = defaults.tier,
             _ => return Err(ConfigError::UnknownSetting),
@@ -781,6 +791,15 @@ impl AppConfig {
 
     pub fn set_advert_limit_drops(&mut self, drops: bool) {
         self.advert_limit_drops = drops;
+    }
+
+    /// The check of group texts on channels whose key is public.
+    pub fn channel_filter(&self) -> &ChannelFilter {
+        &self.channel_filter
+    }
+
+    pub fn channel_filter_mut(&mut self) -> &mut ChannelFilter {
+        &mut self.channel_filter
     }
 
     pub fn loop_detection(&self) -> LoopDetection {
@@ -1087,6 +1106,7 @@ struct StoredAppConfig {
     loop_detection: LoopDetection,
     multi_acks: bool,
     advert_limit_drops: bool,
+    channel_filter: ChannelFilter,
     path_hash_mode: u8,
     duty_cycle_percent: u8,
     #[cfg(feature = "mqtt")]
@@ -1147,6 +1167,7 @@ impl StoredAppConfig {
             loop_detection: LoopDetection::default(),
             multi_acks: false,
             advert_limit_drops: true,
+            channel_filter: ChannelFilter::new(false, 0),
             path_hash_mode: 0,
             duty_cycle_percent: 0,
             #[cfg(feature = "mqtt")]
@@ -1207,6 +1228,7 @@ impl StoredAppConfig {
             loop_detection: config.loop_detection,
             multi_acks: config.multi_acks,
             advert_limit_drops: config.advert_limit_drops,
+            channel_filter: config.channel_filter.clone(),
             path_hash_mode: config.path_hash_mode,
             duty_cycle_percent: config.duty_cycle_percent,
             #[cfg(feature = "mqtt")]
@@ -1418,6 +1440,9 @@ fn decode_config_layer(
             "advert.limit" => {
                 config.advert_limit_drops = parse_advert_limit(&value)?;
             }
+            "filter.malformed" => config.channel_filter.malformed = parse_on_off(&value)?,
+            "filter.age" => config.channel_filter.age_minutes = parse_filter_age(&value)?,
+            "filter.watch" => config.channel_filter.set_watch_list(&value).ok()?,
             "loop.detect" => {
                 config.loop_detection = LoopDetection::parse(&value)?;
             }
@@ -1707,6 +1732,20 @@ fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> 
             advert_limit_text(config.advert_limit_drops)
         );
     }
+    let (filter, default_filter) = (&config.channel_filter, &defaults.channel_filter);
+    if filter.malformed != default_filter.malformed {
+        let _ = writeln!(&mut out, "filter.malformed={}", on_off(filter.malformed));
+    }
+    if filter.age_minutes != default_filter.age_minutes {
+        let _ = writeln!(
+            &mut out,
+            "filter.age={}",
+            filter_age_text(filter.age_minutes)
+        );
+    }
+    if filter.watch_list() != default_filter.watch_list() {
+        let _ = writeln!(&mut out, "filter.watch={}", filter.watch_list());
+    }
     if config.loop_detection != defaults.loop_detection {
         let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     }
@@ -1870,6 +1909,14 @@ fn encode_full_config_text_redacted(config: &StoredAppConfig, redact_secrets: bo
         "advert.limit={}",
         advert_limit_text(config.advert_limit_drops)
     );
+    let filter = &config.channel_filter;
+    let _ = writeln!(&mut out, "filter.malformed={}", on_off(filter.malformed));
+    let _ = writeln!(
+        &mut out,
+        "filter.age={}",
+        filter_age_text(filter.age_minutes)
+    );
+    let _ = writeln!(&mut out, "filter.watch={}", filter.watch_list());
     let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     #[cfg(feature = "mqtt")]
     for (index, mqtt) in config.mqtt.iter().enumerate() {
@@ -2154,6 +2201,37 @@ pub fn parse_advert_limit(input: &str) -> Option<bool> {
 
 pub fn advert_limit_text(drops: bool) -> &'static str {
     if drops { "drop" } else { "count" }
+}
+
+pub fn parse_on_off(input: &str) -> Option<bool> {
+    match input {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+pub fn on_off(on: bool) -> &'static str {
+    if on { "on" } else { "off" }
+}
+
+/// Minutes from 1 to a week, or `off`.
+pub fn parse_filter_age(input: &str) -> Option<u16> {
+    if input == "off" {
+        return Some(0);
+    }
+    input
+        .parse::<u16>()
+        .ok()
+        .filter(|minutes| (1..=MAX_AGE_MINUTES).contains(minutes))
+}
+
+pub fn filter_age_text(minutes: u16) -> String {
+    if minutes == 0 {
+        String::from("off")
+    } else {
+        format!("{minutes}")
+    }
 }
 
 pub fn parse_path_hash_mode(input: &str) -> Option<u8> {
@@ -3253,6 +3331,37 @@ mod tests {
     }
 
     #[test]
+    fn channel_filter_persists_and_resets() {
+        let mut config = AppConfig::from_stored(defaults(), "test");
+        let filter = config.channel_filter_mut();
+        filter.malformed = !filter.malformed;
+        filter.age_minutes = 90;
+        filter.watch("#test").unwrap();
+        let saved = encode_config_text(&StoredAppConfig::from_app_config(&config));
+        let decoded = decode_config_text(&saved, &defaults()).unwrap();
+        assert_eq!(
+            AppConfig::from_stored(decoded, "storage").channel_filter(),
+            config.channel_filter()
+        );
+        for setting in ["filter.malformed", "filter.age", "filter.watch"] {
+            config.unset(setting).unwrap();
+        }
+        assert_eq!(config.channel_filter(), &defaults().channel_filter);
+        for bad in [
+            "filter.age=0",
+            "filter.age=10081",
+            "filter.malformed=1",
+            "filter.watch=test",
+        ] {
+            let text = format!("version=1\n{bad}\n");
+            assert!(
+                decode_config_text(text.as_bytes(), &defaults()).is_none(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
     fn loop_detection_defaults_round_trips_and_resets() {
         let mut config = AppConfig::generated_defaults([7; 32]);
         assert_eq!(config.loop_detection(), LoopDetection::Minimal);
@@ -3326,7 +3435,11 @@ mod tests {
         // 15 bytes are accepted, whatever characters they are.
         assert!(config.set_remote_cli_password(&"x".repeat(15)).is_ok());
         assert_eq!(config.remote_cli_password(), "x".repeat(15).as_str());
-        assert!(config.set_remote_cli_password(&("é".repeat(7) + "x")).is_ok());
+        assert!(
+            config
+                .set_remote_cli_password(&("é".repeat(7) + "x"))
+                .is_ok()
+        );
         assert_eq!(config.remote_cli_password().len(), 15);
         // 16 bytes are refused and change nothing; é counts as two bytes.
         for too_long in ["x".repeat(16), "é".repeat(8), "é".repeat(7) + "xy"] {

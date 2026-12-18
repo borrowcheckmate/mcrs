@@ -818,6 +818,11 @@ async fn handle_command<P: Platform, S: Storage>(
         return Some(command_response(request, output));
     }
 
+    if let Some(arguments) = command.strip_prefix("filter ") {
+        let output = handle_filter_command(arguments, context).await;
+        return Some(command_response(request, output));
+    }
+
     if command == "wifi status" {
         let output = if !request.privilege.is_privileged() {
             denied_text()
@@ -1118,6 +1123,13 @@ async fn handle_command<P: Platform, S: Storage>(
             format!(
                 "{{\"node_limit\":{},\"not_newer\":{},\"new_limit\":{}}}",
                 refused.node_limit, refused.not_newer, refused.new_limit
+            )
+        }
+        "stats-filter" => {
+            let refused = context.channel_refused.get();
+            format!(
+                "{{\"malformed\":{},\"age\":{}}}",
+                refused.malformed, refused.old
             )
         }
         "board" => String::from(context.platform.model()),
@@ -1935,6 +1947,68 @@ async fn handle_unset_command<P: Platform, S: Storage>(
         Err(super::ConfigUpdateError::Invalid(super::config::ConfigError::UnknownSetting)) => {
             format!("Unknown config: {}", setting)
         }
+        Err(error) => format!("Error: {}", error),
+    }
+}
+
+/// `filter malformed`, `filter age` and `filter watch`, named as in the Dutch
+/// MeshCore firmware. Only privileged users get here.
+async fn handle_filter_command<P: Platform, S: Storage>(
+    arguments: &str,
+    context: &AppContext<P, S>,
+) -> String {
+    use super::config::{filter_age_text, on_off, parse_filter_age, parse_on_off};
+    let mut filter = context
+        .with_config(|config| config.channel_filter().clone())
+        .await;
+    let words: Vec<&str> = arguments.split_ascii_whitespace().collect();
+    match words.as_slice() {
+        ["malformed"] => return format!("> {}", on_off(filter.malformed)),
+        ["age"] => {
+            let mut output = format!("> {}", filter_age_text(filter.age_minutes));
+            if filter.age_minutes > 0
+                && !super::channel_filter::clock_set(context.platform.now_seconds())
+            {
+                output.push_str(" (clock not set, inactive)");
+            }
+            return output;
+        }
+        ["watch"] | ["watch", "list"] => {
+            let list = filter.watch_list();
+            return format!("> Public{}{list}", if list.is_empty() { "" } else { "," });
+        }
+        ["malformed", value] => match parse_on_off(value) {
+            Some(on) => filter.malformed = on,
+            None => return String::from("Error, expected on or off"),
+        },
+        ["age", value] => match parse_filter_age(value) {
+            Some(minutes) => filter.age_minutes = minutes,
+            None => return String::from("Error, expected 1-10080 minutes or off"),
+        },
+        ["watch", "add", name] => match filter.watch(name) {
+            Ok(()) => {}
+            Err(super::channel_filter::WatchError::Full) => {
+                return String::from("Error, at most 4 channels");
+            }
+            Err(super::channel_filter::WatchError::Name) => {
+                return String::from("Error, expected #name");
+            }
+        },
+        ["watch", "remove", name] => {
+            if !filter.unwatch(name) {
+                return String::from("Error, not watched");
+            }
+        }
+        _ => return String::from("Error, use filter malformed|age|watch"),
+    }
+    match context
+        .update_config(|config| {
+            *config.channel_filter_mut() = filter;
+            Ok(())
+        })
+        .await
+    {
+        Ok(()) => String::from("OK"),
         Err(error) => format!("Error: {}", error),
     }
 }

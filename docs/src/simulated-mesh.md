@@ -83,18 +83,24 @@ More cases, updated by hand, so they can be older than the table above:
 | 19 | none | 95.1% | 91.9% |
 | 30 | none | 77.2% | 74.1% |
 | 5 | 25 junk messages | 59.0% | 63.2% |
+| 5 | 25 junk messages on the Public channel | 59.0% | 99.2% |
 | 5 | 25 replays of 500 messages | 60.5% | 98.8% |
 | 5 | 25 replays of 6 hours | 60.5% | 67.3% |
 | 5 | 25 adverts of one node | 83.5% | 98.6% |
 | 5 | 25 adverts of new nodes | 83.0% | 91.6% |
 | 5 | 100 junk messages | 47.8% | 48.2% |
+| 5 | 100 junk messages on the Public channel | 47.8% | 92.6% |
 | 5 | 100 replays of 500 messages | 48.2% | 91.6% |
 | 5 | 100 replays of 6 hours | 47.5% | 52.8% |
 | 5 | 100 adverts of one node | 71.8% | 85.3% |
 | 5 | 100 adverts of new nodes | 72.8% | 79.3% |
 
-* **Neither firmware protects against junk.** One transmitter that keeps to the duty cycle,
-  about 25 packets a minute, costs this fork a third of the messages.
+* **Neither firmware protects against junk on a channel it can't read.** One transmitter that
+  keeps to the duty cycle, about 25 packets a minute, costs this fork a third of the messages.
+* **This fork drops junk on the Public channel.** Anyone can seal a message with its key, but
+  made-up contents are rarely plain text in UTF-8, so `filter malformed` drops them at the first
+  repeater. Junk that is sealed with the key and looks like text gets through, as does junk
+  whose MAC doesn't match, which a repeater can't tell apart from a private channel.
 * **This fork doesn't repeat recent messages that are sent again.** It remembers the last
   2048 packets on nRF boards and 1024 on ESP32 boards, the official firmware 160. The
   simulated repeaters remember 1024, over 3 hours at 5 messages a minute. What is still

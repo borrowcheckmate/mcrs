@@ -6,11 +6,17 @@ use crate::{
     sim::{Firmware, Mesh},
     viewer::{ATTACK, ATTACKER, SPREADERS},
 };
+use aes::{
+    Aes128,
+    cipher::{BlockCipherEncrypt, KeyInit},
+};
 use ed25519_dalek::{Signer, SigningKey};
+use hmac::{Hmac, Mac};
 use mcrs_protocol::{
     AdvertAppData, AdvertNodeType, AdvertPayload, GroupEncryptedPayload, HashSize, Packet, Path,
     Payload, RoutePath, RouteType,
 };
+use sha2::Sha256;
 use std::collections::BTreeMap;
 
 const REAL: u8 = b'R';
@@ -23,6 +29,8 @@ pub enum Attack {
     None,
     /// Ever new group messages.
     Junk,
+    /// Ever new group messages on the Public channel, with made-up contents.
+    PublicJunk,
     /// New adverts of one node.
     Advert,
     /// Adverts of ever new nodes.
@@ -99,6 +107,42 @@ pub fn message(kind: u8, id: u32) -> Vec<u8> {
     }))
 }
 
+/// A group message on the Public channel, sealed with its key as the official
+/// firmware does: AES-128 in blocks, then the start of an HMAC-SHA256.
+pub fn public_message(plaintext: &[u8]) -> Vec<u8> {
+    let key = hex_key("8b3387e9c5cdea6ac9e5edbaa115cd72");
+    let mut ciphertext = plaintext.to_vec();
+    ciphertext.resize(plaintext.len().next_multiple_of(16), 0);
+    let cipher = Aes128::new_from_slice(&key).unwrap();
+    for block in ciphertext.as_chunks_mut::<16>().0 {
+        cipher.encrypt_block(block.into());
+    }
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&key).unwrap();
+    mac.update(&ciphertext);
+    let digest = mac.finalize().into_bytes();
+    flood(Payload::GroupText(GroupEncryptedPayload {
+        channel_hash: 0x11,
+        mac: [digest[0], digest[1]],
+        ciphertext,
+    }))
+}
+
+fn hex_key(hex: &str) -> [u8; 16] {
+    std::array::from_fn(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+}
+
+/// A text on the Public channel as an app sends it.
+pub fn public_text(timestamp: u32, text: &str) -> Vec<u8> {
+    public_message(&[&timestamp.to_le_bytes()[..], &[0], text.as_bytes()].concat())
+}
+
+/// Made-up contents on the Public channel, as long as `message`.
+fn public_junk(id: u32) -> Vec<u8> {
+    let mut random = Random(u64::from(id).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let plaintext: Vec<u8> = (0..32).map(|_| random.below(256) as u8).collect();
+    public_message(&plaintext)
+}
+
 pub fn advert(node: u32, timestamp: u32) -> Vec<u8> {
     let mut seed = [SPAM; 32];
     seed[..4].copy_from_slice(&node.to_le_bytes());
@@ -128,9 +172,12 @@ pub fn advert(node: u32, timestamp: u32) -> Vec<u8> {
 /// Which real message a packet is, if it is one.
 fn real_id(bytes: &[u8]) -> Option<u32> {
     match Packet::decode(bytes).unwrap().payload {
-        Payload::GroupText(text) if text.ciphertext[0] == REAL => Some(u32::from_le_bytes(
-            text.ciphertext[1..5].try_into().unwrap(),
-        )),
+        // Junk on the Public channel can start with any byte.
+        Payload::GroupText(text) if text.channel_hash != 0x11 && text.ciphertext[0] == REAL => {
+            Some(u32::from_le_bytes(
+                text.ciphertext[1..5].try_into().unwrap(),
+            ))
+        }
         _ => None,
     }
 }
@@ -256,6 +303,7 @@ pub fn measure(firmware: Firmware, load: Load, seed: u32) -> Measured {
             match load.attack {
                 Attack::None => None,
                 Attack::Junk => Some(message(SPAM, sender.count)),
+                Attack::PublicJunk => Some(public_junk(sender.count)),
                 Attack::Advert => Some(advert(0, sender.count + 1)),
                 Attack::Nodes => Some(advert(sender.count + 1, 1)),
                 // Oldest first, and round again. Twice the window old, so a replay
@@ -353,5 +401,7 @@ fn real_messages_are_counted_and_spam_is_not() {
     );
     assert_eq!(real_id(&message(REAL, 7)), Some(7));
     assert_eq!(real_id(&message(SPAM, 7)), None);
+    assert_eq!(real_id(&public_junk(7)), None);
+    assert_eq!(public_junk(7).len(), message(SPAM, 7).len());
     assert_eq!(real_id(&advert(1, 1)), None);
 }

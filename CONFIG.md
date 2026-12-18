@@ -193,6 +193,29 @@ Telnet has the same privilege level as the serial console and requires no additi
 Each advert counts once, however often it is heard. With `advert.limit` set to `count`, the numbers
 are what `drop` would give.
 
+### Group messages on public channels
+
+Anyone can read the Public channel and hashtag channels, whose key is derived from the name. A
+repeater checks flooded group messages on those channels, with commands named as in the Dutch
+MeshCore firmware. Without an argument, each shows its setting.
+
+| Command | Default | Accepted values | What it does |
+| --- | --- | --- | --- |
+| `filter malformed <state>` | `on` | `on`, `off` | Drops messages whose text is empty, not valid UTF-8 or of a type that apps don't show, or whose time is zero or, once the clock is set, more than a week off. |
+| `filter age <minutes>` | `off` | `1`–`10080`, `off` | Drops messages whose time is more than this far from the repeater's clock, before or after it. Does nothing while the clock is not set. |
+| `filter watch <action>` | none | `add #name`, `remove #name`, `list` | Up to 4 hashtag channels that are checked besides Public. The name is written as in the app, `#` included. |
+
+Only a message that its channel's key opens is checked. A private channel can share the first byte
+of its key's hash with Public or a watched channel, so a message whose MAC doesn't match is passed
+on. Direct messages and other channels are never checked.
+
+`filter age` needs a right clock here and on the phones that send. A phone whose clock is an hour
+behind has all its messages dropped by `filter age 60`. Set the clock with `clock sync` first and
+start with a generous limit.
+
+`stats-filter` shows how many messages each check has dropped since startup, for example
+`{"malformed":14,"age":2}`. Each message counts once, however often it is heard.
+
 ### Low voltage
 
 Low-voltage protection can help solar-powered repeaters avoid brownouts by putting the repeater into deep sleep when the battery voltage falls below the sleep threshold. It wakes when voltage reaches the wake threshold. 
@@ -242,6 +265,9 @@ The firmware has some opinionated defaults when compared to the official repeate
 * Of one node, a repeater passes on 3 flood adverts, then one an hour. Adverts that are not newer than
   its last one are dropped. A node whose clock went back may have to wait a day. The limits can't be
   changed, but `set advert.limit count` only counts what they would drop.
+* Malformed group messages on the Public channel and watched hashtag channels are dropped. The
+  official apps never send them, as they show only plain text in a group. `filter age` is off,
+  because the clocks of phones and repeaters are often wrong; a wrong one would drop real messages.
 * The default flood max for flood adverts, both scoped and unscoped, is 3 hops. This is configurable
   but the default should prevent the spread of flood adverts from going too far.
 * The default flood max for unscoped traffic is 5 hops.

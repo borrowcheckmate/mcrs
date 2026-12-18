@@ -67,6 +67,9 @@ pub struct World {
     pub sent: RefCell<Vec<Transmission>>,
     /// The longest airtime so far.
     longest_ms: Cell<u64>,
+    /// Added to every node's clock, which otherwise counts from the start as an
+    /// unset one does.
+    pub clock_offset_s: Cell<u32>,
 }
 
 impl World {
@@ -327,7 +330,7 @@ impl Platform for SimPlatform {
     }
 
     fn now_seconds(&self) -> u32 {
-        (self.world.now.get() / 1000) as u32
+        (self.world.now.get() / 1000) as u32 + self.world.clock_offset_s.get()
     }
 
     fn set_wall_clock(&self, _unix_seconds: u32) {}

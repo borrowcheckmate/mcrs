@@ -28,8 +28,9 @@ const BUSY: u64 = 5;
 const ATTACK_RATES: [u64; 3] = [10, 25, 100];
 /// A recording of an hour and 40 minutes of the mesh, which fits in the memory of
 /// every board, and of all of it, which doesn't.
-const ATTACKS: [(Attack, &str); 5] = [
+const ATTACKS: [(Attack, &str); 6] = [
     (Attack::Junk, "Junk"),
+    (Attack::PublicJunk, "Junk on the Public channel"),
     (Attack::Advert, "Adverts of one node"),
     (Attack::Nodes, "Adverts of new nodes"),
     (Attack::Replay(500), "Replays of 500 messages"),
