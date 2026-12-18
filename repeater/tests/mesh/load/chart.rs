@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 /// The village, real messages a minute, the spam and its rate, and what to call
 /// the case.
-pub const CASES: [(Village, u64, Attack, u64, &str); 9] = [
+pub const CASES: [(Village, u64, Attack, u64, &str); 12] = [
     (Village::Phone, 10, Attack::None, 0, "Normal traffic"),
     (Village::Phone, 30, Attack::None, 0, "Busy traffic"),
     (
@@ -43,7 +43,34 @@ pub const CASES: [(Village, u64, Attack, u64, &str); 9] = [
         "Many replayed messages",
     ),
     (Village::Phone, 5, Attack::Advert, 25, "Adverts of one node"),
-    (Village::Phone, 5, Attack::Junk, 25, "Junk messages"),
+    (
+        Village::Phone,
+        5,
+        Attack::PublicJunk,
+        25,
+        "Junk on the Public channel",
+    ),
+    (
+        Village::Direct,
+        2,
+        Attack::Direct,
+        25,
+        "Flooded direct-message spam",
+    ),
+    (
+        Village::Phone,
+        5,
+        Attack::Junk,
+        25,
+        "Junk on an unknown channel",
+    ),
+    (
+        Village::Phone,
+        5,
+        Attack::Region,
+        25,
+        "Messages in another region",
+    ),
 ];
 
 /// The percentage delivered by the official firmware and by ours, of each case.
