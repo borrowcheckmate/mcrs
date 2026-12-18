@@ -3,6 +3,7 @@
 //! milliseconds and every run is repeatable.
 //!
 //! Not simulated: the hardware watchdog, storage, noise and the capture effect.
+mod busy;
 mod compare;
 mod console;
 mod load;
@@ -436,7 +437,7 @@ fn malformed_and_old_public_messages_are_not_repeated() {
     }
     let stats = mesh.ask(0, "stats-filter");
     assert!(
-        stats.contains(r#"{"malformed":1,"age":1,"rate":0}"#),
+        stats.contains(r#"{"malformed":1,"age":1,"rate":0,"gate":0}"#),
         "{stats}"
     );
     // Without a set clock, the age of a message can't be told.
@@ -483,7 +484,7 @@ fn flooded_direct_messages_are_limited_and_routed_ones_are_not() {
     mesh.run_ms(5_000);
     assert_eq!(texts(&mesh, 0), 3);
     assert!(
-        mesh.ask(0, "stats-filter").contains(r#""rate":2}"#),
+        mesh.ask(0, "stats-filter").contains(r#""rate":2,"#),
         "{}",
         mesh.ask(0, "stats-filter")
     );

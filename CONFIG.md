@@ -221,21 +221,49 @@ but a spammer can send new ones without end, and a repeater can't read them.
 
 | Command | Default | Accepted values | What it does |
 | --- | --- | --- | --- |
-| `filter rate 02 <limit> <seconds>` | `02 20 60` | limit `0`–`65535`, seconds `1`–`86400` | Passes on at most `limit` new flooded direct messages in `seconds`, from all senders together. They come back one by one: with `02 5 60`, 5 at once, then one every 12 seconds. A limit of `0` is no limit. |
+| `filter rate 02 <limit> <seconds>` | `02 auto` | `auto`, or limit `0`–`65535` and seconds `1`–`86400` | Passes on at most `limit` new flooded direct messages in `seconds`, from all senders together. They come back one by one: with `02 5 60`, 5 at once, then one every 12 seconds. A limit of `0` is no limit. `auto` is 20 a minute, and 5 a minute while the repeater is [busy](#when-the-repeater-is-busy). |
 
 The command is that of the Dutch MeshCore firmware, which limits any packet type and has a soft
-cutoff as a fourth argument. Here only type `02` is limited, and the cutoff can only be `0`.
-Direct messages on a route, acknowledgements and other packet types are never limited.
+cutoff as a fourth argument. Here only type `02` is limited, and the cutoff can only be `0`;
+`auto` is our own. Direct messages on a route, acknowledgements and other packet types are never
+limited.
 
-The limit is shared, so during spam it also holds back honest flooded direct messages. The default
-is that of a typical repeater in the Dutch MeshCore guide, which loses none of them in the
-simulated mesh. A repeater under attack can use `filter rate 02 5 60`, from the guide's busy
-example, which stopped a spammer on the Dutch mesh in July 2026; then honest flooded direct
-messages are held back too, as long as the spam lasts.
+The limit is shared, so during spam it also holds back honest flooded direct messages. The Dutch
+MeshCore guide advises 20 a minute for a typical repeater, which loses none of them in the
+simulated mesh but does little against spam, and 5 a minute for a busy or abused one, which
+stopped a spammer on the Dutch mesh in July 2026 but also holds back honest ones. `auto` takes the
+first while the repeater is quiet and the second while it is busy, so a repeater doesn't have to
+be set by hand when spam starts. A limit you set holds, busy or not.
 
 `stats-filter` shows how many messages each check has dropped since startup, for example
-`{"malformed":14,"age":2,"rate":31}`, where `rate` is `filter rate`. Each message counts once,
-however often it is heard.
+`{"malformed":14,"age":2,"rate":31,"gate":5}`, where `rate` is `filter rate` and `gate` is
+`dc.gate`. Each message counts once, however often it is heard.
+
+### When the repeater is busy
+
+A repeater measures how busy it is: the share of the last minute it spent transmitting, as Dutch
+MeshCore's `dc.gate` does. That is not the duty-cycle limit, which counts over an hour. What the
+protections below hold back because it is busy counts as transmitted too, or it would be quiet
+again as soon as they work, and busy again a minute later.
+
+The repeater is busy above `dc.gate.thresh` and quiet again below `dc.gate.thresh` minus
+`dc.gate.hyst`. Then `filter rate 02 auto` is strict, and with `dc.gate on` floods of other
+regions than the repeater's default region are not passed on. Without a default region, only
+floods without a region are. Direct messages on a route are never held back.
+
+| Command | Default | Accepted values | What it does |
+| --- | --- | --- | --- |
+| `set dc.gate <state>` | `off` | `on`, `off` (`1`, `0`) | While busy, passes on only floods of the repeater's own region. |
+| `set dc.gate.thresh <percent>` | `5` | `1`–`100` | Busy above this share of the time transmitting. |
+| `set dc.gate.hyst <percent>` | `2` | `0`–`50` | Quiet again this far below the threshold, and always once it sends nothing. |
+
+`get dc.gate.status` shows the state, for example
+`> duty 4%, shed 3%, heard 21%, busy for 140 s, gate on, gated 12`: the share of the last minute
+spent transmitting, what was held back because the repeater is busy, and what it heard; how long
+it has been busy or quiet; and how many floods the gate has dropped since startup.
+
+Dutch MeshCore gates in steps, from the widest region down to its own, because its regions can lie
+within each other. Here they can't, so there is one step: everything but the own region.
 
 ### Low voltage
 

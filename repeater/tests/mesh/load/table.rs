@@ -28,7 +28,7 @@ const BUSY: u64 = 5;
 const ATTACK_RATES: [u64; 3] = [10, 25, 100];
 /// A recording of an hour and 40 minutes of the mesh, which fits in the memory of
 /// every board, and of all of it, which doesn't.
-const ATTACKS: [(Attack, &str); 7] = [
+const ATTACKS: [(Attack, &str); 8] = [
     (Attack::Junk, "Junk"),
     (Attack::PublicJunk, "Junk on the Public channel"),
     (Attack::Advert, "Adverts of one node"),
@@ -36,15 +36,17 @@ const ATTACKS: [(Attack, &str); 7] = [
     (Attack::Replay(500), "Replays of 500 messages"),
     (Attack::Replay(usize::MAX), "Replays of everything"),
     (Attack::Direct, "Flooded direct messages"),
+    (Attack::Region, "Messages in another region"),
 ];
 /// Real direct messages that are flooded, a minute, alone and with that spam.
 const DIRECT_RATES: [u64; 4] = [1, 2, 5, 10];
 const DIRECT_BUSY: u64 = 2;
 
 /// The other villages, and the real messages a minute there.
-const VILLAGES: [(Village, &str); 2] = [
+const VILLAGES: [(Village, &str); 3] = [
     (Village::Spread, "from several places"),
     (Village::Mixed, "from several places, half official"),
+    (Village::Abroad, "in another region"),
 ];
 const VILLAGE_RATES: [u64; 4] = [10, 15, 30, 45];
 
@@ -277,7 +279,8 @@ fn table() {
     writeln!(
         text,
         "\nMessages that don't all come from one phone. Half official: the repeaters of this \
-         fork share the village with official ones.\n\n{}",
+         fork share the village with official ones. In another region: from the phone, in \
+         `eu` instead of the repeaters' own `nl`.\n\n{}",
         header("Real messages a minute")
     )
     .unwrap();

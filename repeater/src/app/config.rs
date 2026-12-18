@@ -1,7 +1,8 @@
 use super::{
     LoopDetection,
+    busy::GateSettings,
     channel_filter::{ChannelFilter, MAX_AGE_MINUTES},
-    direct_limit::DirectRate,
+    direct_limit::DirectLimit,
     identity::{self, Identity, PrivateKey},
     official::OfficialFiles,
     regions::{RegionError, RegionMap},
@@ -75,7 +76,8 @@ pub struct AppConfig {
     multi_acks: bool,
     advert_limit_drops: bool,
     channel_filter: ChannelFilter,
-    direct_rate: DirectRate,
+    direct_rate: DirectLimit,
+    dc_gate: GateSettings,
     path_hash_mode: u8,
     tier: u8,
     duty_cycle_percent: u8,
@@ -412,6 +414,7 @@ impl AppConfig {
             advert_limit_drops: stored.advert_limit_drops,
             channel_filter: stored.channel_filter,
             direct_rate: stored.direct_rate,
+            dc_gate: stored.dc_gate,
             path_hash_mode: stored.path_hash_mode,
             tier: stored.tier,
             duty_cycle_percent: stored.duty_cycle_percent,
@@ -669,6 +672,9 @@ impl AppConfig {
                 let _ = self.channel_filter.set_watch_list(&list);
             }
             "filter.rate" => self.direct_rate = defaults.direct_rate,
+            "dc.gate" => self.dc_gate.on = defaults.dc_gate.on,
+            "dc.gate.thresh" => self.dc_gate.threshold = defaults.dc_gate.threshold,
+            "dc.gate.hyst" => self.dc_gate.hysteresis = defaults.dc_gate.hysteresis,
             "path.hash.mode" => self.path_hash_mode = defaults.path_hash_mode,
             "tier" => self.tier = defaults.tier,
             _ => return Err(ConfigError::UnknownSetting),
@@ -807,12 +813,21 @@ impl AppConfig {
     }
 
     /// How many flooded direct messages are passed on.
-    pub fn direct_rate(&self) -> DirectRate {
+    pub fn direct_rate(&self) -> DirectLimit {
         self.direct_rate
     }
 
-    pub fn set_direct_rate(&mut self, rate: DirectRate) {
+    pub fn set_direct_rate(&mut self, rate: DirectLimit) {
         self.direct_rate = rate;
+    }
+
+    /// `dc.gate`, and when the repeater counts as busy.
+    pub fn dc_gate(&self) -> GateSettings {
+        self.dc_gate
+    }
+
+    pub fn dc_gate_mut(&mut self) -> &mut GateSettings {
+        &mut self.dc_gate
     }
 
     pub fn loop_detection(&self) -> LoopDetection {
@@ -1120,7 +1135,8 @@ struct StoredAppConfig {
     multi_acks: bool,
     advert_limit_drops: bool,
     channel_filter: ChannelFilter,
-    direct_rate: DirectRate,
+    direct_rate: DirectLimit,
+    dc_gate: GateSettings,
     path_hash_mode: u8,
     duty_cycle_percent: u8,
     #[cfg(feature = "mqtt")]
@@ -1182,10 +1198,8 @@ impl StoredAppConfig {
             multi_acks: false,
             advert_limit_drops: true,
             channel_filter: ChannelFilter::new(false, 0),
-            direct_rate: DirectRate {
-                limit: 0,
-                seconds: 60,
-            },
+            direct_rate: DirectLimit::Auto,
+            dc_gate: GateSettings::default(),
             path_hash_mode: 0,
             duty_cycle_percent: 0,
             #[cfg(feature = "mqtt")]
@@ -1248,6 +1262,7 @@ impl StoredAppConfig {
             advert_limit_drops: config.advert_limit_drops,
             channel_filter: config.channel_filter.clone(),
             direct_rate: config.direct_rate,
+            dc_gate: config.dc_gate,
             path_hash_mode: config.path_hash_mode,
             duty_cycle_percent: config.duty_cycle_percent,
             #[cfg(feature = "mqtt")]
@@ -1462,7 +1477,10 @@ fn decode_config_layer(
             "filter.malformed" => config.channel_filter.malformed = parse_on_off(&value)?,
             "filter.age" => config.channel_filter.age_minutes = parse_filter_age(&value)?,
             "filter.watch" => config.channel_filter.set_watch_list(&value).ok()?,
-            "filter.rate" => config.direct_rate = DirectRate::parse(&value)?,
+            "filter.rate" => config.direct_rate = DirectLimit::parse(&value)?,
+            "dc.gate" => config.dc_gate.on = parse_on_off(&value)?,
+            "dc.gate.thresh" => config.dc_gate.threshold = GateSettings::parse_threshold(&value)?,
+            "dc.gate.hyst" => config.dc_gate.hysteresis = GateSettings::parse_hysteresis(&value)?,
             "loop.detect" => {
                 config.loop_detection = LoopDetection::parse(&value)?;
             }
@@ -1769,6 +1787,16 @@ fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> 
     if config.direct_rate != defaults.direct_rate {
         let _ = writeln!(&mut out, "filter.rate={}", config.direct_rate.text());
     }
+    let (gate, default_gate) = (config.dc_gate, defaults.dc_gate);
+    if gate.on != default_gate.on {
+        let _ = writeln!(&mut out, "dc.gate={}", on_off(gate.on));
+    }
+    if gate.threshold != default_gate.threshold {
+        let _ = writeln!(&mut out, "dc.gate.thresh={}", gate.threshold);
+    }
+    if gate.hysteresis != default_gate.hysteresis {
+        let _ = writeln!(&mut out, "dc.gate.hyst={}", gate.hysteresis);
+    }
     if config.loop_detection != defaults.loop_detection {
         let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     }
@@ -1941,6 +1969,9 @@ fn encode_full_config_text_redacted(config: &StoredAppConfig, redact_secrets: bo
     );
     let _ = writeln!(&mut out, "filter.watch={}", filter.watch_list());
     let _ = writeln!(&mut out, "filter.rate={}", config.direct_rate.text());
+    let _ = writeln!(&mut out, "dc.gate={}", on_off(config.dc_gate.on));
+    let _ = writeln!(&mut out, "dc.gate.thresh={}", config.dc_gate.threshold);
+    let _ = writeln!(&mut out, "dc.gate.hyst={}", config.dc_gate.hysteresis);
     let _ = writeln!(&mut out, "loop.detect={}", config.loop_detection.as_str());
     #[cfg(feature = "mqtt")]
     for (index, mqtt) in config.mqtt.iter().enumerate() {
@@ -3367,10 +3398,16 @@ mod tests {
             AppConfig::from_stored(decoded, "storage").channel_filter(),
             config.channel_filter()
         );
-        config.set_direct_rate(DirectRate {
+        assert_eq!(config.direct_rate(), DirectLimit::Auto);
+        config.set_direct_rate(DirectLimit::Fixed(super::super::direct_limit::DirectRate {
             limit: 3,
             seconds: 600,
-        });
+        }));
+        *config.dc_gate_mut() = GateSettings {
+            on: !defaults().dc_gate.on,
+            threshold: 9,
+            hysteresis: 0,
+        };
         let saved = encode_config_text(&StoredAppConfig::from_app_config(&config));
         assert!(
             core::str::from_utf8(&saved)
@@ -3378,18 +3415,21 @@ mod tests {
                 .contains("filter.rate=02 3 600\n")
         );
         let decoded = decode_config_text(&saved, &defaults()).unwrap();
-        assert_eq!(
-            AppConfig::from_stored(decoded, "storage").direct_rate(),
-            config.direct_rate()
-        );
+        let stored = AppConfig::from_stored(decoded, "storage");
+        assert_eq!(stored.direct_rate(), config.direct_rate());
+        assert_eq!(stored.dc_gate(), config.dc_gate());
         for setting in [
             "filter.malformed",
             "filter.age",
             "filter.watch",
             "filter.rate",
+            "dc.gate",
+            "dc.gate.thresh",
+            "dc.gate.hyst",
         ] {
             config.unset(setting).unwrap();
         }
+        assert_eq!(config.dc_gate(), defaults().dc_gate);
         assert_eq!(config.channel_filter(), &defaults().channel_filter);
         assert_eq!(config.direct_rate(), defaults().direct_rate);
         for bad in [
@@ -3399,6 +3439,11 @@ mod tests {
             "filter.watch=test",
             "filter.rate=05 5 60",
             "filter.rate=02 5 0",
+            "filter.rate=05 auto",
+            "dc.gate=1",
+            "dc.gate.thresh=0",
+            "dc.gate.thresh=101",
+            "dc.gate.hyst=51",
         ] {
             let text = format!("version=1\n{bad}\n");
             assert!(
