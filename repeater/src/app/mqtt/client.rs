@@ -1,10 +1,9 @@
 //! MQTT connections over an Embassy network stack, independent of board hardware.
 use crate::{
-    VERSION,
     app::AppContext,
     platform::{Platform, Storage},
 };
-use alloc::{format, string::String};
+use alloc::string::String;
 use core::{
     cell::RefCell,
     future::{Future, poll_fn},
@@ -225,7 +224,8 @@ async fn mqtt_status_json<P: Platform, S: Storage>(
                 config.repeat_enabled(),
                 config.node_name(),
                 context.platform.model(),
-                VERSION,
+                &crate::app::ident::mqtt_firmware_version(config.official_ident()),
+                crate::app::ident::mqtt_client_version(config.official_ident()),
                 config.radio(),
                 context.platform.now_seconds(),
                 crate::app::mqtt::StatusStats {
@@ -276,13 +276,8 @@ async fn mqtt_connected<
     })?;
     let topic = mqtt::packets_topic(config, &public_key);
     let status = mqtt::status_topic(&topic);
-    let client_id = format!(
-        "mcrs-{:02x}{:02x}{:02x}-{}",
-        public_key[0],
-        public_key[1],
-        public_key[2],
-        index + 1
-    );
+    let official = context.with_config(|config| config.official_ident()).await;
+    let client_id = crate::app::ident::mqtt_client_id(official, &public_key, index);
     let pong = transport::Pong::new();
     let ack = Signal::<NoopRawMutex, ()>::new();
     let mut reader = transport::Reader::new(reader, websocket, &pong);

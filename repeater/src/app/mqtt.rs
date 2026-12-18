@@ -354,18 +354,20 @@ pub fn status_json(
     origin: &str,
     model: &str,
     firmware_version: &str,
+    client_version: &str,
     radio: config::RadioConfig,
     now: u32,
     stats: StatusStats,
 ) -> String {
     let status = if online { "online" } else { "offline" };
     format!(
-        "{{\"status\":\"{status}\",\"repeat\":{repeat},\"origin\":\"{}\",\"origin_id\":\"{}\",\"model\":\"{}\",\"firmware_version\":\"{}\",\"radio\":\"{}\",\"client_version\":\"MCRS MQTT\",\"timestamp\":\"{}\",\"stats\":{}}}",
+        "{{\"status\":\"{status}\",\"repeat\":{repeat},\"origin\":\"{}\",\"origin_id\":\"{}\",\"model\":\"{}\",\"firmware_version\":\"{}\",\"radio\":\"{}\",\"client_version\":\"{}\",\"timestamp\":\"{}\",\"stats\":{}}}",
         escape_json(origin),
         hex(public_key),
         escape_json(model),
         escape_json(firmware_version),
         escape_json(&radio.radio_string()),
+        escape_json(client_version),
         utc_timestamp(now),
         stats.json(),
     )
@@ -722,6 +724,7 @@ mod tests {
                 "Repeater",
                 "Heltec V3",
                 FIRMWARE_VERSION,
+                "MCRS MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default()
@@ -738,6 +741,7 @@ mod tests {
                 "Repeater",
                 "Heltec V3",
                 FIRMWARE_VERSION,
+                "MCRS MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default()
@@ -759,6 +763,7 @@ mod tests {
                 "Repeater \"北\"\n\\",
                 "Board\tV3",
                 &version_with_control,
+                "MCRS MQTT",
                 TEST_RADIO,
                 1_790_539_044,
                 StatusStats::default(),
@@ -779,6 +784,7 @@ mod tests {
                 "R",
                 "B",
                 FIRMWARE_VERSION,
+                "MCRS MQTT",
                 TEST_RADIO,
                 1_790_539_045,
                 StatusStats::default()
@@ -798,6 +804,7 @@ mod tests {
                     "Repeater",
                     "Board",
                     FIRMWARE_VERSION,
+                    "MCRS MQTT",
                     TEST_RADIO,
                     0,
                     StatusStats::default(),
@@ -818,6 +825,7 @@ mod tests {
                 "Repeater",
                 "Board",
                 FIRMWARE_VERSION,
+                "MCRS MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default(),
@@ -837,6 +845,7 @@ mod tests {
                     "Repeater",
                     "Board",
                     FIRMWARE_VERSION,
+                    "MCRS MQTT",
                     TEST_RADIO,
                     0,
                     StatusStats {
@@ -931,6 +940,7 @@ mod tests {
                 "Repeater",
                 "Heltec V3",
                 FIRMWARE_VERSION,
+                "MCRS MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default(),
@@ -947,6 +957,7 @@ mod tests {
             "Repeater",
             "Heltec V3",
             FIRMWARE_VERSION,
+            "MCRS MQTT",
             TEST_RADIO,
             0,
             StatusStats::default(),
