@@ -975,6 +975,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcrs-i2c-sensors"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal-async",
+ "mcrs-repeater",
+]
+
+[[package]]
 name = "mcrs-nrf"
 version = "0.3.2"
 dependencies = [
@@ -991,6 +999,7 @@ dependencies = [
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
  "embedded-storage",
+ "mcrs-i2c-sensors",
  "mcrs-repeater",
  "mcrs-sx1262",
  "panic-probe",

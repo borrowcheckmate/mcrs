@@ -785,6 +785,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcrs-i2c-sensors"
+version = "0.1.0"
+dependencies = [
+ "embassy-futures",
+ "embedded-hal-async",
+ "mcrs-repeater",
+]
+
+[[package]]
 name = "mcrs-protocol"
 version = "0.1.0"
 dependencies = [

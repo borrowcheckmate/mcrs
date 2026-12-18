@@ -1,0 +1,11 @@
+[package]
+name = "mcrs-i2c-sensors"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mcrs-repeater = { path = "../../../repeater" }
+embedded-hal-async = "1.0.0"
+
+[dev-dependencies]
+embassy-futures = "0.1.1"
