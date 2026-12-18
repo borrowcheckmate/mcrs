@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import io
 import pathlib
+import re
 import tempfile
 import threading
 import unittest
@@ -73,6 +74,29 @@ class NearbyUpdate(unittest.TestCase):
         self.assertEqual(run.prompts, ["Admin password of Tower: "])
         self.assertFalse(repeater.admin, "logged out")
         self.assertIn("Battery: 4012 mV", run.output)
+
+    def test_copies_the_filters_and_newer_settings(self):
+        settings = {"name": "Tower", "dc.gate": "on", "radio.preamble": "short",
+                    "firmware.ident": "mcrs", "lowvoltage.sleep": "3.3",
+                    "filter malformed": "on", "filter age": "off",
+                    "filter rate": "02 auto", "filter watch": "Public,#a,#b"}
+        run = self.start([Repeater("Tower", KEY_A, settings=settings)])
+        self.assertEqual(run.tool("Tower"), 0, run.output)
+        lines = run.files()[0].read_text().splitlines()
+        for line in ["set dc.gate on", "set radio.preamble short", "set firmware.ident mcrs",
+                     "set lowvoltage.sleep 3.3", "filter malformed on", "filter age off",
+                     "filter rate 02 auto", "filter watch add #a", "filter watch add #b"]:
+            self.assertIn(line, lines)
+        self.assertNotIn("filter watch add Public", lines)
+
+    def test_every_setting_of_the_firmware_is_known(self):
+        # Fails when cli.rs gains a `get` key that is neither copied nor left out on purpose.
+        source = (pathlib.Path(__file__).parent.parent / "repeater/src/app/cli.rs").read_text()
+        body = source.split("async fn handle_get_command")[1].split("async fn handle_set_command")[0]
+        keys = set(re.findall(r'^        "([a-z.]+)"(?: if [^=]*)? =>', body, re.M))
+        keys |= {"wifi." + k for k in re.findall(r'^                "([a-z]+)" => format!', body, re.M)}
+        known = set(nearby_update.SETTINGS) | set(nearby_update.NOT_COPIED)
+        self.assertEqual(keys - known, set(), "teach nearby_update.py these settings")
 
     def test_finds_a_repeater_by_the_start_of_its_key(self):
         run = self.start([Repeater("Tower", KEY_A), Repeater("Other", KEY_B)])
