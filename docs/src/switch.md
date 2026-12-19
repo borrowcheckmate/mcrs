@@ -84,7 +84,7 @@ This way the partitions of the official firmware stay. Terp keeps its settings i
 
 ## With the migration page
 
-The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeater.html) reads the settings over USB, installs Terp from the same page, and applies the backup. Open it in Chrome or Edge. **This has never been tried on a real board.**
+The [migration page](https://borrowcheckmate.github.io/terp/tools/migrate-repeater.html) reads the settings over USB, installs Terp from the same page, and applies the backup. Open it in Chrome or Edge. **This has never been tried on a real board.**
 
 1. Connect the repeater while it still runs the official firmware, read its settings and download the backup (or keep it in the browser).
 2. In the same page, pick your board and install Terp. It does not erase the flash, so Terp takes over the official settings at its first start.

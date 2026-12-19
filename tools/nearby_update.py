@@ -261,19 +261,19 @@ async def start_update(session, board, details, bluetooth, say):
     elif battery_mv < MIN_BATTERY_MV:
         raise Stop(f"The battery is almost empty ({battery_mv} mV). Update when it is above "
                    f"{MIN_BATTERY_MV} mV.")
-    mcrs = is_ours(details["version"])
+    ours = is_ours(details["version"])
     # Terp doesn't know its bootloader.
-    loader = "" if mcrs else await session.ask("get bootloader.ver")
+    loader = "" if ours else await session.ask("get bootloader.ver")
     if SAFE_BOOTLOADER not in loader.upper():
         say(f"Warning: the bootloader is not known to be {SAFE_BOOTLOADER}. Others may not "
             "wait again after a failed transfer, and then the board needs a USB cable.")
     await nearby_dfu.ready(bluetooth)
-    command = "ota start" if mcrs else "start ota"
+    command = "ota start" if ours else "start ota"
     try:
         reply = await session.ask(command)
     except Stop as stop:
         raise Stop(f"{stop} {nearby_dfu.WAITING}") from stop
-    if not reply.startswith("OTA: rebooting into the bootloader" if mcrs else "OK"):
+    if not reply.startswith("OTA: rebooting into the bootloader" if ours else "OK"):
         raise Stop(f"The repeater refused '{command}': {reply}")
     say(f"Sent '{command}'.")
     return nearby_dfu.mac_of(reply)

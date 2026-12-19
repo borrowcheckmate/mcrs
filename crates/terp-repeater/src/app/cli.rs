@@ -2618,7 +2618,7 @@ fn parse_hibernate_duration(value: &str) -> Option<core::time::Duration> {
 }
 
 fn help_text() -> String {
-    String::from("Help: https://github.com/borrowcheckmate/mcrs/blob/develop/CONFIG.md")
+    String::from("Help: https://github.com/borrowcheckmate/terp/blob/develop/CONFIG.md")
 }
 
 fn status_text<P: Platform, S: Storage>(context: &AppContext<P, S>) -> String {
@@ -2981,7 +2981,7 @@ mod tests {
         let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
         let ask = |command, request| ready(super::handle_command(command, &context, request));
         let remote = super::CliRequest::remote(super::CliPrivilege::PasswordedRemote, 0);
-        let mcrs = concat!("Terp ", env!("MESHCORE_FIRMWARE_VERSION"));
+        let terp = concat!("Terp ", env!("MESHCORE_FIRMWARE_VERSION"));
         let official = "v1.19.0-a292187 (Build: 03-Dec-2026)";
         assert_eq!(
             ask("get firmware.ident", super::CliRequest::serial())
@@ -2993,7 +2993,7 @@ mod tests {
         for local in [super::CliRequest::serial(), super::CliRequest::tcp()] {
             assert_eq!(
                 ask("ver", local).unwrap().text,
-                alloc::format!("{official} ({mcrs} underneath)")
+                alloc::format!("{official} ({terp} underneath)")
             );
         }
         assert_eq!(
@@ -3005,7 +3005,7 @@ mod tests {
         ask("set firmware.ident mcrs", super::CliRequest::serial()).unwrap();
         assert_eq!(ask("get firmware.ident", remote).unwrap().text, "> terp");
         for request in [super::CliRequest::serial(), remote] {
-            assert_eq!(ask("version", request).unwrap().text, mcrs);
+            assert_eq!(ask("version", request).unwrap().text, terp);
         }
     }
 
