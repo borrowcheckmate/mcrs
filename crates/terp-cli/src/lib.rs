@@ -3,4 +3,7 @@
 
 pub mod commands;
 pub mod console;
+pub mod dfu;
+pub mod package;
 pub mod settings;
+pub mod update;

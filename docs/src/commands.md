@@ -32,7 +32,10 @@ terp settings              # the most used settings
 terp set repeat off        # change one
 terp run neighbours        # any command
 terp console               # type commands one by one
+terp update terp-rak4631-…-dfu-ota.zip   # install a firmware on an nRF board
 ```
+
+`update` restarts the board into its update mode, also from the official firmware, sends the firmware, and checks afterwards that the public key and all settings are as before. If the transfer breaks off, the board waits in update mode, and running it again finishes the job.
 
 `status` ends with exit status 1 when a part of the self-test failed, so a script can check a repeater. With more than one USB port, add `--port` and the port that `terp ports` lists.
 
