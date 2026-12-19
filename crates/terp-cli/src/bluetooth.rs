@@ -1,5 +1,12 @@
-//! This computer's Bluetooth, for the bootloader of a board after `ota start`.
+//! This computer's Bluetooth: the bootloader of a board after `ota start`, the
+//! official firmware's hand-over to it, and a companion radio.
+//!
+//! The Adafruit bootloader, and its OTAFIX version, advertises as `AdaDFU` at
+//! the board's address plus one in the last byte, or at the address itself
+//! when the official firmware handed over to it. After a lost connection it
+//! advertises again, and without a working application it stays in update mode.
 
+use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
@@ -7,115 +14,271 @@ use std::time::Duration;
 use btleplug::api::{
     Central, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType,
 };
-use btleplug::platform::{Manager, Peripheral};
+use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::StreamExt;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-use crate::ble_dfu::{CONTROL_POINT, Link, PACKET, SERVICE};
+use crate::ble_dfu::{self, CONTROL_POINT, Link, PACKET, SERVICE};
+use crate::companion::Transport;
+use crate::nearby::{Air, WAITING};
 
 const SCAN: Duration = Duration::from_secs(5);
 const SCANS: usize = 12;
+const TRIES: usize = 3;
+/// What makes the official firmware restart into its bootloader.
+const START_APPLICATION: [u8; 2] = [0x01, 0x04];
+/// The Nordic UART service of the companion firmware, and its two characteristics.
+const UART: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const UART_RX: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+const UART_TX: &str = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 
 /// Whether an advert is a bootloader waiting for an update: by its name, or
 /// its DFU service. The official firmware, after its `start ota`, has that
 /// service too but calls itself `<board>_OTA`.
 pub fn is_bootloader(name: &str, has_service: bool) -> bool {
     let name = name.to_uppercase();
-    name.contains("DFU") || (has_service && !name.ends_with("_OTA"))
+    name.contains("DFU") || (has_service && !is_hand_over(&name))
 }
 
-/// A connection to a bootloader, as [`Link`] wants it.
-pub struct Bootloader {
-    runtime: Runtime,
-    device: Peripheral,
-    control: Characteristic,
-    packet: Characteristic,
-    notes: Receiver<Vec<u8>>,
+/// The official firmware after `start ota`: its DFU service, as `<board>_OTA`.
+pub fn is_hand_over(name: &str) -> bool {
+    name.to_uppercase().ends_with("_OTA")
+}
+
+fn is_mac(address: &str) -> bool {
+    let bytes = address.as_bytes();
+    bytes.len() == 17
+        && bytes.iter().enumerate().all(|(i, b)| {
+            if i % 3 == 2 {
+                *b == b':'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+}
+
+/// The addresses where the board at `mac` advertises its bootloader.
+fn near(mac: &str) -> [String; 2] {
+    let last = u8::from_str_radix(&mac[15..], 16)
+        .unwrap_or(0)
+        .wrapping_add(1);
+    [
+        mac.to_uppercase(),
+        format!("{}{last:02X}", mac[..15].to_uppercase()),
+    ]
+}
+
+/// Which of the `addresses` waiting is our board: `None` while none waits.
+/// Fails when it can't tell. macOS gives its own identifiers, not addresses.
+pub fn pick(addresses: &[String], mac: Option<&str>) -> Result<Option<usize>, String> {
+    let mut waiting: Vec<usize> = (0..addresses.len()).collect();
+    if let Some(mac) = mac.filter(|m| is_mac(m))
+        && !waiting.is_empty()
+        && addresses.iter().all(|a| is_mac(a))
+    {
+        let near = near(mac);
+        waiting.retain(|&i| near.contains(&addresses[i].to_uppercase()));
+    }
+    match waiting.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
+        many => Err(format!(
+            "{} boards wait for an update over Bluetooth, and this computer can't tell which one is ours, so it sends nothing. {WAITING}",
+            many.len()
+        )),
+    }
 }
 
 fn uuid(text: &str) -> Uuid {
     Uuid::from_str(text).expect("a valid UUID")
 }
 
-/// Finds the one bootloader nearby and connects to it. Stops when it finds
-/// none in a minute, or more than one, which could be another board.
-pub fn connect(say: &mut dyn FnMut(&str)) -> Result<Bootloader, String> {
-    let runtime = Runtime::new().map_err(|e| e.to_string())?;
-    let bt = |e: btleplug::Error| format!("Bluetooth: {e}");
-    let device = runtime.block_on(async {
-        let manager = Manager::new().await.map_err(bt)?;
-        let adapter = manager.adapters().await.map_err(bt)?.into_iter().next().ok_or("This computer has no Bluetooth.")?;
-        adapter.start_scan(ScanFilter::default()).await.map_err(bt)?;
-        for _ in 0..SCANS {
-            tokio::time::sleep(SCAN).await;
-            let mut found = Vec::new();
-            for device in adapter.peripherals().await.map_err(bt)? {
-                let Ok(Some(about)) = device.properties().await else { continue };
-                let name = about.local_name.unwrap_or_default();
-                if is_bootloader(&name, about.services.contains(&uuid(SERVICE))) {
-                    found.push((device, name));
-                }
-            }
-            match found.len() {
-                0 => continue,
-                1 => {
-                    let _ = adapter.stop_scan().await;
-                    let (device, name) = found.pop().unwrap();
-                    return Ok::<_, String>((device, name));
-                }
-                n => {
-                    return Err(format!(
-                        "{n} boards wait for an update over Bluetooth, and this computer can't tell which is ours. \
-                         Finish or restart the others first."
-                    ));
-                }
-            }
-        }
-        Err("Found no board waiting for an update over Bluetooth.".into())
-    })?;
-    let (device, name) = device;
-    say(&format!(
-        "Found {}.",
-        if name.is_empty() {
-            "a bootloader"
-        } else {
-            &name
-        }
-    ));
-    let (control, packet, notes) = runtime.block_on(async {
-        device.connect().await.map_err(bt)?;
-        device.discover_services().await.map_err(bt)?;
-        let find = |id: &str| {
-            device
-                .characteristics()
+fn bt(e: btleplug::Error) -> String {
+    format!("Bluetooth: {e}")
+}
+
+/// A device seen in a scan.
+struct Advert {
+    device: Peripheral,
+    address: String,
+    name: String,
+    services: Vec<Uuid>,
+}
+
+/// This computer's Bluetooth adapter.
+pub struct Radio {
+    runtime: Rc<Runtime>,
+    adapter: Adapter,
+}
+
+impl Radio {
+    /// The first adapter.
+    pub fn new() -> Result<Self, String> {
+        let runtime = Rc::new(Runtime::new().map_err(|e| e.to_string())?);
+        let adapter = runtime.block_on(async {
+            let manager = Manager::new().await.map_err(bt)?;
+            manager
+                .adapters()
+                .await
+                .map_err(bt)?
                 .into_iter()
-                .find(|c| c.uuid == uuid(id))
-        };
-        let (control, packet) = match (find(CONTROL_POINT), find(PACKET)) {
-            (Some(c), Some(p)) => (c, p),
-            _ => return Err("The board has no DFU service.".to_owned()),
-        };
-        device.subscribe(&control).await.map_err(bt)?;
-        let mut stream = device.notifications().await.map_err(bt)?;
-        let (tell, notes) = channel();
-        let wanted = control.uuid;
-        tokio::spawn(async move {
-            while let Some(note) = stream.next().await {
-                if note.uuid == wanted && tell.send(note.value).is_err() {
-                    break;
+                .next()
+                .ok_or_else(|| "This computer has no Bluetooth.".to_owned())
+        })?;
+        Ok(Self { runtime, adapter })
+    }
+
+    /// What advertises within `time`.
+    fn scan(&self, time: Duration) -> Result<Vec<Advert>, String> {
+        self.runtime.block_on(async {
+            self.adapter
+                .start_scan(ScanFilter::default())
+                .await
+                .map_err(bt)?;
+            tokio::time::sleep(time).await;
+            let mut found = Vec::new();
+            for device in self.adapter.peripherals().await.map_err(bt)? {
+                if let Ok(Some(about)) = device.properties().await {
+                    let name = about.local_name.unwrap_or_default();
+                    found.push(Advert {
+                        address: device.address().to_string(),
+                        device,
+                        name,
+                        services: about.services,
+                    });
                 }
             }
-        });
-        Ok::<_, String>((control, packet, notes))
-    })?;
-    Ok(Bootloader {
-        runtime,
-        device,
-        control,
-        packet,
-        notes,
-    })
+            Ok(found)
+        })
+    }
+
+    /// The one device for which `wanted` holds, within a minute.
+    fn find(
+        &self,
+        wanted: impl Fn(&Advert) -> bool,
+        mac: Option<&str>,
+        what: &str,
+    ) -> Result<Advert, String> {
+        for _ in 0..SCANS {
+            let mut adverts: Vec<Advert> =
+                self.scan(SCAN)?.into_iter().filter(|a| wanted(a)).collect();
+            let addresses: Vec<String> = adverts.iter().map(|a| a.address.clone()).collect();
+            if let Some(at) = pick(&addresses, mac)? {
+                let _ = self.runtime.block_on(self.adapter.stop_scan());
+                return Ok(adverts.swap_remove(at));
+            }
+        }
+        Err(format!("Found no {what} over Bluetooth. {WAITING}"))
+    }
+
+    fn connect(&self, advert: &Advert) -> Result<(), String> {
+        self.runtime.block_on(async {
+            advert.device.connect().await.map_err(bt)?;
+            advert.device.discover_services().await.map_err(bt)
+        })
+    }
+
+    /// Subscribes to `id` and passes its notifications on.
+    fn listen(
+        &self,
+        device: &Peripheral,
+        id: &str,
+    ) -> Result<(Characteristic, Receiver<Vec<u8>>), String> {
+        let wanted = device
+            .characteristics()
+            .into_iter()
+            .find(|c| c.uuid == uuid(id))
+            .ok_or("The device lacks the service it advertises.")?;
+        self.runtime.block_on(async {
+            device.subscribe(&wanted).await.map_err(bt)?;
+            let mut stream = device.notifications().await.map_err(bt)?;
+            let (tell, notes) = channel();
+            let id = wanted.uuid;
+            tokio::spawn(async move {
+                while let Some(note) = stream.next().await {
+                    if note.uuid == id && tell.send(note.value).is_err() {
+                        break;
+                    }
+                }
+            });
+            Ok((wanted.clone(), notes))
+        })
+    }
+
+    fn bootloader(
+        &self,
+        mac: Option<&str>,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<Bootloader, String> {
+        let service = uuid(SERVICE);
+        let advert = self.find(
+            |a| is_bootloader(&a.name, a.services.contains(&service)),
+            mac,
+            "board waiting for an update",
+        )?;
+        say(&format!(
+            "Found {}.",
+            if advert.name.is_empty() {
+                "a bootloader"
+            } else {
+                &advert.name
+            }
+        ));
+        self.connect(&advert)?;
+        let (control, notes) = self.listen(&advert.device, CONTROL_POINT)?;
+        let packet = advert
+            .device
+            .characteristics()
+            .into_iter()
+            .find(|c| c.uuid == uuid(PACKET))
+            .ok_or("The board has no DFU service.")?;
+        Ok(Bootloader {
+            runtime: self.runtime.clone(),
+            device: advert.device,
+            control,
+            packet,
+            notes,
+        })
+    }
+
+    /// Connects to a companion radio: the one nearby, or the one with `name`.
+    pub fn companion(&self, name: Option<&str>) -> Result<CompanionLink, String> {
+        let service = uuid(UART);
+        let advert = self.find(
+            |a| a.services.contains(&service) && name.is_none_or(|n| a.name == n || a.address == n),
+            None,
+            "companion radio",
+        )?;
+        self.connect(&advert)?;
+        let (_, notes) = self.listen(&advert.device, UART_TX)?;
+        let rx = advert
+            .device
+            .characteristics()
+            .into_iter()
+            .find(|c| c.uuid == uuid(UART_RX))
+            .ok_or("The companion has no UART service.")?;
+        Ok(CompanionLink {
+            runtime: self.runtime.clone(),
+            device: advert.device,
+            rx,
+            notes,
+        })
+    }
+}
+
+/// Finds the one bootloader nearby and connects to it.
+pub fn connect(say: &mut dyn FnMut(&str)) -> Result<Bootloader, String> {
+    Radio::new()?.bootloader(None, say)
+}
+
+/// A connection to a bootloader, as [`Link`] wants it.
+pub struct Bootloader {
+    runtime: Rc<Runtime>,
+    device: Peripheral,
+    control: Characteristic,
+    packet: Characteristic,
+    notes: Receiver<Vec<u8>>,
 }
 
 impl Link for Bootloader {
@@ -125,7 +288,7 @@ impl Link for Bootloader {
                 self.device
                     .write(&self.control, data, WriteType::WithResponse),
             )
-            .map_err(|e| format!("Bluetooth: {e}"))
+            .map_err(bt)
     }
 
     fn packet(&mut self, data: &[u8]) -> Result<(), String> {
@@ -134,7 +297,7 @@ impl Link for Bootloader {
                 self.device
                     .write(&self.packet, data, WriteType::WithoutResponse),
             )
-            .map_err(|e| format!("Bluetooth: {e}"))
+            .map_err(bt)
     }
 
     fn notification(&mut self, within: Duration) -> Option<Vec<u8>> {
@@ -152,6 +315,111 @@ impl Drop for Bootloader {
     }
 }
 
+/// A companion over Bluetooth: one frame per write and per notification.
+pub struct CompanionLink {
+    runtime: Rc<Runtime>,
+    device: Peripheral,
+    rx: Characteristic,
+    notes: Receiver<Vec<u8>>,
+}
+
+impl Transport for CompanionLink {
+    fn send(&mut self, frame: &[u8]) -> Result<(), String> {
+        self.runtime
+            .block_on(self.device.write(&self.rx, frame, WriteType::WithResponse))
+            .map_err(|_| "Lost the connection to the companion.".to_owned())
+    }
+
+    fn recv(&mut self, within: Duration) -> Result<Option<Vec<u8>>, String> {
+        match self.notes.recv_timeout(within) {
+            Ok(frame) => Ok(Some(frame)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
+            Err(_) => Err("Lost the connection to the companion.".into()),
+        }
+    }
+}
+
+impl Drop for CompanionLink {
+    fn drop(&mut self) {
+        let _ = self.runtime.block_on(self.device.disconnect());
+    }
+}
+
+impl Air for Radio {
+    fn ready(&mut self) -> Result<(), String> {
+        let service = uuid(SERVICE);
+        let waiting = self.scan(SCAN)?.into_iter().find(|a| {
+            is_bootloader(&a.name, a.services.contains(&service)) || is_hand_over(&a.name)
+        });
+        match waiting {
+            Some(a) => Err(format!(
+                "{} nearby already waits for an update over Bluetooth, and could be taken for this one. Finish or restart it first.",
+                if a.name.is_empty() {
+                    "A board"
+                } else {
+                    &a.name
+                }
+            )),
+            None => Ok(()),
+        }
+    }
+
+    fn hand_over(&mut self, mac: Option<&str>) -> Result<(), String> {
+        let advert = self.find(
+            |a| is_hand_over(&a.name),
+            mac,
+            "repeater waiting for an update",
+        )?;
+        println!("Restarting it into its bootloader.");
+        self.connect(&advert)
+            .map_err(|e| format!("Can't connect to the repeater over Bluetooth: {e}"))?;
+        // The restart may cut the answer off; finding the bootloader tells.
+        if let Ok((control, _notes)) = self.listen(&advert.device, CONTROL_POINT) {
+            let _ = self.runtime.block_on(advert.device.write(
+                &control,
+                &START_APPLICATION,
+                WriteType::WithResponse,
+            ));
+        }
+        let _ = self.runtime.block_on(advert.device.disconnect());
+        Ok(())
+    }
+
+    fn install(
+        &mut self,
+        bin: &[u8],
+        dat: &[u8],
+        mac: Option<&str>,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        for attempt in 1..=TRIES {
+            let sent = self.bootloader(mac, say).and_then(|mut link| {
+                say(&format!(
+                    "Sending the firmware to the bootloader ({attempt} of {TRIES})."
+                ));
+                let mut shown = 0;
+                ble_dfu::send(&mut link, bin, dat, &mut |done, all| {
+                    let quarter = done * 4 / all;
+                    if (1..4).contains(&quarter) && quarter != shown {
+                        shown = quarter;
+                        say(&format!("Sent {}%.", quarter * 25));
+                    }
+                })
+            });
+            match sent {
+                Ok(()) => return Ok(()),
+                Err(e) => say(&format!("The transfer failed: {e}")),
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        Err(format!("The transfer failed {TRIES} times. {WAITING}"))
+    }
+
+    fn pause(&mut self, time: Duration) {
+        std::thread::sleep(time);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,6 +432,36 @@ mod tests {
             !is_bootloader("RAK4631_OTA", true),
             "the official firmware, before its hand-over"
         );
+        assert!(is_hand_over("RAK4631_OTA"));
         assert!(!is_bootloader("NL-TEST-01", false));
+    }
+
+    #[test]
+    fn the_bootloader_is_at_the_address_or_one_further() {
+        let at = |list: &[&str], mac| {
+            pick(
+                &list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(),
+                mac,
+            )
+        };
+        let mac = Some("AA:BB:CC:DD:EE:FF");
+        assert_eq!(
+            at(&["11:22:33:44:55:66", "AA:BB:CC:DD:EE:00"], mac),
+            Ok(Some(1)),
+            "one further wraps"
+        );
+        assert_eq!(at(&["aa:bb:cc:dd:ee:ff"], mac), Ok(Some(0)));
+        assert_eq!(
+            at(&["11:22:33:44:55:66"], mac),
+            Ok(None),
+            "another board is not ours"
+        );
+        assert_eq!(at(&[], mac), Ok(None));
+        assert!(at(&["A", "B"], None).unwrap_err().contains("2 boards wait"));
+        assert!(
+            at(&["A", "B"], mac).is_err(),
+            "macOS identifiers say nothing of the address"
+        );
+        assert_eq!(at(&["A"], mac), Ok(Some(0)));
     }
 }

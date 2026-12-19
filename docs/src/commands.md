@@ -34,11 +34,14 @@ terp run neighbours        # any command
 terp console               # type commands one by one
 terp update terp-rak4631-…-dfu-ota.zip   # install a firmware on an nRF board
 terp update --bluetooth terp-rak4631-…-dfu-ota.zip   # the same over Bluetooth
+terp nearby "Tower"                       # read a repeater over the mesh, through a companion
 ```
 
 `update` restarts the board into its update mode, also from the official firmware, sends the firmware, and checks afterwards that the public key and all settings are as before. If the transfer breaks off, the board waits in update mode, and running it again finishes the job.
 
 With `--bluetooth` the firmware goes over Bluetooth, to an nRF board with the OTAFIX bootloader. With a USB cable `terp` sends `ota start` over it and checks the key and settings afterwards. Without one, log in to the repeater from the MeshCore app, send `ota start`, and run `terp update --bluetooth` near it. On macOS, allow the terminal to use Bluetooth when it asks.
+
+`nearby` reaches a repeater out of reach of a cable, through your companion radio: see [A repeater out of reach](install.md#a-repeater-out-of-reach).
 
 `status` ends with exit status 1 when a part of the self-test failed, so a script can check a repeater. With more than one USB port, add `--port` and the port that `terp ports` lists.
 

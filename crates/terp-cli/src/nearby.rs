@@ -1,0 +1,494 @@
+//! `terp nearby`: reads a repeater over the mesh through a companion radio,
+//! saves its settings, and with a firmware updates an nRF board over this
+//! computer's Bluetooth, then checks that it came back the same.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use crate::companion::{Companion, Contact, REPEATER, Transport};
+
+/// Settings that both firmwares may know. Secrets are left out: they would
+/// end up in a file on this computer.
+pub const SETTINGS: [&str; 47] = [
+    "name",
+    "radio",
+    "tx",
+    "lat",
+    "lon",
+    "repeat",
+    "advert.interval",
+    "flood.advert.interval",
+    "af",
+    "owner.info",
+    "flood.max.unscoped",
+    "flood.max.advert",
+    "path.hash.mode",
+    "multi.acks",
+    "loop.detect",
+    "dutycycle",
+    "rxdelay",
+    "txdelay",
+    "direct.txdelay",
+    "agc.reset.interval",
+    "int.thresh",
+    "radio.rxgain",
+    "allow.read.only",
+    "flood.max",
+    "bridge.type",
+    "bridge.enabled",
+    "bridge.delay",
+    "bridge.source",
+    "bridge.baud",
+    "bridge.channel",
+    "adc.multiplier",
+    "wifi.ssid",
+    "wifi.telnet",
+    "usb.console",
+    "lowvoltage.enabled",
+    "lowvoltage.sleep",
+    "lowvoltage.wake",
+    "lowvoltage.interval",
+    "sensor.interval",
+    "tier",
+    "firmware.ident",
+    "dc.gate",
+    "dc.gate.thresh",
+    "dc.gate.hyst",
+    "advert.limit",
+    "radio.preamble",
+    "ntp",
+];
+/// `get` keys deliberately not copied: secrets, what `radio` already holds,
+/// and read-only status. A test checks cli.rs against both lists.
+pub const NOT_COPIED: [&str; 7] = [
+    "public.key",
+    "prv.key",
+    "password",
+    "wifi.pass",
+    "freq",
+    "status",
+    "dc.gate.status",
+];
+/// Read with `filter …`, written back as `filter …` lines.
+const FILTERS: [&str; 3] = ["malformed", "age", "rate"];
+/// Below this the board could die halfway, and a half update needs a visit.
+const MIN_BATTERY_MV: u16 = 3600;
+/// The bootloader that keeps waiting after a failed transfer from `ota start`.
+const SAFE_BOOTLOADER: &str = "OTAFIX";
+const LOGINS: usize = 6;
+
+/// After `ota start`: Terp has restarted into the bootloader, the official
+/// firmware waits for a connection until it restarts.
+pub const WAITING: &str = "The repeater may wait for its firmware: run `terp update --bluetooth` with the file near it, or install it over USB.";
+
+/// This computer's Bluetooth, as the update needs it.
+pub trait Air {
+    /// Fails when Bluetooth doesn't work, or another board already waits for
+    /// an update, which could be taken for ours.
+    fn ready(&mut self) -> Result<(), String>;
+    /// Asks the official firmware, after `start ota`, to restart into its bootloader.
+    fn hand_over(&mut self, mac: Option<&str>) -> Result<(), String>;
+    /// Sends the firmware to the bootloader, trying again after a failed transfer.
+    fn install(
+        &mut self,
+        bin: &[u8],
+        dat: &[u8],
+        mac: Option<&str>,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<(), String>;
+    /// Waits, before logging in again.
+    fn pause(&mut self, time: Duration);
+}
+
+/// What `terp nearby` was asked.
+pub struct Request<'a> {
+    /// The name of the repeater, or the start of its public key.
+    pub repeater: &'a str,
+    /// The folder for the settings file.
+    pub out: &'a Path,
+    /// A `-dfu-ota.zip` to install, with its file name, firmware and init packet.
+    pub firmware: Option<(&'a str, Vec<u8>, Vec<u8>)>,
+}
+
+/// What a repeater answered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading {
+    /// Its name, from the contact.
+    pub name: String,
+    /// `board`, `ver`, the public key and the battery, in that order.
+    pub details: Vec<(&'static str, String)>,
+    /// The settings and filters, as `set` and `filter` keys.
+    pub settings: BTreeMap<String, String>,
+}
+
+impl Reading {
+    fn detail(&self, key: &str) -> &str {
+        self.details
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or("", |(_, v)| v)
+    }
+}
+
+/// The repeater whose name is `wanted`, or whose public key starts with it.
+pub fn find<'c>(contacts: &'c [Contact], wanted: &str) -> Result<&'c Contact, String> {
+    let wanted = wanted.trim();
+    let key =
+        (wanted.len() >= 2 && wanted.len() <= 64 && wanted.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| wanted.to_lowercase());
+    let found: Vec<&Contact> = contacts
+        .iter()
+        .filter(|c| {
+            c.kind == REPEATER
+                && (c.name == wanted || key.as_ref().is_some_and(|k| c.hex().starts_with(k)))
+        })
+        .collect();
+    match found.as_slice() {
+        [] => Err(format!(
+            "No repeater '{wanted}' among the companion's contacts. Wait for its advert, or add it in the app."
+        )),
+        [one] => Ok(one),
+        many => {
+            let keys: Vec<String> = many.iter().map(|c| c.hex()[..12].to_owned()).collect();
+            Err(format!(
+                "{} repeaters match '{wanted}': {}. Give the start of the public key instead.",
+                many.len(),
+                keys.join(", ")
+            ))
+        }
+    }
+}
+
+/// A login on one repeater.
+struct Session<'a, T> {
+    companion: &'a mut Companion<T>,
+    contact: Contact,
+    timestamp: u32,
+    say: &'a mut dyn FnMut(&str),
+}
+
+impl<T: Transport> Session<'_, T> {
+    /// Reads what waits in the companion, so an old answer isn't taken for a new one.
+    fn drain(&mut self) -> Result<(), String> {
+        while let Some(text) = self.companion.next_message()? {
+            self.note(&text.text);
+        }
+        Ok(())
+    }
+
+    fn note(&mut self, text: &str) {
+        // The tool takes these from the companion, so the app won't show them.
+        if !text.is_empty() {
+            (self.say)(&format!("Received meanwhile: {text}"));
+        }
+    }
+
+    fn login(&mut self, password: &str) -> Result<(), String> {
+        match self.companion.login(&self.contact, password)? {
+            None => return Err("No answer to the login: a wrong password gets none, or the repeater is out of reach.".into()),
+            Some(false) => return Err("Logged in without admin rights: wrong password.".into()),
+            Some(true) => {}
+        }
+        // A command needs a newer timestamp than the login, which the companion's clock gave.
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as u32);
+        self.timestamp = now.max(self.companion.time()?);
+        Ok(())
+    }
+
+    /// Sends a CLI command and returns the repeater's answer.
+    fn ask(&mut self, command: &str) -> Result<String, String> {
+        self.timestamp += 1;
+        let wait = self
+            .companion
+            .command(&self.contact, self.timestamp, command)?;
+        let deadline = std::time::Instant::now() + wait;
+        let prefix: [u8; 6] = self.contact.key[..6].try_into().unwrap();
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err(format!("No answer to '{command}'."));
+            }
+            match self.companion.next_message()? {
+                // In slices, in case the push came before this listens.
+                None => self
+                    .companion
+                    .wait_for_message(left.min(Duration::from_secs(1)))?,
+                Some(text) if text.from == prefix => return Ok(text.text.trim().to_owned()),
+                Some(text) => self.note(&text.text),
+            }
+        }
+    }
+
+    fn value(&mut self, command: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .ask(command)?
+            .strip_prefix("> ")
+            .map(|v| v.trim().to_owned()))
+    }
+
+    fn read(&mut self) -> Result<Reading, String> {
+        let board = self.ask("board")?;
+        let version = self.ask("ver")?;
+        let key = self
+            .ask("get public.key")?
+            .trim_start_matches("> ")
+            .to_lowercase();
+        if key != self.contact.hex() {
+            return Err(
+                "The repeater answers with another public key than its contact has.".into(),
+            );
+        }
+        let mut settings = BTreeMap::new();
+        for key in SETTINGS {
+            if let Some(value) = self.value(&format!("get {key}"))? {
+                settings.insert(key.to_owned(), value);
+            }
+        }
+        for name in FILTERS {
+            if let Some(value) = self.value(&format!("filter {name}"))? {
+                settings.insert(format!("filter {name}"), value);
+            }
+        }
+        if let Some(watched) = self.value("filter watch")? {
+            // Public is always watched; the rest is shown as a comma list.
+            let list: Vec<&str> = watched
+                .split(',')
+                .filter(|c| !c.is_empty() && *c != "Public")
+                .collect();
+            settings.insert("filter watch".into(), list.join(","));
+        }
+        let battery = self
+            .companion
+            .battery_mv(&self.contact)?
+            .ok_or("No answer to the status request.")?;
+        let details = vec![
+            ("board", board),
+            ("version", version),
+            ("public key", key),
+            ("battery", format!("{battery} mV")),
+        ];
+        Ok(Reading {
+            name: self.contact.name.clone(),
+            details,
+            settings,
+        })
+    }
+
+    /// Refuses another board or an almost empty battery, and otherwise sends
+    /// `ota start`. Returns the Bluetooth address the repeater answers with.
+    fn start_update(
+        &mut self,
+        board: &str,
+        reading: &Reading,
+        air: &mut dyn Air,
+    ) -> Result<Option<String>, String> {
+        if !fits(board, reading.detail("board")) {
+            return Err(format!(
+                "The file is for {board}, and this repeater is a {}.",
+                reading.detail("board")
+            ));
+        }
+        let battery: u16 = reading
+            .detail("battery")
+            .split(' ')
+            .next()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        if battery == 0 {
+            (self.say)("The repeater doesn't measure its battery.");
+        } else if battery < MIN_BATTERY_MV {
+            return Err(format!(
+                "The battery is almost empty ({battery} mV). Update when it is above {MIN_BATTERY_MV} mV."
+            ));
+        }
+        let ours = is_ours(reading.detail("version"));
+        // Terp doesn't know its bootloader.
+        let loader = if ours {
+            String::new()
+        } else {
+            self.ask("get bootloader.ver")?
+        };
+        if !loader.to_uppercase().contains(SAFE_BOOTLOADER) {
+            (self.say)(&format!(
+                "Warning: the bootloader is not known to be {SAFE_BOOTLOADER}. Others may not wait again after a failed transfer, and then the board needs a USB cable."
+            ));
+        }
+        air.ready()?;
+        let command = if ours { "ota start" } else { "start ota" };
+        let reply = self.ask(command).map_err(|e| format!("{e} {WAITING}"))?;
+        if !reply.starts_with(if ours {
+            "OTA: rebooting into the bootloader"
+        } else {
+            "OK"
+        }) {
+            return Err(format!("The repeater refused '{command}': {reply}"));
+        }
+        (self.say)(&format!("Sent '{command}'."));
+        Ok(mac_of(&reply))
+    }
+}
+
+/// Logs in on the repeater and reads it. `then` runs before the logout.
+fn read<T: Transport, R>(
+    companion: &mut Companion<T>,
+    wanted: &str,
+    password: &mut dyn FnMut(&str) -> String,
+    say: &mut dyn FnMut(&str),
+    then: impl FnOnce(&mut Session<T>, &Reading) -> Result<R, String>,
+) -> Result<(Reading, R), String> {
+    let contacts = companion.contacts()?;
+    let contact = find(&contacts, wanted)?.clone();
+    say(&format!(
+        "Found {} ({}).",
+        contact.name,
+        &contact.hex()[..12]
+    ));
+    let prompt = format!("Admin password of {}: ", contact.name);
+    let mut session = Session {
+        companion,
+        contact,
+        timestamp: 0,
+        say,
+    };
+    session.drain()?;
+    session.login(&password(&prompt))?;
+    (session.say)("Logged in.");
+    let result = session
+        .read()
+        .and_then(|reading| then(&mut session, &reading).map(|r| (reading, r)));
+    let contact = session.contact.clone();
+    // Best effort: a lost companion can't log out either.
+    let _ = companion.logout(&contact);
+    result
+}
+
+/// Stops unless the repeater runs the new firmware with the same settings.
+fn compare(
+    before: &Reading,
+    after: &Reading,
+    commit: Option<&str>,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    if let Some(commit) = commit.filter(|c| !after.detail("version").contains(c)) {
+        return Err(format!(
+            "The repeater runs {}, not the new firmware ({commit}).",
+            after.detail("version")
+        ));
+    }
+    say(&format!(
+        "Version: {} -> {}",
+        before.detail("version"),
+        after.detail("version")
+    ));
+    let keys: std::collections::BTreeSet<&String> = before
+        .settings
+        .keys()
+        .chain(after.settings.keys())
+        .collect();
+    let changed: Vec<&&String> = keys
+        .iter()
+        .filter(|k| before.settings.get(**k) != after.settings.get(**k))
+        .collect();
+    for key in &changed {
+        let show = |r: &Reading| {
+            r.settings
+                .get(**key)
+                .cloned()
+                .unwrap_or_else(|| "(none)".into())
+        };
+        say(&format!("{key}: {} -> {}", show(before), show(after)));
+    }
+    if !changed.is_empty() {
+        return Err(format!(
+            "{} settings differ after the update. The file has the old ones.",
+            changed.len()
+        ));
+    }
+    say("Same public key and settings as before.");
+    Ok(())
+}
+
+/// Reads, saves, and with a firmware updates and checks. `now` names the file.
+pub fn run<T: Transport>(
+    companion: &mut Companion<T>,
+    request: &Request,
+    password: &mut dyn FnMut(&str) -> String,
+    say: &mut dyn FnMut(&str),
+    air: &mut dyn Air,
+    now: &Stamp,
+) -> Result<(), String> {
+    let board = match &request.firmware {
+        None => None,
+        Some((file, bin, dat)) => Some(check_file(file, bin, dat)?),
+    };
+    // Kept for the login after the update, never saved.
+    let mut asked: Option<String> = None;
+    let mut ask = |prompt: &str| asked.get_or_insert_with(|| password(prompt)).clone();
+    let (before, mac) = read(
+        companion,
+        request.repeater,
+        &mut ask,
+        say,
+        |session, reading| {
+            for (key, value) in &reading.details {
+                let mut name = key.to_string();
+                name[..1].make_ascii_uppercase();
+                (session.say)(&format!("{name}: {value}"));
+            }
+            let path = save(request.out, reading, now)?;
+            (session.say)(&format!(
+                "Saved {} settings in {}",
+                reading.settings.len(),
+                path.display()
+            ));
+            match board {
+                Some(board) => session.start_update(board, reading, air).map(Some),
+                None => Ok(None),
+            }
+        },
+    )?;
+    let (Some(mac), Some((file, bin, dat))) = (mac, &request.firmware) else {
+        return Ok(());
+    };
+    if !is_ours(before.detail("version")) {
+        air.hand_over(mac.as_deref())?;
+    }
+    air.install(bin, dat, mac.as_deref(), say)?;
+    say("Installed. Waiting for the repeater to restart.");
+    let key = before.detail("public key").to_owned();
+    let mut last = String::new();
+    for attempt in 0..LOGINS {
+        air.pause(Duration::from_secs(if attempt == 0 { 15 } else { 10 }));
+        match read(companion, &key, &mut ask, say, |_, _| Ok(())) {
+            Ok((after, ())) => return compare(&before, &after, commit_of(file), say),
+            Err(e) if e.starts_with("Lost the connection") => return Err(e),
+            Err(e) => last = e,
+        }
+    }
+    let contacts = companion.contacts()?;
+    if contacts
+        .iter()
+        .any(|c| c.kind == REPEATER && c.name == before.name && c.hex() != key)
+    {
+        return Err(
+            "A repeater with its name came back with another public key: it lost its identity."
+                .into(),
+        );
+    }
+    Err(format!(
+        "The repeater doesn't answer after the update. {last}"
+    ))
+}
+
+pub mod command;
+mod file;
+mod names;
+
+pub use file::{Stamp, save};
+use names::check_file;
+pub use names::{NRF_BOARDS, board_of, commit_of, fits, is_ours, mac_of};
+#[cfg(test)]
+mod tests;

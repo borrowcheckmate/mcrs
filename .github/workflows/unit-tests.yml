@@ -252,7 +252,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      # Node, Rust, unzip and Python come with the runner. The tests make their
+      # Node, Rust and unzip come with the runner. The tests make their
       # images with `cargo xtask`, as the release does.
       - name: Test filling settings into images
         run: node --test tools/firmware-settings.test.mjs
@@ -268,12 +268,6 @@ jobs:
 
       - name: Test the migration page
         run: node --test tools/switch.test.mjs
-
-      - name: Test updating a repeater over the mesh and Bluetooth
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install meshcore==2.3.25 nrf-ota==0.6.0
-          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tools -p 'test_*.py'
 
   mqtt:
     name: MQTT transport

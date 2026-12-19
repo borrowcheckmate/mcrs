@@ -4,8 +4,10 @@
 pub mod ble_dfu;
 pub mod bluetooth;
 pub mod commands;
+pub mod companion;
 pub mod console;
 pub mod dfu;
+pub mod nearby;
 pub mod package;
 pub mod settings;
 pub mod update;
