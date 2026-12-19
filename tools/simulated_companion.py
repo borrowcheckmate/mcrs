@@ -1,7 +1,7 @@
 """A companion radio and the repeaters it reaches over the mesh, for the tests
 of nearby_update.py. It speaks the companion protocol over TCP, as the
 official companion firmware does over Wi-Fi, and answers like the official
-firmware and MCRS do: a wrong password gets no answer, an empty one a guest
+firmware and Terp do: a wrong password gets no answer, an empty one a guest
 login, and a CLI command whose timestamp is not newer than the last is ignored.
 """
 

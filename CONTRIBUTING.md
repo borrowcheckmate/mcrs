@@ -86,7 +86,7 @@ Aim to keep new files under 500 lines. When one grows a distinct concern, make i
 
 Pull requests fail when the firmware grows past our limit, which is about 90% of the space
 on the board. Sizes are for v0.3.2; the summary of each
-[Check Firmware](https://github.com/borrowcheckmate/mcrs/actions/workflows/check-firmware.yml)
+[Check Firmware](https://github.com/borrowcheckmate/terp/actions/workflows/check-firmware.yml)
 run has the current ones.
 
 | Boards | Firmware | Our limit | Space on the board |
