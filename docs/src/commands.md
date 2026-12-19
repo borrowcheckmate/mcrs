@@ -22,6 +22,26 @@ Run these over USB or Telnet, or log in from the MeshCore app with the admin pas
 | `hibernate <minutes>` | Sleeps for 1 to 44640 minutes. You can't reach it until then |
 | `erase config` | **Erases all settings and the private key,** and restarts as a new node |
 
+## From the command line
+
+`terp` runs these commands from a terminal on a repeater on a USB cable, with Terp or the official firmware:
+
+```sh
+terp status                # firmware, key, self-test and status
+terp settings              # the most used settings
+terp set repeat off        # change one
+terp run neighbours        # any command
+terp console               # type commands one by one
+```
+
+`status` ends with exit status 1 when a part of the self-test failed, so a script can check a repeater. With more than one USB port, add `--port` and the port that `terp ports` lists.
+
+There is no download yet. With [Rust](https://rustup.rs) installed, put it in place from a copy of this repository with:
+
+```sh
+cargo install --path crates/terp-cli
+```
+
 ## Testing on a USB cable
 
 `trace` and `test rx` work only on the USB console. Over the radio and over Telnet they are refused, so nobody away from the board can watch its traffic or try packets on it. `selftest` also works over Telnet and, for an admin, from the MeshCore app; there it answers in one line, `OK` or `WARN` with the short reasons, for example `WARN radio recovered 3x, sensors: none`.

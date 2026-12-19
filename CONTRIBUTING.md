@@ -135,6 +135,8 @@ Firmware space is limited, so prefer `core`, `alloc` and what is already here. A
 - an active, trustworthy maintainer and a licence compatible with MIT,
 - a sentence in the PR on why it is needed and what it adds to the firmware size.
 
+`terp` in `crates/terp-cli` runs on a computer, so `no_std` and the firmware size don't apply there. The maintainer, the licence and the sentence on why still do.
+
 ## Tests and data
 
 Tests must pass on any machine: no absolute paths, no network, no radio. Never commit real private keys, passwords or locations of real repeaters.

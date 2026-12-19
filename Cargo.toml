@@ -1,7 +1,8 @@
 [workspace]
 members = ["crates/*", "fuzz"]
-# The firmware crates build for their own chips, each as its own workspace.
-exclude = ["crates/terp-esp32", "crates/terp-nrf52840"]
+# The firmware crates build for their own chips, and the command-line tool has its
+# own libraries: each is its own workspace.
+exclude = ["crates/terp-cli", "crates/terp-esp32", "crates/terp-nrf52840"]
 resolver = "3"
 
 [workspace.package]

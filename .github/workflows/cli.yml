@@ -1,0 +1,49 @@
+name: Command Line
+
+on:
+  push:
+    branches: [develop]
+    paths: ["crates/terp-cli/**", ".github/workflows/cli.yml"]
+  pull_request:
+    paths: ["crates/terp-cli/**", ".github/workflows/cli.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: terp
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/terp-cli
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo
+            crates/terp-cli/target
+          key: cargo-${{ runner.os }}-cli-${{ hashFiles('crates/terp-cli/Cargo.lock') }}
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
