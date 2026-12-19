@@ -1329,7 +1329,7 @@ async fn handle_get_command<P: Platform, S: Storage>(
         "prv.key" if request.privilege.is_privileged() => {
             let mut output = String::from("> ");
             let key = context.with_config(|config| *config.private_key()).await;
-            append_hex(&mut output, key.as_bytes());
+            append_hex(&mut output, &key.official_bytes());
             output
         }
         "prv.key" => denied_text(),
