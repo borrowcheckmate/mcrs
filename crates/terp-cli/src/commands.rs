@@ -22,6 +22,9 @@ Commands:
   update <file>         Install a -dfu-ota.zip on an nRF board, and check that
                         its key and settings stayed. Works from the official
                         firmware too
+  update --bluetooth <file>
+                        The same over Bluetooth. Without a USB cable, first
+                        send `ota start` from the MeshCore app
 
 Without --port, terp uses the only USB port there is.
 ";

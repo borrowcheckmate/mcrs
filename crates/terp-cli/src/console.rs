@@ -143,6 +143,33 @@ impl<P: Read + Write> Console<P> {
         Err(Error::Timeout)
     }
 
+    /// Sends a command after which the repeater restarts, such as `ota start`,
+    /// and returns what came back before it went. No fence follows: the
+    /// board is gone by then. Drop the console right after this.
+    pub fn last(&mut self, command: &str) -> Result<String, Error> {
+        check(command)?;
+        self.drain()?;
+        self.send(command)?;
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut received = Vec::new();
+        let mut chunk = [0u8; 1024];
+        // The board restarts while this reads; whatever came is the answer.
+        while let Ok(n @ 1..) = self.port.read(&mut chunk) {
+            received.extend_from_slice(&chunk[..n]);
+            if received.len() > MAX_BUFFER {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&received).replace('\r', "");
+        Ok(text
+            .lines()
+            .filter(|l| l.trim() != command)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_owned())
+    }
+
     /// The value of `get <key>`, or `None` when the answer has no single value.
     pub fn get(&mut self, key: &str) -> Result<Option<String>, Error> {
         Ok(value(&self.command(&format!("get {key}"))?).map(str::to_owned))
@@ -281,6 +308,19 @@ pub(crate) mod tests {
     fn the_echo_of_a_command_with_a_trailing_space_is_left_out() {
         let received = "set owner.info \r\nOK\r\nget public.key\r\n> 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\r\n";
         assert_eq!(answer(received, "set owner.info ").as_deref(), Some("OK"));
+    }
+
+    #[test]
+    fn a_last_command_sends_no_fence() {
+        let mut c = console(|_| "OTA: rebooting into the bootloader".into(), false);
+        assert_eq!(
+            c.last("ota start").unwrap(),
+            "OTA: rebooting into the bootloader"
+        );
+        assert!(
+            c.port.out.is_empty() && c.port.line.is_empty(),
+            "nothing else was sent"
+        );
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! `terp`: manage a repeater on a USB cable. The parts that don't touch the
 //! terminal, so a desktop app can use them later.
 
+pub mod ble_dfu;
+pub mod bluetooth;
 pub mod commands;
 pub mod console;
 pub mod dfu;
