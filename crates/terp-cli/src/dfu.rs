@@ -23,9 +23,6 @@ const TRIES: usize = 3;
 pub enum Stage {
     Start,
     Transfer,
-    /// Everything was sent, but the board didn't restart: the bootloader
-    /// keeps waiting, so the update can be sent again.
-    Restart,
 }
 
 /// The CRC-16 of the bootloader's packets and of the image in the init
@@ -100,7 +97,7 @@ pub fn messages(bin: &[u8], dat: &[u8]) -> Vec<(Vec<u8>, Duration)> {
 }
 
 /// How long the board may take to restart after the last packet.
-fn activate(len: usize) -> Duration {
+pub fn activate(len: usize) -> Duration {
     let pages = (len / PAGE + 1) as f64;
     Duration::from_micros(((pages * (ERASE_MS + WRITE_MS) + 5000.0) * 1000.0) as u64)
 }
@@ -148,9 +145,10 @@ fn listen<P: Read>(port: &mut P, within: Duration) -> Heard {
     Heard::Nothing
 }
 
-/// Sends an application and its init packet to a board in update mode, and
-/// waits until it restarts. The bootloader only restarts when the CRC of
-/// what it wrote is right. `progress` hears the packets sent and the total.
+/// Sends an application and its init packet to a board in update mode. The
+/// bootloader then writes it and restarts, but only when the CRC of what it
+/// wrote is right. Wait [`activate`] before closing the port: on macOS,
+/// reading a port whose board restarts can crash the USB serial driver. `progress` hears the packets sent and the total.
 pub fn transfer<P: Read + Write>(
     port: &mut P,
     bin: &[u8],
@@ -186,13 +184,7 @@ pub fn transfer<P: Read + Write>(
             sleep(*after);
         }
     }
-    let deadline = Instant::now() + activate(bin.len());
-    while Instant::now() < deadline {
-        if let Heard::Lost = listen(port, Duration::from_millis(200)) {
-            return Ok(());
-        }
-    }
-    Err(Stage::Restart)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -349,6 +341,7 @@ mod tests {
         let mut boot = Bootloader::new();
         assert_eq!(send(&mut boot, &bin, &dat), Ok(()));
         assert_eq!(boot.image, bin);
+        assert!(boot.restarted, "the bootloader found the CRC right");
     }
 
     #[test]
@@ -366,23 +359,6 @@ mod tests {
         let mut boot = Bootloader::new();
         boot.silent = true;
         assert_eq!(send(&mut boot, &bin, &dat), Err(Stage::Start));
-    }
-
-    #[test]
-    fn a_wrong_crc_keeps_the_bootloader_waiting() {
-        let (bin, mut dat) = package(1000);
-        let at = dat.len() - 1;
-        dat[at] ^= 1;
-        let mut boot = Bootloader::new();
-        let result = transfer(
-            &mut boot,
-            &bin,
-            &dat,
-            Duration::from_millis(20),
-            &|_| {},
-            &mut |_, _| {},
-        );
-        assert_eq!(result, Err(Stage::Restart));
     }
 
     #[test]

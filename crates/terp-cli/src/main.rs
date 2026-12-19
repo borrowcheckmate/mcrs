@@ -103,7 +103,8 @@ fn install(port: &str, args: &[String]) -> Result<Outcome, String> {
     let back = update::wait_for_port(ports, Duration::from_secs(30))?;
     // Its console takes a moment longer than its port.
     std::thread::sleep(Duration::from_secs(2));
-    let after = update::snapshot(&mut open(&back)?)?;
+    let after = update::snapshot(&mut open(&back)?)
+        .map_err(|e| format!("{e} If the board is still in update mode, run the update again."))?;
     println!("Now:     {}", after.version);
     let changed = update::differences(&before, &after);
     if changed.is_empty() {

@@ -60,18 +60,18 @@ pub fn differences(before: &Snapshot, after: &Snapshot) -> Vec<String> {
     found
 }
 
-/// Opening at 1200 baud and dropping DTR restarts a board with Terp or
-/// Adafruit's Arduino core, so the official firmware too, into update mode.
+/// Opening at 1200 baud and closing restarts a board with Terp or Adafruit's
+/// Arduino core, so the official firmware too, into update mode. Closing
+/// drops DTR, and the board restarts when it sees that. Dropping it while the
+/// port is open instead makes the board go away under an open port, which
+/// crashed macOS in its USB serial driver.
 pub fn touch(port: &str) {
-    if let Ok(mut serial) = serialport::new(port, 1200)
+    let serial = serialport::new(port, 1200)
         .timeout(Duration::from_millis(100))
-        .open()
-    {
-        let _ = serial.write_data_terminal_ready(true);
-        sleep(Duration::from_millis(100));
-        let _ = serial.write_data_terminal_ready(false);
-        sleep(Duration::from_millis(100));
-    }
+        .dtr_on_open(true)
+        .open();
+    sleep(Duration::from_millis(100));
+    drop(serial);
 }
 
 /// Waits for exactly one USB port, after the old one went away.
@@ -115,10 +115,15 @@ pub fn send(port: &str, package: &Package, out: &mut impl Write) -> Result<(), S
         },
     );
     let _ = writeln!(out);
+    if result.is_ok() {
+        // The bootloader writes the last pages and restarts; close only after that.
+        sleep(dfu::activate(package.bin.len()));
+    }
     result.map_err(|stage| match stage {
         Stage::Start => "The bootloader didn't answer. Nothing changed on the board.".to_owned(),
-        Stage::Transfer => "The transfer broke off. The bootloader waits; run the update again.".to_owned(),
-        Stage::Restart => "The board didn't restart after the transfer. The bootloader waits; run the update again.".to_owned(),
+        Stage::Transfer => {
+            "The transfer broke off. The bootloader waits; run the update again.".to_owned()
+        }
     })
 }
 
