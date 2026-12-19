@@ -1,5 +1,5 @@
 //! Checks that the official repeater behaves in the simulator, and compares it
-//! with ours. `tools/compare-official.sh` runs these.
+//! with ours. `cargo xtask compare-official` runs these.
 use crate::{
     all_linked, group_text, hops, only_its_regions_are_repeated,
     sim::{

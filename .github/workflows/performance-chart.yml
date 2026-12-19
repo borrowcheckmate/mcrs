@@ -10,7 +10,7 @@ on:
       - "crates/terp-repeater/src/**"
       - "crates/terp-protocol/**"
       - "crates/terp-repeater/tests/mesh/**"
-      - "tools/compare-official.sh"
+      - "crates/xtask/src/compare.rs"
       - "Cargo.lock"
   workflow_dispatch:
 
@@ -47,10 +47,10 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-${{ github.job }}-
 
       - name: Measure
-        run: tools/compare-official.sh chart
+        run: cargo xtask compare-official chart
 
       - name: Record the runs that the website plays
-        run: tools/compare-official.sh play
+        run: cargo xtask compare-official play
 
       - name: Upload the chart and its table
         uses: actions/upload-artifact@v7

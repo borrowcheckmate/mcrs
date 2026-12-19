@@ -1,6 +1,6 @@
 //! Measures the village under rising traffic and under spam. Real messages come
 //! from the phone, spam from a second transmitter at the other end.
-//! `tools/compare-official.sh load` prints the tables.
+//! `cargo xtask compare-official load` prints the tables.
 use crate::{
     group_text, in_region,
     sim::{Firmware, Mesh},

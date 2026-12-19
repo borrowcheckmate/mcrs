@@ -1,5 +1,5 @@
 //! Runs the official MeshCore repeater as a node, through `shim.cpp`. It is only
-//! built by `tools/compare-official.sh`.
+//! built by `cargo xtask compare-official`.
 use super::{SimRadio, World, identity_seed, random_seed};
 use crate::console::SimConsole;
 use std::{
@@ -9,7 +9,7 @@ use std::{
     task::Poll,
 };
 
-/// Of spreading factor 7 at 62.5 kHz, which `tools/compare-official.sh` sets.
+/// Of spreading factor 7 at 62.5 kHz, which `cargo xtask compare-official` sets.
 const SYMBOL_MS: f64 = 2.048;
 /// How much of a preamble a radio needs to notice a transmission, as in
 /// `SimRadio::channel_status`.

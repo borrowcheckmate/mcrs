@@ -138,7 +138,7 @@ async function sha256(bytes) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 }
 
-// nRF52840 UF2, as tools/nrf-uf2.py writes it.
+// nRF52840 UF2, as `cargo xtask build` writes it.
 
 function openUf2(file) {
   const view = viewOf(file);

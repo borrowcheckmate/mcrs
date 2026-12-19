@@ -60,7 +60,7 @@ check before sending (the official one has it off).
 
 These runs have no noise or differences in signal strength, and how the official firmware
 notices a busy channel is modelled. Read the numbers as a comparison, not as a prediction for
-a real mesh. Run it yourself with `tools/compare-official.sh`.
+a real mesh. Run it yourself with `cargo xtask compare-official`.
 
 ## Busy and spammed
 
@@ -181,7 +181,7 @@ older than the table above:
   seconds, the official firmware keeps it. See [issue 47](https://github.com/borrowcheckmate/terp/issues/47).
 * Collisions lose messages before the duty cycle does, which in theory allows 26 a minute on both.
 
-`tools/compare-official.sh load` prints every rate, with delays, airtime and how the limit is
+`cargo xtask compare-official load` prints every rate, with delays, airtime and how the limit is
 calculated. It takes about ten minutes on ten cores.
 
 ## Highest message rate
@@ -207,4 +207,4 @@ Updated by hand, before links differed in strength.
 * From several places, fewer messages arrive at low rates too, so 90% is reached sooner,
   while 75% holds longer than from one phone.
 
-`tools/compare-official.sh capacity` measures it again, in about ten minutes on ten cores.
+`cargo xtask compare-official capacity` measures it again, in about ten minutes on ten cores.

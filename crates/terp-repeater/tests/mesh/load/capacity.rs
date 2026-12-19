@@ -78,7 +78,7 @@ fn shown(rate: Option<u64>) -> String {
 
 /// Writes the table to `MESH_AFTER`.
 #[test]
-#[ignore = "run by tools/compare-official.sh capacity"]
+#[ignore = "run by cargo xtask compare-official capacity"]
 fn capacity() {
     let combos: Vec<(usize, usize)> = (0..table::FIRMWARE.len())
         .flat_map(|firmware| (0..VILLAGES.len()).map(move |village| (firmware, village)))

@@ -2,7 +2,8 @@
 //
 // Every format is checked by comparing: filling an empty image has to give the
 // same bytes as building the image with the settings already in it. The images
-// are built here or by Python, not by the module. Needs python3, no packages.
+// are built here or by `cargo xtask`, as the release builds them, not by the
+// module. Needs cargo and unzip.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -88,47 +89,52 @@ function merged(filled) {
   return image;
 }
 
-/** Wrapped by the script that makes the released files. */
+const root = fileURLToPath(new URL('..', import.meta.url));
+const xtask = (...args) => execFileSync('cargo', ['xtask', ...args], { cwd: root });
+
+/** Wrapped as the release wraps it. */
 function uf2(filled, at) {
   writeFileSync(file('app.bin'), firmware(filled, at));
-  const script = fileURLToPath(new URL('nrf-uf2.py', import.meta.url));
-  execFileSync('python3', [script, '--base', '0x26000', file('app.bin'), file('app.uf2')]);
+  xtask('uf2', '0x26000', file('app.bin'), file('app.uf2'));
   return readFileSync(file('app.uf2'));
 }
 
-// The package of `adafruit-nrfutil dfu genpkg`: the same entries, stored by
-// Python's zipfile, with Python's own CRC-16.
-const makeZip = `
-import binascii, json, struct, sys, zipfile
-data = open(sys.argv[1], 'rb').read()
-crc = binascii.crc_hqx(data, 0xffff)
-data_packet = struct.pack('<HHIHHH', 82, 65535, 0xffffffff, 1, 65534, crc)
-manifest = {'manifest': {'application': {'bin_file': 'app.bin', 'dat_file': 'app.dat',
-    'init_packet_data': {'application_version': 4294967295, 'device_revision': 65535,
-    'device_type': 82, 'firmware_crc16': crc, 'softdevice_req': [65534]}}, 'dfu_version': 0.5}}
-with zipfile.ZipFile(sys.argv[2], 'w', int(sys.argv[3])) as package:
-    for name, content in (('app.dat', data_packet), ('app.bin', data),
-                          ('manifest.json', json.dumps(manifest, indent=4))):
-        info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
-        info.compress_type = package.compression
-        package.writestr(info, content)
-`;
-
-// Reads it back with Python, which checks the zip's own CRCs.
-const checkZip = `
-import binascii, json, struct, sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as package:
-    assert package.testzip() is None
-    app = json.loads(package.read('manifest.json'))['manifest']['application']
-    crc = binascii.crc_hqx(package.read(app['bin_file']), 0xffff)
-    assert app['init_packet_data']['firmware_crc16'] == crc
-    assert struct.unpack('<H', package.read(app['dat_file'])[-2:])[0] == crc
-`;
-
-function zip(filled, compression = 0) {
+/** The DFU package of the release. */
+function zip(filled) {
   writeFileSync(file('app.bin'), firmware(filled));
-  execFileSync('python3', ['-I', '-c', makeZip, file('app.bin'), file('dfu.zip'), `${compression}`]);
+  xtask('dfu-package', file('app.bin'), file('dfu.zip'));
   return readFileSync(file('dfu.zip'));
+}
+
+/** A zip of stored entries, with `method` written in its headers. */
+function storedZip(entries, method = 0) {
+  const locals = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, text] of entries) {
+    const data = Buffer.from(text);
+    const fields = Buffer.alloc(26);
+    fields.writeUInt16LE(20, 0);
+    fields.writeUInt16LE(method, 4);
+    fields.writeUInt32LE(crc32(data), 10);
+    fields.writeUInt32LE(data.length, 14);
+    fields.writeUInt32LE(data.length, 18);
+    fields.writeUInt16LE(name.length, 22);
+    const local = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), fields, Buffer.from(name), data]);
+    const tail = Buffer.alloc(16);
+    tail.writeUInt32LE(offset, 12);
+    central.push(Buffer.concat([Buffer.from('PK\x01\x02\x14\x00', 'latin1'), fields, tail.subarray(4), Buffer.from(name)]));
+    locals.push(local);
+    offset += local.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 'latin1');
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
 }
 
 const formats = {
@@ -168,9 +174,14 @@ for (const [name, make] of Object.entries(formats)) {
   });
 }
 
-test('the zip still passes checks by Python', async () => {
-  writeFileSync(file('filled.zip'), await fillSettings(zip(block()), long));
-  execFileSync('python3', ['-I', '-c', checkZip, file('filled.zip')]);
+test('a filled zip is what the release makes of that firmware', async () => {
+  const filled = await fillSettings(zip(block()), long);
+  writeFileSync(file('filled.zip'), filled);
+  execFileSync('unzip', ['-tq', file('filled.zip')]);
+  const { bin, dat } = tool.readPackage(filled);
+  writeFileSync(file('app.bin'), bin);
+  xtask('dfu-package', file('app.bin'), file('again.zip'));
+  same(Buffer.from(dat), Buffer.from(tool.readPackage(readFileSync(file('again.zip'))).dat));
 });
 
 test('refuses a private key', async () => {
@@ -239,14 +250,10 @@ test('refuses a damaged image', async () => {
 });
 
 test('refuses another kind of zip', async () => {
-  await assert.rejects(fillSettings(zip(block(), 8), ''), /as this project makes them/);
-  execFileSync('python3', [
-    '-I',
-    '-c',
-    "import sys, zipfile\nzipfile.ZipFile(sys.argv[1], 'w').writestr('a.txt', 'a')",
-    file('other.zip'),
-  ]);
-  await assert.rejects(fillSettings(readFileSync(file('other.zip')), ''), /not a DFU package/);
+  const { bin, dat } = tool.readPackage(zip(block()));
+  const entries = [['app.dat', dat], ['app.bin', bin], ['manifest.json', '{}']];
+  await assert.rejects(fillSettings(storedZip(entries, 8), ''), /as this project makes them/);
+  await assert.rejects(fillSettings(storedZip([['a.txt', 'a']]), ''), /not a DFU package/);
 });
 
 test('has the layout of settings_block.rs', () => {

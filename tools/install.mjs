@@ -6,7 +6,7 @@ import { DfuError, touch, transfer } from './dfu.mjs';
 import { readPackage } from './firmware-settings.mjs';
 
 // The devices, by the name in their file names: the ESP32-S3 boards here, the
-// nRF52840 boards below. `flashMB` is as `--flash-size` in the Makefile.
+// nRF52840 boards below. `flashMB` is as `--flash-size` in `cargo xtask build`.
 //
 // `amplifierDb` is what the amplifier behind the radio chip adds, from the
 // board files of the official firmware: variants/heltec_v4/platformio.ini (10

@@ -123,10 +123,9 @@ test('an image may not reach the settings', async () => {
 });
 
 test('the flash sizes are those the images are built for', () => {
-  const makefile = read('../Makefile').toString();
+  const xtask = read('../crates/xtask/src/main.rs').toString();
   for (const [board, { flashMB }] of Object.entries(BOARDS)) {
-    const variable = board.toUpperCase().replaceAll('-', '_');
-    assert.match(makefile, new RegExp(`^${variable}_FLASH_SIZE := ${flashMB}mb$`, 'm'));
+    assert.match(xtask, new RegExp(`\\("${board}", "[\\w-]+", "${flashMB}mb"\\)`));
   }
 });
 

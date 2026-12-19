@@ -32,8 +32,10 @@ Building firmware also needs:
 | `cargo test --locked -p terp-repeater --test mesh` | Simulated mesh only |
 | `cargo clippy --locked --all-targets` | Lint; add no new warnings |
 | `rustfmt --edition 2024 <files>` | Format the files you changed |
-| `make solar-p1-uf2` | Firmware for an nRF52840 board in `dist`; also `rak4631`, `xiao-nrf52840` and `heltec-t096` |
-| `make heltec-v3-bins` | Firmware for a Heltec board in `dist`; also `heltec-v4` and `heltec-wsl3` |
+| `cargo xtask build solar-p1` | Firmware for an nRF52840 board in `dist`: `.elf`, `.uf2` and `-dfu-ota.zip`; also `rak4631`, `xiao-nrf52840` and `heltec-t096` |
+| `cargo xtask build heltec-v3` | Firmware for a Heltec board in `dist`; also `heltec-v4` and `heltec-wsl3`. Needs the `esp` toolchain and `espflash` |
+| `cargo xtask build <board> --profile uk.conf` | The same with a profile from `profiles/` |
+| `cargo xtask` | Every other task |
 
 ## Simulated mesh
 
@@ -43,12 +45,12 @@ Building firmware also needs:
 cargo test -p terp-repeater --test mesh -- --ignored write_viewer
 ```
 
-`tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. It also writes `tools/mesh-runs.json`, which the same page plays on the website; the workflow that updates the performance chart commits it, so don't commit it by hand. Every pull request that touches the Rust tests links that page in a comment; the results below it appear only when the firmware, protocol or simulator changed.
+`cargo xtask compare-official play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. It also writes `tools/mesh-runs.json`, which the same page plays on the website; the workflow that updates the performance chart commits it, so don't commit it by hand. Every pull request that touches the Rust tests links that page in a comment; the results below it appear only when the firmware, protocol or simulator changed.
 
 To see what a change does to the mesh, compare your working tree with `develop` or another commit:
 
 ```sh
-tools/compare-mesh.sh develop
+cargo xtask compare-mesh develop
 ```
 
 It runs the same meshes 200 times on both and prints a table. Pull requests get the same table in that comment. Bold differences are unlikely to be chance:
@@ -61,16 +63,16 @@ It runs the same meshes 200 times on both and prints a table. Pull requests get 
 To compare with the official MeshCore repeater, run the script below or the Compare With Official Firmware workflow. It downloads a pinned version and builds it unchanged, so it needs git, curl and a C++ compiler:
 
 ```sh
-tools/compare-official.sh
+cargo xtask compare-official
 ```
 
 The chart in the README, `docs/src/performance.svg`, and its table, `docs/src/performance.md`, update themselves: after a merge into `develop` that changes the firmware, protocol or simulator, a workflow measures them and commits them if they changed. Don't edit them by hand. A pull request shows the new numbers and the change in its comment. To write both files yourself:
 
 ```sh
-tools/compare-official.sh chart
+cargo xtask compare-official chart
 ```
 
-Everything else is updated by hand when the results change: the other tables in `docs/src/simulated-mesh.md`, of which `tools/compare-official.sh capacity` measures the highest message rate, and the numbers in the text there and in the README. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
+Everything else is updated by hand when the results change: the other tables in `docs/src/simulated-mesh.md`, of which `cargo xtask compare-official capacity` measures the highest message rate, and the numbers in the text there and in the README. The animation there is `target/mesh.svg`, written together with the playback page; copy it to `docs/src/mesh.svg`.
 
 ### Documentation
 
