@@ -240,7 +240,8 @@ mod tests {
             ..Default::default()
         };
         let error = send(&mut boot, &bin, &init, &mut |_, _| {}).unwrap_err();
-        assert!(error.contains("of 160 bytes"), "{error}");
+        let sent = CHUNK * usize::from(RECEIPT_EVERY);
+        assert!(error.contains(&format!("of {sent} bytes")), "{error}");
         assert!(!boot.started);
     }
 
