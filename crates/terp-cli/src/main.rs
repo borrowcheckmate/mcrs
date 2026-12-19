@@ -90,7 +90,7 @@ fn open(port: &str) -> Result<Console<Box<dyn serialport::SerialPort>>, String> 
     Ok(Console::new(serial, Duration::from_secs(10)))
 }
 
-/// `terp update <file>`: read, restart into update mode, send, check.
+/// The exit code: 1 when the board was refused or changed, 2 on an error.
 fn finish(result: Result<Outcome, String>) -> ExitCode {
     match result {
         Ok(Outcome::Done) => ExitCode::SUCCESS,
