@@ -63,6 +63,15 @@ impl PrivateKey {
         }
     }
 
+    /// The 128-digit form that the official firmware's `set prv.key` takes.
+    pub fn official_bytes(&self) -> [u8; 64] {
+        let mut bytes = self.expanded_bytes();
+        bytes[0] &= 248;
+        bytes[31] &= 63;
+        bytes[31] |= 64;
+        bytes
+    }
+
     fn expanded_bytes(&self) -> [u8; 64] {
         match self {
             Self::Seed(seed) => Sha512::digest(seed).into(),
@@ -168,6 +177,20 @@ mod tests {
         assert_eq!(
             peer.shared_secret_with_ed25519_public(identity.public_key()),
             Some(shared)
+        );
+    }
+
+    #[test]
+    fn a_seed_exports_as_meshcore_would() {
+        // EXPANDED is what MeshCore made from seed [7; 32].
+        let seed = PrivateKey::Seed([7; 32]);
+        assert_eq!(hex(&seed.official_bytes()), EXPANDED);
+        let expanded = PrivateKey::from_hex(EXPANDED).unwrap();
+        assert_eq!(hex(&expanded.official_bytes()), EXPANDED);
+        let back = PrivateKey::from_hex(&hex(&seed.official_bytes())).unwrap();
+        assert_eq!(
+            Identity::from_private_key(back).public_key(),
+            Identity::from_private_key(seed).public_key()
         );
     }
 

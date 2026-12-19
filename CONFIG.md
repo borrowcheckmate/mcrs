@@ -63,6 +63,8 @@ reboot
 
 `<private-key>` can either be a 64-character hexadecimal seed, or it can be a 128-character hexadecimal keypair as used by the official MeshCore repeater firmware.
 
+`get prv.key` always prints the 128-character form, so the official firmware accepts it with `set prv.key`.
+
 ## Name and location
 
 To customise the information that other people can see about the repeater, you can set the name, optional owner information and optional latitude/longitude location. This information is visible to anyone.
