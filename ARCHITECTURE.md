@@ -11,7 +11,7 @@ crates/
   terp-i2c-sensors/  environment sensors on I²C
   terp-nrf52840/     the nRF52840 chip; own target, outside the workspace
   terp-esp32/        the ESP32-S3 chip; own target, outside the workspace
-  terp-desktop/      desktop app for owners; own workspace, outside the firmware's
+  terp-cli/          `terp`, the command line for owners; own workspace
 boards/              one file per board: pins, radio settings, USB
 profiles/            settings per country or use, built in or chosen at build time
 fuzz/                fuzzing of the protocol decoder
@@ -105,7 +105,7 @@ Earlier versions kept the settings in LittleFS, which `store/old.rs` only reads,
 
 `crates/terp-esp32` and `crates/terp-nrf52840` are outside the Cargo workspace, because each has its own target, toolchain and lock file. Both give `store.rs` their flash.
 
-`crates/terp-desktop` is the desktop app, with its own workspace and lock file, so the firmware's build and tests stay without its GUI libraries. `console.rs` sends commands over USB to Terp or the official firmware. Both echo what they get, so after each command it sends `get public.key`, and the full answer to that shows the command has finished, as the migration page does. `worker.rs` owns the port on its own thread, `settings.rs` lists the settings the app shows and reads `selftest`, and `main.rs` draws the window with `eframe`.
+`crates/terp-cli` is `terp`, the command line for owners, with its own workspace and lock file, so the firmware's build and tests stay without its libraries. `console.rs` sends commands over USB to Terp or the official firmware. Both echo what they get, so after each command it sends `get public.key`, and the full answer to that shows the command has finished, as the migration page does. `settings.rs` lists the settings it shows and reads `selftest`. `commands.rs` has the commands, on any port, so tests give it a simulated repeater; `main.rs` only picks and opens the port. A desktop app can later use the same library.
 
 - `esp32`: shared by the Heltec ESP32-S3 boards. Wi-Fi, update page, telnet and MQTT connections. Firmware has two update slots. It marks itself as working after the first watchdog check, or before a restart on purpose. Until then the official bootloader goes back to the previous app if it crashes. While updates are on, the page serves plain HTTP, and only `/update`, `/reboot` and `/status` are taken from the board itself (an IPv4 `Host`) or from `https://borrowcheckmate.github.io`, as `app/ota_page.rs` decides; any other `Origin` gets 403 before the body is read, and the setup page may read the answers. It sends no header that needs a CORS preflight, which the page does not answer, and pauses between requests, as the board takes one connection at a time. A failed upload leaves the old firmware selected: only a finished, verified image is activated.
 - `nrf52840`: USB console, sleep and battery. Updates go through the bootloader, which firmware must not overwrite; `memory.x` sets the bounds. GPREGRET tells the bootloader which update mode to start: `ota start` for Bluetooth, `ota start usb` for a USB drive and a serial port, the 1200 baud touch for only the port.
@@ -120,7 +120,7 @@ In `crates/terp-repeater/tests/mesh/`, `sim.rs` implements `Platform` and `Radio
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | `unit-tests.yml` | PRs, `develop`, `main` | Tests, also of the settings tool, setup page and `nearby_update.py` with its Bluetooth update, the simulated mesh page. A PR that changes only `**.md`, `docs/` or `tools/*.mjs`/`*.html` skips the Rust jobs. A PR that changes `crates/terp-repeater/src/`, `crates/terp-protocol/`, `crates/terp-repeater/tests/mesh/`, `tools/compare-official.sh`, `tools/compare-mesh.sh` or `Cargo.lock` also compares with the base branch and with the official firmware |
-| `desktop.yml` | PRs and `develop` that change `crates/terp-desktop/` | Tests and lints the desktop app |
+| `cli.yml` | PRs and `develop` that change `crates/terp-cli/` | Tests and lints `terp` |
 | `check-firmware.yml` | PRs | Compiles every board and checks the firmware size |
 | `compare-official.yml` | Request | Compares with the official firmware on the simulated mesh |
 | `docs.yml` | PRs and `develop` that change `docs/`, `tools/`, `profiles/`, `README.md` or `CONFIG.md`; `development-build.yml` | Builds the website: the documentation in `docs/` with mdBook, the setup page, the migration page and the images of the pre-release `development`, named in `firmware/index.json`. Publishes it on GitHub Pages from `develop` |

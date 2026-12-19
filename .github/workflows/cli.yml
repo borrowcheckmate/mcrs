@@ -1,18 +1,18 @@
-name: Desktop App
+name: Command Line
 
 on:
   push:
     branches: [develop]
-    paths: ["crates/terp-desktop/**", ".github/workflows/desktop.yml"]
+    paths: ["crates/terp-cli/**", ".github/workflows/cli.yml"]
   pull_request:
-    paths: ["crates/terp-desktop/**", ".github/workflows/desktop.yml"]
+    paths: ["crates/terp-cli/**", ".github/workflows/cli.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: cli-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -20,11 +20,11 @@ env:
 
 jobs:
   test:
-    name: Desktop app
+    name: terp
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: crates/terp-desktop
+        working-directory: crates/terp-cli
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -39,8 +39,8 @@ jobs:
         with:
           path: |
             ~/.cargo
-            crates/terp-desktop/target
-          key: cargo-${{ runner.os }}-desktop-${{ hashFiles('crates/terp-desktop/Cargo.lock') }}
+            crates/terp-cli/target
+          key: cargo-${{ runner.os }}-cli-${{ hashFiles('crates/terp-cli/Cargo.lock') }}
 
       - name: Test
         run: cargo test --locked

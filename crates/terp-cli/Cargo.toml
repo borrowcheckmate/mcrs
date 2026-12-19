@@ -1,0 +1,17 @@
+[package]
+name = "terp-cli"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/borrowcheckmate/terp"
+description = "Manage Terp and MeshCore repeaters from the command line"
+
+[[bin]]
+name = "terp"
+path = "src/main.rs"
+
+# Its own workspace: the firmware's build and tests stay without these libraries.
+[workspace]
+
+[dependencies]
+serialport = { version = "4.10", default-features = false }

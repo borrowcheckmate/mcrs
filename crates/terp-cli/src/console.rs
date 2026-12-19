@@ -177,18 +177,30 @@ impl<P: Read + Write> Console<P> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::VecDeque;
 
     const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
     /// A repeater that echoes each line and answers from `answers`.
-    struct Fake {
+    pub(crate) struct Fake {
         answers: fn(&str) -> String,
         out: VecDeque<u8>,
         line: String,
         official: bool,
+    }
+
+    impl Fake {
+        /// A repeater that answers from `answers`, with the official firmware's `->` if `official`.
+        pub(crate) fn new(answers: fn(&str) -> String, official: bool) -> Self {
+            Self {
+                answers,
+                out: VecDeque::new(),
+                line: String::new(),
+                official,
+            }
+        }
     }
 
     impl Read for Fake {

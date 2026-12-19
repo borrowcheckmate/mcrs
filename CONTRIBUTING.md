@@ -135,7 +135,7 @@ Firmware space is limited, so prefer `core`, `alloc` and what is already here. A
 - an active, trustworthy maintainer and a licence compatible with MIT,
 - a sentence in the PR on why it is needed and what it adds to the firmware size.
 
-The desktop app in `crates/terp-desktop` runs on a computer, so `no_std` and the firmware size don't apply there. The maintainer, the licence and the sentence on why still do.
+`terp` in `crates/terp-cli` runs on a computer, so `no_std` and the firmware size don't apply there. The maintainer, the licence and the sentence on why still do.
 
 ## Tests and data
 

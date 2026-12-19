@@ -22,12 +22,24 @@ Run these over USB or Telnet, or log in from the MeshCore app with the admin pas
 | `hibernate <minutes>` | Sleeps for 1 to 44640 minutes. You can't reach it until then |
 | `erase config` | **Erases all settings and the private key,** and restarts as a new node |
 
-## The desktop app
+## From the command line
 
-The desktop app shows the self-test and status of a repeater on a USB cable, changes the most used settings, and has a console for the other commands. It works with Terp and with the official firmware. There is no download yet; with [Rust](https://rustup.rs) installed, start it from a copy of this repository with:
+`terp` runs these commands from a terminal on a repeater on a USB cable, with Terp or the official firmware:
 
 ```sh
-cargo run --release --manifest-path crates/terp-desktop/Cargo.toml
+terp status                # firmware, key, self-test and status
+terp settings              # the most used settings
+terp set repeat off        # change one
+terp run neighbours        # any command
+terp console               # type commands one by one
+```
+
+`status` ends with exit status 1 when a part of the self-test failed, so a script can check a repeater. With more than one USB port, add `--port` and the port that `terp ports` lists.
+
+There is no download yet. With [Rust](https://rustup.rs) installed, put it in place from a copy of this repository with:
+
+```sh
+cargo install --path crates/terp-cli
 ```
 
 ## Testing on a USB cable
