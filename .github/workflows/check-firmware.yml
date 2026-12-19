@@ -75,7 +75,7 @@ jobs:
         working-directory: .
         run: |
           cargo install espflash --version 4.4.0 --locked
-          make heltec-v3-upgrade-bin
+          cargo xtask build heltec-v3
           echo "BYTES=$(stat -c %s dist/*-upgrade.bin)" >> "$GITHUB_ENV"
           # What the heap and other static memory leave for the stack.
           symbol() { readelf -sW crates/terp-esp32/target/*/release/terp-heltec_v3 | awk -v name="$1" '$8 == name { print $2; exit }'; }

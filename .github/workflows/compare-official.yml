@@ -23,4 +23,4 @@ jobs:
       - name: Compare
         run: |
           set -o pipefail
-          tools/compare-official.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo xtask compare-official | tee -a "$GITHUB_STEP_SUMMARY"

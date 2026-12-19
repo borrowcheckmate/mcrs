@@ -1,5 +1,5 @@
 //! Measures the viewer's scenes over many seeds, to compare two versions of the
-//! repeater. `tools/compare-mesh.sh` runs both and prints the table.
+//! repeater. `cargo xtask compare-mesh` runs both and prints the table.
 use crate::{
     sim::{Firmware, Outcome},
     viewer::{SCENES, Scene},
@@ -170,7 +170,7 @@ fn table(before: &Results, after: &Results) -> String {
 /// Writes the results to `MESH_AFTER`, and compares them with `MESH_BEFORE` if
 /// that is set.
 #[test]
-#[ignore = "run by tools/compare-mesh.sh"]
+#[ignore = "run by cargo xtask compare-mesh"]
 fn compare() {
     let Ok(output) = std::env::var("MESH_AFTER") else {
         return;
@@ -190,7 +190,7 @@ fn compare() {
 /// it is built with the official settings, only the rows for that.
 #[cfg(official)]
 #[test]
-#[ignore = "run by tools/compare-official.sh"]
+#[ignore = "run by cargo xtask compare-official"]
 fn official_table() {
     let setups: &[(&str, &[Firmware])] = if cfg!(terp_profile) {
         &[("This fork, official settings", &[Firmware::Ours])]

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { frame } from './dfu.mjs';
 import { crc16 } from './firmware-settings.mjs';
 import { enterUpdateMode, installNrf, NRF_BOARDS, NRF_IMAGE_MAX } from './install.mjs';
@@ -19,28 +20,17 @@ after(() => rmSync(temp, { recursive: true }));
 const bin = Uint8Array.from({ length: 3000 }, (_, i) => [0xc0, 0xdb, 0xdc, 0xdd, i & 0xff, i >> 8][i % 6]);
 const dat = new Uint8Array(14);
 new DataView(dat.buffer).setUint16(0, 0x52, true);
+// No application or device version, as genpkg writes it.
+dat.fill(0xff, 2, 8);
 new DataView(dat.buffer).setUint16(8, 1, true);
 new DataView(dat.buffer).setUint16(10, 0xfffe, true);
 new DataView(dat.buffer).setUint16(12, crc16(bin), true);
 
-/** A package as `adafruit-nrfutil dfu genpkg` makes it: stored entries. */
-function zip(firmware = bin, packet = dat) {
+/** A package as the release makes it, with `cargo xtask dfu-package`. */
+function zip(firmware = bin) {
   writeFileSync(join(temp, 'app.bin'), firmware);
-  writeFileSync(join(temp, 'app.dat'), packet);
-  const manifest = {
-    manifest: {
-      application: { bin_file: 'app.bin', dat_file: 'app.dat', init_packet_data: { firmware_crc16: crc16(firmware) } },
-      dfu_version: 0.5,
-    },
-  };
-  writeFileSync(join(temp, 'manifest.json'), JSON.stringify(manifest));
-  const script = `
-import sys, zipfile
-with zipfile.ZipFile('dfu.zip', 'w') as package:
-    for name in ('app.dat', 'app.bin', 'manifest.json'):
-        package.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), open(name, 'rb').read())
-`;
-  execFileSync('python3', ['-I', '-c', script], { cwd: temp });
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  execFileSync('cargo', ['xtask', 'dfu-package', join(temp, 'app.bin'), join(temp, 'dfu.zip')], { cwd: root });
   return new Uint8Array(readFileSync(join(temp, 'dfu.zip')));
 }
 
@@ -142,9 +132,7 @@ test('no port chosen, a .uf2 and a file that is too large', async () => {
   await assert.rejects(installNrf({ serial, image: { ...image, board: null }, ...fast }), { kind: 'refused' });
 
   const large = new Uint8Array(NRF_IMAGE_MAX + 4);
-  const packet = dat.slice();
-  new DataView(packet.buffer).setUint16(12, crc16(large), true);
-  const { board, result } = await run({}, { bytes: zip(large, packet) });
+  const { board, result } = await run({}, { bytes: zip(large) });
   assert.equal(result.kind, 'refused');
   assert.deepEqual(board.opened, []);
 });
@@ -195,6 +183,6 @@ test('the touch opens at 1200 baud and drops DTR', async () => {
 test('an image ends before the settings', () => {
   const layout = read('../crates/terp-nrf52840/memory.x');
   const settings = Number(/LITTLEFS\s+:\s+ORIGIN = (0x\w+)/.exec(layout)[1]);
-  const origins = [...read('../Makefile').matchAll(/UF2_BASE := (0x\w+)/g)].map((match) => Number(match[1]));
+  const origins = [...read('../crates/xtask/src/main.rs').matchAll(/"[\w-]+", (0x2\w+)\)/g)].map((match) => Number(match[1]));
   assert.equal(NRF_IMAGE_MAX, settings - Math.min(...origins));
 });

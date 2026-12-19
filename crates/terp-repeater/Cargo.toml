@@ -50,5 +50,5 @@ defmt = { version = "1.2.0", features = ["unstable-test"] }
 embassy-time = { version = "0.5.1", features = ["mock-driver", "generic-queue-8"] }
 
 [lints.rust]
-# Set by tools/compare-official.sh, which links the official firmware.
+# Set by cargo xtask compare-official, which links the official firmware.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(official)"] }

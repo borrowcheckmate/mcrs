@@ -256,7 +256,7 @@ fn limits_text() -> String {
 
 /// Writes the tables to `MESH_AFTER`.
 #[test]
-#[ignore = "run by tools/compare-official.sh load"]
+#[ignore = "run by cargo xtask compare-official load"]
 fn table() {
     let results = run(&(0..cases().len()).collect::<Vec<_>>());
     let mut rows = results.chunks(FIRMWARE.len());
@@ -345,7 +345,7 @@ fn table() {
 /// Writes the chart and its table to the directory `MESH_AFTER`. With
 /// `MESH_CHANGES`, also the changes from the table in `MESH_BEFORE` to there.
 #[test]
-#[ignore = "run by tools/compare-official.sh chart"]
+#[ignore = "run by cargo xtask compare-official chart"]
 fn write_chart() {
     let all = cases();
     let picked: Vec<_> = chart::CASES
