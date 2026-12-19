@@ -724,13 +724,13 @@ mod tests {
                 "Repeater",
                 "Heltec V3",
                 FIRMWARE_VERSION,
-                "MCRS MQTT",
+                "Terp MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default()
             ),
             format!(
-                "{{\"status\":\"online\",\"repeat\":true,\"origin\":\"Repeater\",\"origin_id\":\"{key}\",\"model\":\"Heltec V3\",\"firmware_version\":\"{FIRMWARE_VERSION}\",\"radio\":\"869.618,62.500,8,8\",\"client_version\":\"MCRS MQTT\",\"timestamp\":\"1970-01-01T00:00:00Z\",\"stats\":{{\"battery_mv\":null,\"noise_floor\":null,\"uptime_secs\":0,\"uptime_ms\":0}}}}"
+                "{{\"status\":\"online\",\"repeat\":true,\"origin\":\"Repeater\",\"origin_id\":\"{key}\",\"model\":\"Heltec V3\",\"firmware_version\":\"{FIRMWARE_VERSION}\",\"radio\":\"869.618,62.500,8,8\",\"client_version\":\"Terp MQTT\",\"timestamp\":\"1970-01-01T00:00:00Z\",\"stats\":{{\"battery_mv\":null,\"noise_floor\":null,\"uptime_secs\":0,\"uptime_ms\":0}}}}"
             )
         );
         assert_eq!(
@@ -741,13 +741,13 @@ mod tests {
                 "Repeater",
                 "Heltec V3",
                 FIRMWARE_VERSION,
-                "MCRS MQTT",
+                "Terp MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default()
             ),
             format!(
-                "{{\"status\":\"offline\",\"repeat\":true,\"origin\":\"Repeater\",\"origin_id\":\"{key}\",\"model\":\"Heltec V3\",\"firmware_version\":\"{FIRMWARE_VERSION}\",\"radio\":\"869.618,62.500,8,8\",\"client_version\":\"MCRS MQTT\",\"timestamp\":\"1970-01-01T00:00:00Z\",\"stats\":{{\"battery_mv\":null,\"noise_floor\":null,\"uptime_secs\":0,\"uptime_ms\":0}}}}"
+                "{{\"status\":\"offline\",\"repeat\":true,\"origin\":\"Repeater\",\"origin_id\":\"{key}\",\"model\":\"Heltec V3\",\"firmware_version\":\"{FIRMWARE_VERSION}\",\"radio\":\"869.618,62.500,8,8\",\"client_version\":\"Terp MQTT\",\"timestamp\":\"1970-01-01T00:00:00Z\",\"stats\":{{\"battery_mv\":null,\"noise_floor\":null,\"uptime_secs\":0,\"uptime_ms\":0}}}}"
             )
         );
     }
@@ -763,7 +763,7 @@ mod tests {
                 "Repeater \"北\"\n\\",
                 "Board\tV3",
                 &version_with_control,
-                "MCRS MQTT",
+                "Terp MQTT",
                 TEST_RADIO,
                 1_790_539_044,
                 StatusStats::default(),
@@ -772,7 +772,7 @@ mod tests {
             assert_eq!(
                 json,
                 format!(
-                    "{{\"status\":\"{status}\",\"repeat\":true,\"origin\":\"Repeater \\\"北\\\"\\u000a\\\\\",\"origin_id\":\"{key}\",\"model\":\"Board\\u0009V3\",\"firmware_version\":\"{FIRMWARE_VERSION}\\u000d\",\"radio\":\"869.618,62.500,8,8\",\"client_version\":\"MCRS MQTT\",\"timestamp\":\"2026-09-27T19:57:24Z\",\"stats\":{{\"battery_mv\":null,\"noise_floor\":null,\"uptime_secs\":0,\"uptime_ms\":0}}}}"
+                    "{{\"status\":\"{status}\",\"repeat\":true,\"origin\":\"Repeater \\\"北\\\"\\u000a\\\\\",\"origin_id\":\"{key}\",\"model\":\"Board\\u0009V3\",\"firmware_version\":\"{FIRMWARE_VERSION}\\u000d\",\"radio\":\"869.618,62.500,8,8\",\"client_version\":\"Terp MQTT\",\"timestamp\":\"2026-09-27T19:57:24Z\",\"stats\":{{\"battery_mv\":null,\"noise_floor\":null,\"uptime_secs\":0,\"uptime_ms\":0}}}}"
                 )
             );
         }
@@ -784,7 +784,7 @@ mod tests {
                 "R",
                 "B",
                 FIRMWARE_VERSION,
-                "MCRS MQTT",
+                "Terp MQTT",
                 TEST_RADIO,
                 1_790_539_045,
                 StatusStats::default()
@@ -804,7 +804,7 @@ mod tests {
                     "Repeater",
                     "Board",
                     FIRMWARE_VERSION,
-                    "MCRS MQTT",
+                    "Terp MQTT",
                     TEST_RADIO,
                     0,
                     StatusStats::default(),
@@ -825,7 +825,7 @@ mod tests {
                 "Repeater",
                 "Board",
                 FIRMWARE_VERSION,
-                "MCRS MQTT",
+                "Terp MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default(),
@@ -845,7 +845,7 @@ mod tests {
                     "Repeater",
                     "Board",
                     FIRMWARE_VERSION,
-                    "MCRS MQTT",
+                    "Terp MQTT",
                     TEST_RADIO,
                     0,
                     StatusStats {
@@ -940,7 +940,7 @@ mod tests {
                 "Repeater",
                 "Heltec V3",
                 FIRMWARE_VERSION,
-                "MCRS MQTT",
+                "Terp MQTT",
                 TEST_RADIO,
                 0,
                 StatusStats::default(),
@@ -957,14 +957,14 @@ mod tests {
             "Repeater",
             "Heltec V3",
             FIRMWARE_VERSION,
-            "MCRS MQTT",
+            "Terp MQTT",
             TEST_RADIO,
             0,
             StatusStats::default(),
         );
         let connect = connect_packet(
             (&config.username, &config.password),
-            "mcrs-cdcdcd-1",
+            "terp-cdcdcd-1",
             &status,
             &offline,
         );

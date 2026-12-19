@@ -184,7 +184,7 @@ export async function transfer(port, { bin, dat }, { onProgress = () => {}, slee
 
 /**
  * Opens a port at 1200 baud and drops DTR, which restarts a board that answers
- * the touch, with Adafruit's Arduino core or with MCRS, into update mode. It
+ * the touch, with Adafruit's Arduino core or with Terp, into update mode. It
  * then is another port.
  */
 export async function touch(port, { sleep = wait } = {}) {

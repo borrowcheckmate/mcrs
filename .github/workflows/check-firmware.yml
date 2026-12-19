@@ -78,15 +78,15 @@ jobs:
           make heltec-v3-upgrade-bin
           echo "BYTES=$(stat -c %s dist/*-upgrade.bin)" >> "$GITHUB_ENV"
           # What the heap and other static memory leave for the stack.
-          symbol() { readelf -sW crates/terp-esp32/target/*/release/mcrs-heltec_v3 | awk -v name="$1" '$8 == name { print $2; exit }'; }
+          symbol() { readelf -sW crates/terp-esp32/target/*/release/terp-heltec_v3 | awk -v name="$1" '$8 == name { print $2; exit }'; }
           echo "Heltec V3: $(((0x$(symbol _stack_start_cpu0) - 0x$(symbol _stack_end_cpu0)) / 1024)) KiB of memory for the stack" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build one nRF firmware
         if: matrix.chip == 'nrf52840'
         run: |
-          cargo build --release --locked --bin mcrs-solar-p1
+          cargo build --release --locked --bin terp-solar-p1
           bytes=0
-          for segment in $(readelf -lW target/thumbv7em-none-eabi/release/mcrs-solar-p1 | awk '$1 == "LOAD" { print $5 }'); do
+          for segment in $(readelf -lW target/thumbv7em-none-eabi/release/terp-solar-p1 | awk '$1 == "LOAD" { print $5 }'); do
             bytes=$((bytes + segment))
           done
           echo "BYTES=$bytes" >> "$GITHUB_ENV"

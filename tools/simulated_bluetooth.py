@@ -23,7 +23,7 @@ SUCCESS, CRC_ERROR = 0x01, 0x05
 
 class Board:
     """The Bluetooth side of a repeater. `official` boards answer `start ota`
-    with their address and wait for a hand-over, MCRS boards restart into the
+    with their address and wait for a hand-over, Terp boards restart into the
     bootloader at `ota start`. `drops` are the image sizes at which a
     transfer loses its connection, once each. `comes_back` changes the
     repeater after an update: a version, key or settings."""

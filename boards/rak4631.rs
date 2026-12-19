@@ -75,7 +75,7 @@ async fn main(_spawner: embassy_executor::Spawner) -> ! {
     // Match the upstream board's USB identity for local bring-up.
     let mut usb_config = embassy_usb::Config::new(0x239a, 0x8029);
     usb_config.manufacturer = Some("RAKwireless");
-    usb_config.product = Some("MCRS RAK4631");
+    usb_config.product = Some("Terp RAK4631");
     let serial = alloc::format!(
         "{:08X}{:08X}",
         embassy_nrf::pac::FICR.deviceid(1).read(),

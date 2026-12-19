@@ -10,11 +10,11 @@ export const MESSAGES = {
     'so the file is not sent there. The file holds your password and Wi-Fi secrets.',
   'status-lost':
     'Could not reach the repeater there. This works in Chrome or Edge on a computer, and you have ' +
-    'to choose "Allow" when the browser asks. An older MCRS does not let ' +
+    'to choose "Allow" when the browser asks. An older version does not let ' +
     'this website in. The way that always works: download the file and upload it on the ' +
     "repeater's own page at that address.",
   'status-failed': 'The repeater answered an error to the status request. Check the address.',
-  'not-mcrs': 'That answer is not from an MCRS update page. Check the address.',
+  'not-mcrs': 'That answer is not from a Terp update page. Check the address.',
   'upload-lost':
     'The connection broke off while the file was being sent. The old firmware still runs on the ' +
     'repeater. Try again, and keep this page open.',
@@ -94,7 +94,8 @@ export async function updateOverWifi({ fetch, address, file, onStep = () => {}, 
     throw new WifiUpdateError('status-lost', undefined, error);
   }
   const line = text.split('\n', 1)[0] ?? '';
-  if (!line.startsWith('Current firmware: MCRS ')) {
+  // MCRS is the name of versions before Terp.
+  if (!/^Current firmware: (Terp|MCRS) /.test(line)) {
     throw new WifiUpdateError('not-mcrs', `${MESSAGES['not-mcrs']} It answered: ${line.slice(0, 80)}`);
   }
   onStep('firmware', `The repeater runs ${line.slice('Current firmware: '.length)}.`);

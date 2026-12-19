@@ -63,8 +63,8 @@ fn git_status(manifest_dir: &Path, args: &[&str]) -> Option<bool> {
 }
 
 fn configure_defaults() {
-    println!("cargo:rustc-check-cfg=cfg(mcrs_profile)");
-    println!("cargo:rerun-if-env-changed=MCRS_PROFILE");
+    println!("cargo:rustc-check-cfg=cfg(terp_profile)");
+    println!("cargo:rerun-if-env-changed=TERP_PROFILE");
     // Track firmware sources as well as the defaults themselves. Declaring
     // any rerun-if-changed disables Cargo's default whole-package tracking.
     println!("cargo:rerun-if-changed=build.rs");
@@ -73,7 +73,7 @@ fn configure_defaults() {
     println!("cargo:rerun-if-changed=../../profiles/new-repeater.conf");
     let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
     let workspace = Path::new(&manifest).join("../..");
-    if let Some(selected) = env::var_os("MCRS_PROFILE").filter(|value| !value.is_empty()) {
+    if let Some(selected) = env::var_os("TERP_PROFILE").filter(|value| !value.is_empty()) {
         let file = Path::new(&selected);
         // Bare filenames refer to the profiles directory. Explicit paths are
         // resolved from the workspace root (absolute paths work unchanged).
@@ -95,7 +95,7 @@ fn configure_defaults() {
             !path.contains(['\n', '\r']),
             "profile path must not contain newlines"
         );
-        println!("cargo:rustc-env=MCRS_PROFILE_PATH={path}");
-        println!("cargo:rustc-cfg=mcrs_profile");
+        println!("cargo:rustc-env=TERP_PROFILE_PATH={path}");
+        println!("cargo:rustc-cfg=terp_profile");
     }
 }

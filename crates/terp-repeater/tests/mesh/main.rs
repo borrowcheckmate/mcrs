@@ -107,7 +107,7 @@ fn a_repeater_with_wrong_settings_in_its_image_starts_without_them() {
     let mut mesh = Mesh::running(&[Firmware::Filled(text)], &[(1, 0)], 1);
     assert!(mesh.ask(0, "get name").contains("> Repeater-"));
     // With the regions of a new repeater, which a profile replaces.
-    #[cfg(not(mcrs_profile))]
+    #[cfg(not(terp_profile))]
     assert!(mesh.ask(0, "region list allowed").contains("bx"));
 }
 

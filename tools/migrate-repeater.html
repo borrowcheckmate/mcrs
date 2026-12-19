@@ -4,7 +4,7 @@
   <meta charset="utf-8"/>
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
   <title>
-   MeshCore → MCRS migration
+   MeshCore → Terp migration
   </title>
   <style>
     :root {
@@ -302,7 +302,7 @@
    <strong>In development, not ready to use.</strong> This version has never run on a real board. Don't install it on a repeater that people depend on.
   </p>
   <h1>
-   MeshCore → MCRS repeater migration
+   MeshCore → Terp repeater migration
   </h1>
   <p>
    Read the original repeater, keep a backup, install the replacement, then check and apply its settings. All processing stays in this page; it asks the web for nothing but the published firmware when you install.
@@ -377,7 +377,7 @@
     2 · Review
    </h2>
    <p>
-    Review what was read from MeshCore alongside the old read command and the new MCRS write command. Values remain in their original units; conversions appear in the planned commands. Target-only readings are labelled explicitly.
+    Review what was read from MeshCore alongside the old read command and the new Terp write command. Values remain in their original units; conversions appear in the planned commands. Target-only readings are labelled explicitly.
    </p>
    <button id="download">
     Download secret JSON backup
@@ -427,13 +427,13 @@
   </section>
   <section id="install-step">
    <h2>
-    3 · Install MCRS
+    3 · Install Terp
    </h2>
    <p>
-    Install MCRS on the repeater from this page. The file is the one published for your board, and it goes on exactly as published: no settings of yours are filled into it.
+    Install Terp on the repeater from this page. The file is the one published for your board, and it goes on exactly as published: no settings of yours are filled into it.
    </p>
    <p class="warn" hidden="" id="no-firmware">
-    This copy of the page has no list of published firmware, so it can not install here. Install MCRS by hand, as the
+    This copy of the page has no list of published firmware, so it can not install here. Install Terp by hand, as the
     <a href="https://github.com/borrowcheckmate/mcrs/blob/develop/docs/src/install.md" rel="noopener noreferrer" target="_blank">
      installation instructions
     </a>
@@ -451,11 +451,11 @@
     Restart into update mode
    </button>
    <button id="install">
-    Install MCRS
+    Install Terp
    </button>
    <p>
     <small>
-     The flash is not erased: MCRS reads the official settings from it at its first start.
+     The flash is not erased: Terp reads the official settings from it at its first start.
     </small>
    </p>
    <progress hidden="" id="install-bar" max="1">
@@ -473,7 +473,7 @@
     Connect the repeater again; the port may have changed, so choose it once more. The page reads its identity and settings and compares them with the backup.
    </p>
    <button id="target">
-    Connect MCRS target
+    Connect Terp target
    </button>
    <p id="check-result" role="status">
    </p>
@@ -484,7 +484,7 @@
     </label>
     <br/>
     <small>
-     MeshCore cannot export its admin password. Enter the password you want MCRS to use.
+     MeshCore cannot export its admin password. Enter the password you want Terp to use.
     </small>
    </p>
    <p class="warn" id="effective-password">
@@ -501,7 +501,7 @@
    </button>
    <p>
     <small>
-     Settings are saved individually to MCRS’s configuration. Target-only settings and unrelated ACL/region entries are retained. Complete flat region tables and admin ACLs are migrated; other roles and region hierarchies need manual review. Identity and radio settings take effect after reboot. Reconnect and verify the active public key afterwards.
+     Settings are saved individually to Terp’s configuration. Target-only settings and unrelated ACL/region entries are retained. Complete flat region tables and admin ACLs are migrated; other roles and region hierarchies need manual review. Identity and radio settings take effect after reboot. Reconnect and verify the active public key afterwards.
     </small>
    </p>
    <p>
@@ -711,9 +711,10 @@
       try {
         await next.open(Number($('baud').value));
         const version = await next.command('ver');
-        if (kind === 'target' && !/\bMCRS\b/.test(version)) throw Error(
-          'Selected firmware is not MCRS: ' + version);
-        if (kind === 'source' && /\bMCRS\b/.test(version)) throw Error('Source is already MCRS');
+        // MCRS is the name of versions before Terp.
+        if (kind === 'target' && !/\b(Terp|MCRS)\b/.test(version)) throw Error(
+          'Selected firmware is not Terp: ' + version);
+        if (kind === 'source' && /\b(Terp|MCRS)\b/.test(version)) throw Error('Source is already Terp');
         role = kind;
         if (kind === 'target') {
           const config = await next.command('export config all');
@@ -797,7 +798,7 @@
         let n = Number(b.values[key]);
         if (!Number.isInteger(n) || n < 0) throw Error('Invalid ' + key);
         if (key === 'advert.interval' && n > 0 && n < 60) {
-          notes.push('advert.interval: ' + n + ' minutes → 60 minutes (MCRS minimum).');
+          notes.push('advert.interval: ' + n + ' minutes → 60 minutes (Terp minimum).');
           n = 60;
         }
         add(key, String(n));
@@ -807,7 +808,7 @@
         if (!Number.isFinite(af) || af < 0 || af > 9) throw Error('Invalid airtime factor');
         const dc = Math.floor(100 / (1 + af));
         add('dutycycle', String(dc), 'af ' + af + ' → dutycycle ' + dc +
-          '% (rounded down to MCRS integer percent).');
+          '% (rounded down to Terp integer percent).');
       }
       if (password) {
         if (password.trim() !== password || /[\x00-\x1f\x7f]/.test(password) || new TextEncoder()
@@ -819,7 +820,7 @@
       for (const key of extra)
         if (b.values[key] !== undefined) notes.push(key + ': archived only' + (key === 'af' ?
           ' (converted above)' : key === 'dutycycle' ? ' (derived from af above)' :
-          ' — no automatic MCRS mapping') + '.');
+          ' — no automatic Terp mapping') + '.');
       notes.push(
         'ACL admins (permission 03) and complete flat region tables are migrated. Other ACL roles, hierarchical/truncated region tables and home-region metadata are archived for manual review.'
         );
@@ -834,7 +835,7 @@
               value: 'admin',
               key: 'acl ' + m[2]
             });
-            else notes.push('ACL ' + m[2] + ': permission ' + m[1] + ' skipped (no exact MCRS role).');
+            else notes.push('ACL ' + m[2] + ': permission ' + m[1] + ' skipped (no exact Terp role).');
           }
         }
       const tree = b.raw.region;
@@ -873,7 +874,7 @@
       for (const key of ['acl', 'region', 'region default', 'region home'])
         if (b.raw[key]) notes.push(key + ' (source):\n' + b.raw[key]);
       for (const w of writes)
-        if (new TextEncoder().encode(w.cmd).length > 159) throw Error('Command too long for MCRS: ' + w
+        if (new TextEncoder().encode(w.cmd).length > 159) throw Error('Command too long for Terp: ' + w
           .key);
       notes.push('Unavailable source fields: ' + (b.unavailable || []).join(', '));
       return {
@@ -985,7 +986,7 @@
       const mappings = {
         'public.key': 'public.key',
         'identity.expanded': 'prv.key (128 hex characters)',
-        'identity.seed': '— (MCRS seed format)',
+        'identity.seed': '— (Terp seed format)',
         'node.name': 'name',
         'identity.lat': 'lat',
         'identity.lon': 'lon',
@@ -1128,9 +1129,9 @@
         error = e;
       }
       $('effective-status').textContent = error ? 'Preview unavailable: ' + error.message : !backup ?
-        'Read MeshCore or load a backup to populate migration values. Target-only values appear when MCRS is connected.' :
+        'Read MeshCore or load a backup to populate migration values. Target-only values appear when Terp is connected.' :
         targetConfig ? 'Source readings loaded. Retained target readings are labelled “(target)”.' :
-        'Source readings loaded. Connect MCRS in Apply to also read target-only settings.';
+        'Source readings loaded. Connect Terp in Apply to also read target-only settings.';
       if (targetConfig) {
         const entries = [...result.values.keys()];
         result.values.set('acl', entries.filter(k => k.startsWith('acl.')).length + ' access rule(s)');
@@ -1259,7 +1260,7 @@
       applied = false;
       if (!stored && !downloaded) throw Error(
         'The backup is only in this open page. Download it as a file, or keep it in this browser, before applying; otherwise closing the page loses the private key');
-      if (role !== 'target') throw Error('Connect MCRS first');
+      if (role !== 'target') throw Error('Connect Terp first');
       if (!$('password').value) throw Error('Supply an admin password before applying');
       const p = plan(backup, $('password').value);
       log('Preflight: exporting target config including secrets for an in-memory recovery snapshot.');
@@ -1269,7 +1270,7 @@
       renderEffective();
       log('TARGET CONFIG BEFORE WRITES:\n' + before, true);
       // Download a recovery copy before the first mutation; it is never overwritten by source data.
-      download('mcrs-before-migration.conf', before);
+      download('terp-before-migration.conf', before);
       log('Requested download of original target app.conf. Keep it for manual recovery.');
       for (const w of p.writes) {
         const result = await link.command(w.cmd);
@@ -1316,12 +1317,12 @@
       const board = $('board').value;
       if (image && imageBoard === board) return image;
       if (!index) throw Error(
-        'This copy of the page has no list of published firmware, so it can not install. Install MCRS by hand, as the installation instructions say'
+        'This copy of the page has no list of published firmware, so it can not install. Install Terp by hand, as the installation instructions say'
       );
       const kind = fileKind(board);
       const name = releaseFile(index, board, kind);
       if (!name) throw Error('The published firmware has no file for a ' + DEVICES[board].name +
-        '. Install MCRS by hand, as the installation instructions say');
+        '. Install Terp by hand, as the installation instructions say');
       log('Downloading ' + name + '…');
       const got = await publishedFile(fetch, INDEX, index, name, board, kind);
       // A newly read index replaces the old one, as on the setup page.
@@ -1380,9 +1381,9 @@
         $('install-status').textContent = 'Installed: the board took the file and restarted with it.';
       }
       log('Installed ' + made.name +
-        '. The flash was not erased, so MCRS reads the official settings at its first start. Connect the repeater again in Apply below.'
+        '. The flash was not erased, so Terp reads the official settings at its first start. Connect the repeater again in Apply below.'
       );
-      $('status').textContent = 'MCRS installed. Connect the repeater again in Apply.';
+      $('status').textContent = 'Terp installed. Connect the repeater again in Apply.';
     }
 
     // What the target answers now, against the backup.
@@ -1469,7 +1470,7 @@
       await link.writer.write(new TextEncoder().encode('reboot\r'));
       await pause(300);
       await disconnect();
-      log('Reboot requested. Reconnect MCRS, then verify identity.');
+      log('Reboot requested. Reconnect Terp, then verify identity.');
     });
     $('download').onclick = () => run(async () => {
       const b = structuredClone(backup);

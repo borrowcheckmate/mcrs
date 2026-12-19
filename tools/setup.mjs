@@ -358,8 +358,8 @@ export function wrongFile(image, device) {
   if (image.board ? image.board === device : image.esp === esp) return null;
   const found = DEVICES[image.board]?.name;
   const names = esp
-    ? `mcrs-${device}-<version>-merged.bin, or -upgrade.bin for an update over Wi-Fi`
-    : `mcrs-${device}-<version>.uf2 or -dfu-ota.zip`;
+    ? `terp-${device}-<version>-merged.bin, or -upgrade.bin for an update over Wi-Fi`
+    : `terp-${device}-<version>.uf2 or -dfu-ota.zip`;
   return (
     `${found ? `This file is for a ${found}` : 'This file is for another kind of board'}, ` +
     `but you chose a ${DEVICES[device].name}. You need ${names}. Or change the device above.`
@@ -391,5 +391,5 @@ export function downloadName(image, name) {
     .replace(/[^A-Za-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   const board = image.board ?? (image.esp ? 'esp32s3' : 'nrf52840');
-  return `mcrs-${board}-${safe || 'repeater'}${image.suffix}.${image.ext}`;
+  return `terp-${board}-${safe || 'repeater'}${image.suffix}.${image.ext}`;
 }

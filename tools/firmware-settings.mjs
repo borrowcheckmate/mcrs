@@ -44,7 +44,7 @@ function findBlock(data) {
   for (let at = data.indexOf(MARKER[0]); at >= 0; at = data.indexOf(MARKER[0], at + 1)) {
     if (MARKER.every((byte, index) => data[at + index] === byte)) found.push(at);
   }
-  if (found.length === 0) fail('This image has no settings block. It may be too old or not MCRS.');
+  if (found.length === 0) fail('This image has no settings block. It may be too old or not Terp.');
   if (found.length > 1) fail('This image has more than one settings block.');
   const at = found[0];
   if (at + BLOCK_LEN > data.length) fail('The image is damaged: its settings block is cut off.');

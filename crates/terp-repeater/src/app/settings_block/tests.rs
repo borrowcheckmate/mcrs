@@ -177,6 +177,13 @@ fn the_block_applies_again_after_erasing_the_settings() {
 }
 
 #[test]
+fn erased_settings_from_before_the_rename_still_count_as_erased() {
+    let mut disk = disk("node.name=Filled\n");
+    disk.saved = Some(b"# MCRS app.conf\nversion=1\n".to_vec());
+    assert_eq!(start(&mut disk).node_name(), "Filled");
+}
+
+#[test]
 fn boot_settings_come_from_the_block_before_anything_is_saved() {
     let mut disk = disk("usb.console=false\nlowvoltage.enabled=true\n");
     assert!(!AppConfig::load_console_enabled(&mut disk));
@@ -184,7 +191,7 @@ fn boot_settings_come_from_the_block_before_anything_is_saved() {
     assert_eq!(disk.saved, None);
 }
 
-#[cfg(not(mcrs_profile))]
+#[cfg(not(terp_profile))]
 #[test]
 fn a_block_with_regions_brings_all_of_them() {
     let config = start(&mut disk("node.name=Filled\n"));

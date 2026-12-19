@@ -53,19 +53,19 @@ codegen-units = 1
 debug = 2
 
 [[bin]]
-name = "mcrs-rak4631"
+name = "terp-rak4631"
 path = "../../boards/rak4631.rs"
 
 [[bin]]
-name = "mcrs-xiao-nrf52840"
+name = "terp-xiao-nrf52840"
 path = "../../boards/xiao-nrf52840.rs"
 
 [[bin]]
-name = "mcrs-solar-p1"
+name = "terp-solar-p1"
 path = "../../boards/solar-p1.rs"
 
 [[bin]]
-name = "mcrs-heltec-t096"
+name = "terp-heltec-t096"
 path = "../../boards/heltec-t096.rs"
 
 [workspace]

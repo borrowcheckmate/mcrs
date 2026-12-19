@@ -306,11 +306,11 @@ describe('devices', () => {
 
   test('a file for another device is refused', () => {
     const esp = { esp: true, board: 'heltec-v4' };
-    assert.match(setup.wrongFile(esp, 'heltec-v3'), /for a Heltec V4, .*chose a Heltec V3.*mcrs-heltec-v3-<version>-merged/);
+    assert.match(setup.wrongFile(esp, 'heltec-v3'), /for a Heltec V4, .*chose a Heltec V3.*terp-heltec-v3-<version>-merged/);
     assert.equal(setup.wrongFile(esp, 'heltec-v4'), null);
     assert.equal(setup.wrongFile({ esp: true, board: null }, 'heltec-v3'), null);
     assert.match(setup.wrongFile({ esp: false, board: null }, 'heltec-v3'), /another kind of board/);
-    assert.match(setup.wrongFile({ esp: false, board: 'rak4631' }, 'solar-p1'), /mcrs-solar-p1-<version>\.uf2/);
+    assert.match(setup.wrongFile({ esp: false, board: 'rak4631' }, 'solar-p1'), /terp-solar-p1-<version>\.uf2/);
     assert.match(setup.wrongFile({ esp: true, board: null }, 'xiao-nrf52840'), /another kind of board/);
   });
 
@@ -443,13 +443,13 @@ describe('the file', () => {
     assert.equal(setup.recognise(esp, 'x.bin').suffix, '-upgrade');
     esp.set([0xaa, 0x50], 0x8000);
     assert.equal(setup.recognise(esp, 'x.bin').suffix, '-merged');
-    assert.equal(setup.recognise(Uint8Array.of(0x55, 0x46), 'mcrs-rak4631-1.uf2').board, 'rak4631');
+    assert.equal(setup.recognise(Uint8Array.of(0x55, 0x46), 'terp-rak4631-1.uf2').board, 'rak4631');
     assert.equal(setup.recognise(Uint8Array.of(0x50, 0x4b), 'x.zip').ext, 'zip');
   });
 
   test('gets a safe name', () => {
-    const image = setup.recognise(esp, 'mcrs-heltec-v3-1.0-merged.bin');
-    assert.equal(setup.downloadName(image, '../Dak Zuid: é/ #1'), 'mcrs-heltec-v3-Dak-Zuid-e-1-merged.bin');
-    assert.equal(setup.downloadName({ ...image, board: null }, '🙂'), 'mcrs-esp32s3-repeater-merged.bin');
+    const image = setup.recognise(esp, 'terp-heltec-v3-1.0-merged.bin');
+    assert.equal(setup.downloadName(image, '../Dak Zuid: é/ #1'), 'terp-heltec-v3-Dak-Zuid-e-1-merged.bin');
+    assert.equal(setup.downloadName({ ...image, board: null }, '🙂'), 'terp-esp32s3-repeater-merged.bin');
   });
 });

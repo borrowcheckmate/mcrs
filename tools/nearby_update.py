@@ -261,8 +261,8 @@ async def start_update(session, board, details, bluetooth, say):
     elif battery_mv < MIN_BATTERY_MV:
         raise Stop(f"The battery is almost empty ({battery_mv} mV). Update when it is above "
                    f"{MIN_BATTERY_MV} mV.")
-    mcrs = "MCRS" in details["version"]
-    # MCRS doesn't know its bootloader.
+    mcrs = is_ours(details["version"])
+    # Terp doesn't know its bootloader.
     loader = "" if mcrs else await session.ask("get bootloader.ver")
     if SAFE_BOOTLOADER not in loader.upper():
         say(f"Warning: the bootloader is not known to be {SAFE_BOOTLOADER}. Others may not "
@@ -336,7 +336,7 @@ async def run(args, ask_password, say, bluetooth):
         if not package:
             return
         mac = before[1].pop("mac")
-        if "MCRS" not in before[1]["version"]:
+        if not is_ours(before[1]["version"]):
             await nearby_dfu.hand_over(bluetooth, mac, say)
         await nearby_dfu.install(bluetooth, package, mac, say)
         say("Installed. Waiting for the repeater to restart.")
@@ -345,6 +345,11 @@ async def run(args, ask_password, say, bluetooth):
         compare(before, after, nearby_dfu.commit_of(pathlib.Path(args.firmware).name), say)
     finally:
         await mc.disconnect()
+
+
+def is_ours(version):
+    """Whether `ver` names this firmware, as Terp or by its old name MCRS."""
+    return "Terp" in version or "MCRS" in version
 
 
 def main(argv=None, ask_password=getpass.getpass, say=print, bluetooth=None):

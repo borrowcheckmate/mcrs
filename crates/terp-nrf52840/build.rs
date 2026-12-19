@@ -27,10 +27,10 @@ fn main() {
     println!("cargo:rerun-if-changed=memory.x");
 
     // RAK4631 and T096 ship S140 6.1.1.
-    println!("cargo:rustc-link-arg-bin=mcrs-rak4631=--defsym=__application_origin=0x26000");
-    println!("cargo:rustc-link-arg-bin=mcrs-heltec-t096=--defsym=__application_origin=0x26000");
+    println!("cargo:rustc-link-arg-bin=terp-rak4631=--defsym=__application_origin=0x26000");
+    println!("cargo:rustc-link-arg-bin=terp-heltec-t096=--defsym=__application_origin=0x26000");
     // Heltec's HT-n5262G BSP stores the hardware revision and license in this page.
-    println!("cargo:rustc-link-arg-bin=mcrs-heltec-t096=--defsym=__littlefs_limit=0xF3000");
+    println!("cargo:rustc-link-arg-bin=terp-heltec-t096=--defsym=__littlefs_limit=0xF3000");
     println!("cargo:rustc-link-arg-bins=--nmagic");
     println!("cargo:rustc-link-arg-bins=-Tlink.x");
     println!("cargo:rustc-link-arg-bins=-Tdefmt.x");

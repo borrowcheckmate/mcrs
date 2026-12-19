@@ -13,7 +13,7 @@ import collections
 import pathlib
 import re
 
-# The answers of `board` on MCRS and on the official firmware, by the board
+# The answers of `board` on Terp and on the official firmware, by the board
 # names in the published file names.
 NRF_BOARDS = {
     "rak4631": ("RAK4631", "RAK 4631"),
@@ -32,7 +32,7 @@ SCANS = 12
 TRIES = 3
 MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 
-# After `ota start`: MCRS has restarted into the bootloader, the official
+# After `ota start`: Terp has restarted into the bootloader, the official
 # firmware waits for a connection until it restarts.
 WAITING = ("The repeater may wait for its firmware: send the file with the nRF Device "
            "Firmware Update app, or install it over USB.")

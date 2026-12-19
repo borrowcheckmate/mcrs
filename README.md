@@ -1,6 +1,6 @@
-# MCRS
+# Terp
 
-**A MeshCore repeater firmware in Rust, tested on a simulated mesh next to the official one.**
+**Terp is a MeshCore repeater firmware in Rust, tested on a simulated mesh next to the official one.**
 
 <p align="center">
   <img src="docs/src/mesh.svg" width="640" alt="Animation of one message spreading through twelve simulated repeaters">
@@ -8,7 +8,7 @@
 <p align="center"><em>One message crossing twelve repeaters, recorded from the real firmware code.</em></p>
 <p align="center"><a href="https://borrowcheckmate.github.io/mcrs/tools/mesh-viewer.html"><strong>▶ Watch the simulated mesh</strong></a>: spam, replays and advert floods against this firmware and the official one, side by side. Simulated, not measured on radios.</p>
 
-A repeater is a radio that passes messages on, so that they reach further. MCRS replaces the
+A repeater is a radio that passes messages on, so that they reach further. Terp replaces the
 official firmware on one, and works together with the official MeshCore firmware and apps.
 
 **[Get started](docs/src/start.md)** · [Switch from the official firmware](docs/src/switch.md) ·
@@ -22,17 +22,17 @@ official firmware on one, and works together with the official MeshCore firmware
 ## What makes it different
 
 * **Recorded messages can't flood the mesh again.** Anyone can record messages and send them
-  again later. MCRS remembers the last 1024 to 2048 packets, the official firmware 160.
-* **One node can't fill the mesh with adverts.** MCRS repeats 3 of them, then one an hour.
+  again later. Terp remembers the last 1024 to 2048 packets, the official firmware 160.
+* **One node can't fill the mesh with adverts.** Terp repeats 3 of them, then one an hour.
 * **Junk on the Public channel and spam of direct messages are held back.** Junk with made-up
   contents on Public and hashtag channels is dropped, and flooded direct messages are limited,
   more strictly while the repeater is busy.
-* **A stuck radio doesn't need a visit.** MCRS starts it again and resets it, and as a last
+* **A stuck radio doesn't need a visit.** Terp starts it again and resets it, and as a last
   resort the watchdog reboots the board.
 * **Every change is tested on a whole mesh.** Complete repeaters run together on a simulated
   radio channel, next to the official firmware. You can
   [play it back in a browser](CONTRIBUTING.md#simulated-mesh).
-* **Switching keeps your repeater.** MCRS takes over the key and the settings of the official
+* **Switching keeps your repeater.** Terp takes over the key and the settings of the official
   firmware. On Heltec boards that also works over Wi-Fi.
 * **A power cut doesn't cost you the settings.** A save never touches the previous settings
   until the new ones are written and checked.
@@ -44,7 +44,7 @@ official firmware on one, and works together with the official MeshCore firmware
 ## Performance
 
 How many real messages reach the repeaters of a simulated village, with the official firmware
-1.19.0 and with MCRS. Both use the settings of the Dutch mesh: SF7 at 62.5 kHz, coding rate 4/5,
+1.19.0 and with Terp. Both use the settings of the Dutch mesh: SF7 at 62.5 kHz, coding rate 4/5,
 and its regions and limits. Links differ in strength, as in a real mesh: far radios hear each
 other over weak links that lose packets. The chip's sensitivity is from its datasheet; how
 signals weaken with distance, how much they fade and what a short preamble costs are assumed.
@@ -54,25 +54,25 @@ signals weaken with distance, how much they fade and what a short preamble costs
 </p>
 <p align="center"><a href="docs/src/performance.md">The numbers of the chart as a table</a></p>
 
-* **Normal and busy traffic:** about level. At 10 messages a minute MCRS delivers 1.4 points
+* **Normal and busy traffic:** about level. At 10 messages a minute Terp delivers 1.4 points
   less, as its forwards collide more where repeaters have many neighbours
-  ([issue 100](https://github.com/borrowcheckmate/mcrs/issues/100)). At 45 messages a minute MCRS
+  ([issue 100](https://github.com/borrowcheckmate/mcrs/issues/100)). At 45 messages a minute Terp
   delivers a little more, and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
 * **Highest message rate:** level. From one phone, 90% of the messages arrive up to 22 a minute
   with both: 85 and 86% of the theoretical limit of 26 a minute, which is the same for both.
   This was measured before links differed in strength.
   See the [table](docs/src/simulated-mesh.md#highest-message-rate).
-* **Replayed messages:** MCRS keeps 88 to 96%, the official firmware 37 to 51%.
-* **Adverts of one node:** MCRS keeps 96%, the official firmware 63%.
-* **Junk on the Public channel:** MCRS drops it and keeps 96%, the official firmware 48%.
-* **Flooded direct-message spam:** MCRS limits it and keeps 66% of the real direct messages, the
+* **Replayed messages:** Terp keeps 88 to 96%, the official firmware 37 to 51%.
+* **Adverts of one node:** Terp keeps 96%, the official firmware 63%.
+* **Junk on the Public channel:** Terp drops it and keeps 96%, the official firmware 48%.
+* **Flooded direct-message spam:** Terp limits it and keeps 66% of the real direct messages, the
   official firmware 47%. When the spammer reaches several repeaters, each passes its own share
   ([issue 99](https://github.com/borrowcheckmate/mcrs/issues/99)).
 * **Junk on a channel the repeater can't read is not solved.** Both keep about 48%. To a
   repeater it looks like real messages. The work on this is in
   [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).
 * **Spam in another region:** both keep about 48% by default. Before links differed in
-  strength, `set dc.gate on` raised MCRS to 99%. It is off, as it can cut off real messages of
+  strength, `set dc.gate on` raised Terp to 99%. It is off, as it can cut off real messages of
   other regions.
 
 Read this as a comparison in simulation, not as a prediction for a real mesh. Nothing of this
@@ -81,7 +81,7 @@ numbers and how to measure them yourself.
 
 ## Compared with the official firmware
 
-| | Official 1.19.0 | MCRS |
+| | Official 1.19.0 | Terp |
 | --- | --- | --- |
 | Packets remembered, against replays | 160 | **1024 to 2048** |
 | Junk on the Public and hashtag channels | Repeated | **Dropped** |
@@ -116,13 +116,14 @@ numbers and how to measure them yourself.
 You can manage it from the MeshCore app, over USB, and on Heltec boards over Telnet. See the
 [everyday commands](docs/src/commands.md).
 
-## About this fork
+## Where it comes from
 
-Most of this firmware was written by Neil Alexander, in
-[neilalexander/mcrs](https://github.com/neilalexander/mcrs). This fork exists to develop faster.
-General fixes are offered to the original, and its changes are merged in here.
+Terp started as a fork of MCRS, which Neil Alexander wrote, in
+[neilalexander/mcrs](https://github.com/neilalexander/mcrs). Most of the code is still his. Terp is
+its own project now. General fixes are offered to the original, and its changes are merged in here.
+Versions up to 0.3.2 call themselves MCRS.
 
-Besides the points above, this fork adds to the original v0.3.2:
+Besides the points above, Terp adds to MCRS v0.3.2:
 
 * Adverts with an invalid signature are not repeated.
 * A repeater doesn't repeat its own messages or those addressed to it.
@@ -139,4 +140,4 @@ Codex helped to write some, but not all, of the original code. Thanks to the
 ## Licence
 
 MIT. Copyright © 2026 Neil Alexander, who wrote [MCRS](https://github.com/neilalexander/mcrs), and
-borrowcheckmate, for the changes in this fork.
+borrowcheckmate, for the changes in Terp.

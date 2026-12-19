@@ -2,12 +2,12 @@
 
 Your repeater has a private key, which is its identity. Without that key it comes back as a new node.
 
-- **nRF boards** (RAK4631, Solar P1 and P1 Pro, XIAO nRF52840, T096) take over the key and the settings at the first start of MCRS.
+- **nRF boards** (RAK4631, Solar P1 and P1 Pro, XIAO nRF52840, T096) take over the key and the settings at the first start of Terp.
 - **Heltec V3, V4 and WSL3** do the same, in one of two ways. Install the `-merged.bin` file over USB **without erasing the flash first**: do not choose "erase" in a flash tool. Or, without opening the case, [use the update page of the official firmware](switch.md#through-the-official-update-page).
 
 This has only been tested in simulation, not on a real board.
 
-If MCRS was installed over USB on a Heltec board before, its settings from then are still there, and MCRS uses those instead of the official ones. To take over the official ones, remove them first:
+If Terp was installed over USB on a Heltec board before, its settings from then are still there, and Terp uses those instead of the official ones. To take over the official ones, remove them first:
 
 ```sh
 espflash erase-region 0x620000 0x40000
@@ -19,7 +19,7 @@ So always make a backup first. You need a USB cable and a computer.
 
 ## What is taken over
 
-Kept, when the value fits what MCRS allows:
+Kept, when the value fits what Terp allows:
 
 | Setting | Notes |
 |---|---|
@@ -27,7 +27,7 @@ Kept, when the value fits what MCRS allows:
 | Node name | Up to 31 characters. A name with any of `[ ] \ : , ? *` is not kept |
 | Admin password | Up to 64 characters |
 | Owner info | Up to 119 characters. A `\|` becomes a new line |
-| Radio: frequency, bandwidth, spreading factor, coding rate, TX power, RX gain | A value MCRS does not accept is left out |
+| Radio: frequency, bandwidth, spreading factor, coding rate, TX power, RX gain | A value Terp does not accept is left out |
 | Location | Only if the official firmware shares it, and it is not 0 |
 | Repeat on or off | |
 | Hop limits for floods, unscoped and adverts | Above 63 becomes 63 |
@@ -42,27 +42,27 @@ Not kept. Set these again if you need them:
 
 - The guest password and the read-only password.
 - Contacts that are not admins. Add them again with their keys.
-- The hop limit for messages with a region, when it is lower than 63. MCRS has no setting for it.
+- The hop limit for messages with a region, when it is lower than 63. Terp has no setting for it.
 - The GPS settings, when GPS was on.
 - Power saving, when it was on.
 - The location, when the official firmware did not share it.
-- The airtime limit, when it is the official default of 50%. MCRS uses its own default.
-- Everything else. MCRS does not read other official settings.
+- The airtime limit, when it is the official default of 50%. Terp uses its own default.
+- Everything else. Terp does not read other official settings.
 
-If one value is outside what MCRS allows, only that setting is left out and MCRS uses its own default.
+If one value is outside what Terp allows, only that setting is left out and Terp uses its own default.
 
 When files are damaged or missing:
 
-- **The key file is damaged, or does not match its public key:** nothing is kept. MCRS starts with a new identity, and the repeater comes back as a new node. On nRF boards this also erases the official firmware's files.
+- **The key file is damaged, or does not match its public key:** nothing is kept. Terp starts with a new identity, and the repeater comes back as a new node. On nRF boards this also erases the official firmware's files.
 - **`prefs.json` is damaged or cut off:** the settings before the damage are kept. The rest are not.
 - **`prefs.json` is missing:** the settings of an older firmware are read instead. They are fewer.
 - **The regions or contacts file cannot be read:** its settings are not kept.
 - **A region name is damaged:** that region is left out. The others are kept.
 - **There are more regions or admins than fit:** the extra ones are left out. The settings have room for about 4 KB.
 
-A power cut during the switch does not lose the settings. On nRF boards the official files are kept until MCRS has saved them. On Heltec boards MCRS only reads them, and they stay on the board.
+A power cut during the switch does not lose the settings. On nRF boards the official files are kept until Terp has saved them. On Heltec boards Terp only reads them, and they stay on the board.
 
-MCRS writes the list of what was not kept to its debug log, not to the console. Check the result with `export config` and your backup.
+Terp writes the list of what was not kept to its debug log, not to the console. Check the result with `export config` and your backup.
 
 ## Through the official update page
 
@@ -72,22 +72,22 @@ For Heltec V3, V4 and WSL3. **This has never been tried on a real board.** Do it
 2. [Get the `-upgrade.bin` file](install.md#get-the-firmware) for your board. Not the `-merged.bin` file, and not the file of another board.
 3. Send `start ota` to the repeater. Join the Wi-Fi network `MeshCore-OTA` and open `http://192.168.4.1/update`.
 4. Choose **Firmware**, never "Filesystem": that erases your key and settings. Upload the file.
-5. Leave the power on for at least six minutes. MCRS then confirms that it works. If it crashes or loses power before that, the board goes back to the official firmware, and you can try again.
+5. Leave the power on for at least six minutes. Terp then confirms that it works. If it crashes or loses power before that, the board goes back to the official firmware, and you can try again.
 6. Check that the public key is the one of your backup, and check the settings with `export config`.
 
 If the repeater does not come back, connect it over USB and install the `-merged.bin` file without erasing, or the official firmware.
 
-This way the partitions of the official firmware stay. MCRS keeps its settings in the one for crash dumps, and later updates through [its own update page](install.md#heltec-v3-v4-and-wsl3) keep them. Two things to know:
+This way the partitions of the official firmware stay. Terp keeps its settings in the one for crash dumps, and later updates through [its own update page](install.md#heltec-v3-v4-and-wsl3) keep them. Two things to know:
 
-- If you later install the `-merged.bin` file, the settings you made in MCRS are lost. MCRS takes over the official ones again.
-- If you go back to the official firmware and then use this page again, MCRS finds its old settings and uses those. To prevent that, remove them over USB first: `espflash erase-region 0x7F0000 0x10000` on a V3 or WSL3, `espflash erase-region 0xFF0000 0x10000` on a V4.
+- If you later install the `-merged.bin` file, the settings you made in Terp are lost. Terp takes over the official ones again.
+- If you go back to the official firmware and then use this page again, Terp finds its old settings and uses those. To prevent that, remove them over USB first: `espflash erase-region 0x7F0000 0x10000` on a V3 or WSL3, `espflash erase-region 0xFF0000 0x10000` on a V4.
 
 ## With the migration page
 
-The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeater.html) reads the settings over USB, installs MCRS from the same page, and applies the backup. Open it in Chrome or Edge. **This has never been tried on a real board.**
+The [migration page](https://borrowcheckmate.github.io/mcrs/tools/migrate-repeater.html) reads the settings over USB, installs Terp from the same page, and applies the backup. Open it in Chrome or Edge. **This has never been tried on a real board.**
 
 1. Connect the repeater while it still runs the official firmware, read its settings and download the backup (or keep it in the browser).
-2. In the same page, pick your board and install MCRS. It does not erase the flash, so MCRS takes over the official settings at its first start.
+2. In the same page, pick your board and install Terp. It does not erase the flash, so Terp takes over the official settings at its first start.
 3. Connect the repeater again; the port may have changed. The page says whether the identity is the same and which settings differ. It does not compare regions and admins: check those yourself.
 4. If something is missing, fill in an admin password and apply the backup. With another identity, that also sets the private key.
 
@@ -110,7 +110,7 @@ get lat
 get lon
 ```
 
-The first start of MCRS takes these over, so you only need the steps below for a value that was not kept (see the list above), or when the flash was erased. Set the key and restart. Then set the rest.
+The first start of Terp takes these over, so you only need the steps below for a value that was not kept (see the list above), or when the flash was erased. Set the key and restart. Then set the rest.
 
 ```text
 set prv.key <the 128 characters>

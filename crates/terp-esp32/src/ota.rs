@@ -15,7 +15,7 @@ const INDEX_HTML: &[u8] = br#"<!doctype html>
 <html>
 <head><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeshCore OTA</title></head>
 <body>
-<h1>MCRS OTA</h1>
+<h1>Terp OTA</h1>
 <pre id="partitions">Loading partition information...</pre>
 <input id="file" type="file" accept=".bin,application/octet-stream">
 <button id="upload" onclick="upload()">Upload</button>
@@ -121,7 +121,7 @@ where
     if request.starts_with(b"GET /status ") {
         let status = ota_partitions();
         let body = alloc::format!(
-            "Current firmware: MCRS {}\nSelected for next boot: {}\nNext upload partition: {}\nUpload capacity: {} bytes\n",
+            "Current firmware: Terp {}\nSelected for next boot: {}\nNext upload partition: {}\nUpload capacity: {} bytes\n",
             VERSION,
             status.selected,
             status.next.unwrap_or("unavailable"),

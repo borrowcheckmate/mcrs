@@ -83,7 +83,7 @@ async fn main(_spawner: embassy_executor::Spawner) -> ! {
     // Heltec's HT-n5262G application VID/PID.
     let mut usb_config = embassy_usb::Config::new(0x239a, 0x8071);
     usb_config.manufacturer = Some("Heltec");
-    usb_config.product = Some("MCRS Heltec T096");
+    usb_config.product = Some("Terp Heltec T096");
     let serial = alloc::format!(
         "{:08X}{:08X}",
         embassy_nrf::pac::FICR.deviceid(1).read(),
