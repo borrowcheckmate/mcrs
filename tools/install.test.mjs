@@ -115,7 +115,7 @@ test('only the range of the image is written, at 0, and nothing erases the rest'
 });
 
 test('an image may not reach the settings', async () => {
-  const table = read('../platform/esp32/partitions.csv').toString();
+  const table = read('../crates/terp-esp32/partitions.csv').toString();
   assert.equal(IMAGE_END, Number(/^meshcore,[^,]*,[^,]*,\s*(0x\w+)/m.exec(table)[1]));
   const { calls, run } = fake();
   await failsWith(run({ bytes: new Uint8Array(IMAGE_END + 1) }), 'refused', /settings/);

@@ -98,8 +98,8 @@ jobs:
         with:
           path: |
             ~/.cargo
-            platform/esp32/target
-          key: cargo-${{ runner.os }}-${{ github.job }}-${{ matrix.board.id }}-${{ hashFiles('platform/esp32/Cargo.lock') }}
+            crates/terp-esp32/target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ matrix.board.id }}-${{ hashFiles('crates/terp-esp32/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-${{ github.job }}-${{ matrix.board.id }}-
 
       - name: Install espflash
@@ -150,7 +150,7 @@ jobs:
           ref: ${{ inputs.REF || '' }}
           fetch-depth: 0
 
-      # The version the firmware reports (see repeater/build.rs).
+      # The version the firmware reports (see crates/terp-repeater/build.rs).
       - name: Determine image version
         id: version
         env:
@@ -175,12 +175,12 @@ jobs:
         with:
           path: |
             ~/.cargo
-            platform/nrf52840/target
-          key: cargo-${{ runner.os }}-${{ github.job }}-${{ matrix.board.id }}-${{ hashFiles('platform/nrf52840/Cargo.lock') }}
+            crates/terp-nrf52840/target
+          key: cargo-${{ runner.os }}-${{ github.job }}-${{ matrix.board.id }}-${{ hashFiles('crates/terp-nrf52840/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-${{ github.job }}-${{ matrix.board.id }}-
 
       - name: Build firmware
-        working-directory: platform/nrf52840
+        working-directory: crates/terp-nrf52840
         env:
           MCRS_PROFILE: ${{ inputs.PROFILE || '' }}
         run: cargo build --release --locked --bin ${{ matrix.board.binary }}
@@ -190,13 +190,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
-          cp "platform/nrf52840/target/thumbv7em-none-eabi/release/${{ matrix.board.binary }}" "dist/${{ matrix.board.binary }}${{ steps.version.outputs.profile_suffix }}-$VERSION.elf"
+          cp "crates/terp-nrf52840/target/thumbv7em-none-eabi/release/${{ matrix.board.binary }}" "dist/${{ matrix.board.binary }}${{ steps.version.outputs.profile_suffix }}-$VERSION.elf"
 
       - name: Create UF2
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          arm-none-eabi-objcopy -O binary "platform/nrf52840/target/thumbv7em-none-eabi/release/${{ matrix.board.binary }}" "dist/${{ matrix.board.binary }}.bin"
+          arm-none-eabi-objcopy -O binary "crates/terp-nrf52840/target/thumbv7em-none-eabi/release/${{ matrix.board.binary }}" "dist/${{ matrix.board.binary }}.bin"
           python3 tools/nrf-uf2.py --base ${{ matrix.board.uf2_base }} "dist/${{ matrix.board.binary }}.bin" "dist/${{ matrix.board.binary }}${{ steps.version.outputs.profile_suffix }}-$VERSION.uf2"
 
       - name: Create OTA DFU ZIP

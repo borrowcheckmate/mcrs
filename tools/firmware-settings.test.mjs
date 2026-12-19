@@ -251,7 +251,7 @@ test('refuses another kind of zip', async () => {
 
 test('has the layout of settings_block.rs', () => {
   const source = readFileSync(
-    new URL('../repeater/src/app/settings_block.rs', import.meta.url),
+    new URL('../crates/terp-repeater/src/app/settings_block.rs', import.meta.url),
     'utf8',
   );
   const constant = (name) => Number(source.match(new RegExp(`const ${name}: \\w+ = (\\d+);`))?.[1]);

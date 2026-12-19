@@ -7,9 +7,9 @@ on:
     branches: [develop]
     # Only what the measurement depends on.
     paths:
-      - "repeater/src/**"
-      - "protocol/**"
-      - "repeater/tests/mesh/**"
+      - "crates/terp-repeater/src/**"
+      - "crates/terp-protocol/**"
+      - "crates/terp-repeater/tests/mesh/**"
       - "tools/compare-official.sh"
       - "Cargo.lock"
   workflow_dispatch:

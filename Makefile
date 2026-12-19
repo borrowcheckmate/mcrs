@@ -36,28 +36,28 @@ VERSION := unknown
 endif
 
 heltec-v3-build:
-	cd platform/esp32 && cargo +esp build --release --bin mcrs-heltec_v3
+	cd crates/terp-esp32 && cargo +esp build --release --bin mcrs-heltec_v3
 
 NRF_BOARDS := rak4631 solar-p1 xiao-nrf52840 heltec-t096
 .PHONY: $(addsuffix -build,$(NRF_BOARDS)) $(addsuffix -uf2,$(NRF_BOARDS))
 
 $(addsuffix -build,$(NRF_BOARDS)): %-build:
-	cd platform/nrf52840 && cargo build --release --locked --bin mcrs-$*
+	cd crates/terp-nrf52840 && cargo build --release --locked --bin mcrs-$*
 
 rak4631-uf2 heltec-t096-uf2: UF2_BASE := 0x26000
 solar-p1-uf2 xiao-nrf52840-uf2: UF2_BASE := 0x27000
 
 $(addsuffix -uf2,$(NRF_BOARDS)): %-uf2: %-build | $(DIST_DIR)
-	$(ARM_OBJCOPY) -O binary platform/nrf52840/target/thumbv7em-none-eabi/release/mcrs-$* $(DIST_DIR)/mcrs-$*.bin
+	$(ARM_OBJCOPY) -O binary crates/terp-nrf52840/target/thumbv7em-none-eabi/release/mcrs-$* $(DIST_DIR)/mcrs-$*.bin
 	python3 tools/nrf-uf2.py --base $(UF2_BASE) $(DIST_DIR)/mcrs-$*.bin $(DIST_DIR)/mcrs-$*$(PROFILE_SUFFIX)-$(VERSION).uf2
 
 heltec-v3-run heltec-v3-flash:
-	cd platform/esp32 && cargo +esp run --release --bin mcrs-heltec_v3
+	cd crates/terp-esp32 && cargo +esp run --release --bin mcrs-heltec_v3
 
 heltec-v3-bins: heltec-v3-full-bin heltec-v3-upgrade-bin
 
 heltec-v3-full-bin: heltec-v3-build | $(DIST_DIR)
-	cd platform/esp32 && espflash save-image \
+	cd crates/terp-esp32 && espflash save-image \
 		--chip $(HELTEC_V3_CHIP) \
 		--flash-size $(HELTEC_V3_FLASH_SIZE) \
 		--flash-mode $(HELTEC_V3_FLASH_MODE) \
@@ -68,7 +68,7 @@ heltec-v3-full-bin: heltec-v3-build | $(DIST_DIR)
 		../../$(DIST_DIR)/mcrs-heltec-v3$(PROFILE_SUFFIX)-$(VERSION)-merged.bin
 
 heltec-v3-upgrade-bin: heltec-v3-build | $(DIST_DIR)
-	cd platform/esp32 && espflash save-image \
+	cd crates/terp-esp32 && espflash save-image \
 		--chip $(HELTEC_V3_CHIP) \
 		--flash-size $(HELTEC_V3_FLASH_SIZE) \
 		--flash-mode $(HELTEC_V3_FLASH_MODE) \
@@ -79,15 +79,15 @@ heltec-v3-upgrade-bin: heltec-v3-build | $(DIST_DIR)
 		../../$(DIST_DIR)/mcrs-heltec-v3$(PROFILE_SUFFIX)-$(VERSION)-upgrade.bin
 
 heltec-v4-build:
-	cd platform/esp32 && cargo +esp build --release --bin mcrs-heltec_v4
+	cd crates/terp-esp32 && cargo +esp build --release --bin mcrs-heltec_v4
 
 heltec-v4-run heltec-v4-flash:
-	cd platform/esp32 && cargo +esp run --release --bin mcrs-heltec_v4
+	cd crates/terp-esp32 && cargo +esp run --release --bin mcrs-heltec_v4
 
 heltec-v4-bins: heltec-v4-full-bin heltec-v4-upgrade-bin
 
 heltec-v4-full-bin: heltec-v4-build | $(DIST_DIR)
-	cd platform/esp32 && espflash save-image \
+	cd crates/terp-esp32 && espflash save-image \
 		--chip $(HELTEC_V4_CHIP) \
 		--flash-size $(HELTEC_V4_FLASH_SIZE) \
 		--flash-mode $(HELTEC_V4_FLASH_MODE) \
@@ -98,7 +98,7 @@ heltec-v4-full-bin: heltec-v4-build | $(DIST_DIR)
 		../../$(DIST_DIR)/mcrs-heltec-v4$(PROFILE_SUFFIX)-$(VERSION)-merged.bin
 
 heltec-v4-upgrade-bin: heltec-v4-build | $(DIST_DIR)
-	cd platform/esp32 && espflash save-image \
+	cd crates/terp-esp32 && espflash save-image \
 		--chip $(HELTEC_V4_CHIP) \
 		--flash-size $(HELTEC_V4_FLASH_SIZE) \
 		--flash-mode $(HELTEC_V4_FLASH_MODE) \
@@ -109,15 +109,15 @@ heltec-v4-upgrade-bin: heltec-v4-build | $(DIST_DIR)
 		../../$(DIST_DIR)/mcrs-heltec-v4$(PROFILE_SUFFIX)-$(VERSION)-upgrade.bin
 
 heltec-wsl3-build:
-	cd platform/esp32 && cargo +esp build --release --bin mcrs-heltec_wsl3
+	cd crates/terp-esp32 && cargo +esp build --release --bin mcrs-heltec_wsl3
 
 heltec-wsl3-run heltec-wsl3-flash:
-	cd platform/esp32 && cargo +esp run --release --bin mcrs-heltec_wsl3
+	cd crates/terp-esp32 && cargo +esp run --release --bin mcrs-heltec_wsl3
 
 heltec-wsl3-bins: heltec-wsl3-full-bin heltec-wsl3-upgrade-bin
 
 heltec-wsl3-full-bin: heltec-wsl3-build | $(DIST_DIR)
-	cd platform/esp32 && espflash save-image \
+	cd crates/terp-esp32 && espflash save-image \
 		--chip $(HELTEC_WSL3_CHIP) \
 		--flash-size $(HELTEC_WSL3_FLASH_SIZE) \
 		--flash-mode $(HELTEC_WSL3_FLASH_MODE) \
@@ -128,7 +128,7 @@ heltec-wsl3-full-bin: heltec-wsl3-build | $(DIST_DIR)
 		../../$(DIST_DIR)/mcrs-heltec-wsl3$(PROFILE_SUFFIX)-$(VERSION)-merged.bin
 
 heltec-wsl3-upgrade-bin: heltec-wsl3-build | $(DIST_DIR)
-	cd platform/esp32 && espflash save-image \
+	cd crates/terp-esp32 && espflash save-image \
 		--chip $(HELTEC_WSL3_CHIP) \
 		--flash-size $(HELTEC_WSL3_FLASH_SIZE) \
 		--flash-mode $(HELTEC_WSL3_FLASH_MODE) \

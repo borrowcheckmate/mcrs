@@ -1,4 +1,10 @@
 [workspace]
-members = ["protocol", "repeater", "fuzz", "platform/peripherals/i2c-sensors", "platform/peripherals/ssd1306", "platform/peripherals/sx1262"]
-exclude = ["platform/esp32", "platform/nrf52840"]
+members = ["crates/*", "fuzz"]
+# The firmware crates build for their own chips, each as its own workspace.
+exclude = ["crates/terp-esp32", "crates/terp-nrf52840"]
 resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/borrowcheckmate/mcrs"

@@ -35,7 +35,7 @@ jobs:
             max_kib: 715
     defaults:
       run:
-        working-directory: platform/${{ matrix.chip }}
+        working-directory: crates/terp-${{ matrix.chip }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -61,8 +61,8 @@ jobs:
         with:
           path: |
             ~/.cargo
-            platform/${{ matrix.chip }}/target
-          key: check-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles(format('platform/{0}/Cargo.lock', matrix.chip)) }}
+            crates/terp-${{ matrix.chip }}/target
+          key: check-${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles(format('crates/terp-{0}/Cargo.lock', matrix.chip)) }}
           restore-keys: check-${{ runner.os }}-${{ matrix.chip }}-
 
       - name: Check all boards
@@ -78,7 +78,7 @@ jobs:
           make heltec-v3-upgrade-bin
           echo "BYTES=$(stat -c %s dist/*-upgrade.bin)" >> "$GITHUB_ENV"
           # What the heap and other static memory leave for the stack.
-          symbol() { readelf -sW platform/esp32/target/*/release/mcrs-heltec_v3 | awk -v name="$1" '$8 == name { print $2; exit }'; }
+          symbol() { readelf -sW crates/terp-esp32/target/*/release/mcrs-heltec_v3 | awk -v name="$1" '$8 == name { print $2; exit }'; }
           echo "Heltec V3: $(((0x$(symbol _stack_start_cpu0) - 0x$(symbol _stack_end_cpu0)) / 1024)) KiB of memory for the stack" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build one nRF firmware

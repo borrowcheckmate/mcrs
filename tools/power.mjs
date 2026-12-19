@@ -1,7 +1,7 @@
 // Transmit power, without any DOM code: what leaves the board, what the radio
 // chip has to send for it, and what the antenna radiates.
 
-/** What the SX1262 sends, as `RadioConfig::validate` in repeater/src/app/config.rs. */
+/** What the SX1262 sends, as `RadioConfig::validate` in crates/terp-repeater/src/app/config.rs. */
 const CHIP_MIN_DBM = -9;
 const CHIP_MAX_DBM = 22;
 

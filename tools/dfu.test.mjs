@@ -176,7 +176,7 @@ test('a port of another board is refused, one that can not tell is not', async (
 
 test('every board of this project is known by its own USB ID', async () => {
   for (const name of Object.keys(NRF_BOARDS)) {
-    const [, vendor, product] = /Config::new\((0x\w+), (0x\w+)\)/.exec(read(`../board/${name}.rs`));
+    const [, vendor, product] = /Config::new\((0x\w+), (0x\w+)\)/.exec(read(`../boards/${name}.rs`));
     const board = simulatedBootloader({ id: [Number(vendor), Number(product)] });
     const serial = { requestPort: async () => board.port };
     await enterUpdateMode({ serial, image: { ...image, board: name }, sleep: fast.sleep });
@@ -193,7 +193,7 @@ test('the touch opens at 1200 baud and drops DTR', async () => {
 });
 
 test('an image ends before the settings', () => {
-  const layout = read('../platform/nrf52840/memory.x');
+  const layout = read('../crates/terp-nrf52840/memory.x');
   const settings = Number(/LITTLEFS\s+:\s+ORIGIN = (0x\w+)/.exec(layout)[1]);
   const origins = [...read('../Makefile').matchAll(/UF2_BASE := (0x\w+)/g)].map((match) => Number(match[1]));
   assert.equal(NRF_IMAGE_MAX, settings - Math.min(...origins));

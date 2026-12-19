@@ -47,7 +47,7 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
           fi
           # What the simulated mesh runs: the firmware, the protocol and the simulator.
-          if echo "$files" | grep -qE '^(repeater/src/|protocol/|repeater/tests/mesh/|tools/compare-official\.sh$|tools/compare-mesh\.sh$|Cargo\.lock$)'; then
+          if echo "$files" | grep -qE '^(crates/terp-repeater/src/|crates/terp-protocol/|crates/terp-repeater/tests/mesh/|tools/compare-official\.sh$|tools/compare-mesh\.sh$|Cargo\.lock$)'; then
             echo "sim=true" >> "$GITHUB_OUTPUT"
           else
             echo "sim=false" >> "$GITHUB_OUTPUT"
@@ -85,7 +85,7 @@ jobs:
         run: |
           if ! tools/compare-official.sh play; then
             echo "::warning::Could not play the official firmware, see the log"
-            cargo test --locked -p mcrs-repeater --test mesh -- --ignored write_viewer
+            cargo test --locked -p terp-repeater --test mesh -- --ignored write_viewer
           fi
 
       - name: Upload the simulated mesh page

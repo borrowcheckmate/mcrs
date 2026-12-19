@@ -1,7 +1,7 @@
 // node --test tools/setup.test.mjs
 //
-// The settings texts in repeater/tests/setup-page/ are what the module makes of
-// the answers below. repeater/tests/setup_page.rs gives them to the firmware.
+// The settings texts in crates/terp-repeater/tests/setup-page/ are what the module makes of
+// the answers below. crates/terp-repeater/tests/setup_page.rs gives them to the firmware.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -108,7 +108,7 @@ describe('the firmware gets what the page makes', () => {
 
   for (const [name, given] of Object.entries(fixtures)) {
     test(name, () => {
-      const path = `../repeater/tests/setup-page/${name}.conf`;
+      const path = `../crates/terp-repeater/tests/setup-page/${name}.conf`;
       const { text } = buildSettings(profiles, given);
       if (process.env.UPDATE) writeFileSync(new URL(path, import.meta.url), text);
       assert.equal(text, read(path), 'run with UPDATE=1 and check the difference');
@@ -178,7 +178,7 @@ describe('answers', () => {
   });
 
   test('lengths are those of the firmware, in bytes', () => {
-    const config = read('../repeater/src/app/config.rs') + read('../repeater/src/app/regions.rs');
+    const config = read('../crates/terp-repeater/src/app/config.rs') + read('../crates/terp-repeater/src/app/regions.rs');
     const constant = (name) => Number(config.match(new RegExp(`const ${name}: usize = (\\d+);`))[1]);
     assert.equal(LIMITS.name, constant('MAX_NODE_NAME_LEN'));
     assert.equal(LIMITS.ownerInfo, constant('MAX_OWNER_INFO_LEN'));
@@ -256,7 +256,7 @@ describe('transmit power', () => {
   });
 
   test('the range is what the firmware accepts', () => {
-    const [, least, most] = read('../repeater/src/app/config.rs').match(
+    const [, least, most] = read('../crates/terp-repeater/src/app/config.rs').match(
       /\((-?\d+)\.\.=(\d+)\)\.contains\(&self\.transmit_power_dbm\)/,
     );
     assert.deepEqual(power.outputRange(setup.DEVICES['heltec-v3']), [Number(least), Number(most)]);

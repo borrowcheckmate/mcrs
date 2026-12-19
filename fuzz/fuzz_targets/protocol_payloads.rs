@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use mcrs_protocol::{
+use terp_protocol::{
     AdvertAppData, AdvertPayload, AnonymousRequestPayload, ControlPayload, DirectEncryptedPayload,
     GroupEncryptedPayload, MultipartPayload, PathPlaintext, RepeaterLoginResponsePlaintext,
     RepeaterResponsePlaintext, RepeaterSubRequestPlaintext, RequestPlaintext, TextMessagePlaintext,

@@ -194,7 +194,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mcrs-protocol"
+name = "terp-protocol"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
@@ -207,7 +207,7 @@ name = "meshcore-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
- "mcrs-protocol",
+ "terp-protocol",
 ]
 
 [[package]]
