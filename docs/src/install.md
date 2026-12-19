@@ -53,26 +53,25 @@ Updating to a newer version of Terp keeps the settings. An older version, or [MC
 
 ## A repeater out of reach
 
-`tools/nearby_update.py` reads a repeater over the mesh through your companion radio, and saves its settings on your computer before an update. Within Bluetooth reach of an nRF board it also installs the update. It needs Python 3.11 or newer, `meshcore_py` and `nrf-ota`:
+`terp nearby` reads a repeater over the mesh through your companion radio, and saves its settings on your computer before an update. Within Bluetooth reach of an nRF board it also installs the update. Install [`terp`](commands.md#from-the-command-line) first:
 
 ```sh
-pip install meshcore==2.3.25 nrf-ota==0.6.0
-python3 tools/nearby_update.py --ble "Tower"
+terp nearby "Tower"
 ```
 
-Instead of `--ble`, use `--serial <port>` for a companion on USB, or `--tcp <host>:<port>` for one on the network. Close the MeshCore app first, as the companion takes one connection at a time. Name the repeater as it appears in the app, or give the start of its public key when two have the same name.
+It reaches the companion over Bluetooth; pair this computer with it first, with the companion's PIN. Instead, use `--ble <name>` for one companion among several, use `--serial <port>` for a companion on USB, or `--tcp <host>:<port>` for one on the network. Close the MeshCore app first, as the companion takes one connection at a time. Name the repeater as it appears in the app, or give the start of its public key when two have the same name.
 
 It asks the admin password and doesn't keep it. It shows the board, version, public key and battery, and writes the settings as `set` commands to a file in the current folder, or in `--out <folder>`. It copies every setting the repeater answers to, including the filters (`filter malformed`, `age`, `rate` and `watch`), `dc.gate`, `firmware.ident` and `radio.preamble`, but not passwords or other secrets, nor `mqtt.*`, `acl` and `region`. The console takes the whole file back; the setup page only the `set` lines it knows, not the `filter` lines. A wrong password gets no answer from the repeater, just like one out of reach. Messages that reach the companion meanwhile are shown in the terminal, not in the app.
 
 To update an nRF board, add the `-dfu-ota.zip` for that board, with the name it was downloaded with, and run it within Bluetooth reach of the repeater:
 
 ```sh
-python3 tools/nearby_update.py --ble "Tower" --firmware terp-rak4631-<version>-dfu-ota.zip
+terp nearby "Tower" --firmware terp-rak4631-<version>-dfu-ota.zip
 ```
 
 After the settings are saved it sends `ota start`, or `start ota` on the official firmware, finds the board's bootloader over Bluetooth and sends the file. It tries a broken-off transfer up to three times. Then it logs in again and checks the version, the public key and the settings. Heltec boards are not updated this way: use [Wi-Fi](install.md#heltec-v3-v4-and-wsl3).
 
-It stops before `ota start` when the file is damaged or for another board, the battery is under 3.6 V, Bluetooth doesn't work, or another board nearby already waits for an update. It also stops when two boards wait and it can't tell which is the repeater: the official firmware gives its Bluetooth address, Terp doesn't yet, and macOS doesn't show addresses at all. A board that stops in its bootloader waits for the file: send it with the nRF Device Firmware Update app, or over USB. The bootloader should be [OTAFIX](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX), which waits again after a failed transfer; it warns when it can't tell. This has only run against a simulated repeater and bootloader, not yet on a real board.
+It stops before `ota start` when the file is damaged or for another board, the battery is under 3.6 V, Bluetooth doesn't work, or another board nearby already waits for an update. It also stops when two boards wait and it can't tell which is the repeater: the official firmware gives its Bluetooth address, Terp doesn't yet, and macOS doesn't show addresses at all. A board that stops in its bootloader waits for the file: send it with `terp update --bluetooth`, the nRF Device Firmware Update app, or over USB. The bootloader should be [OTAFIX](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX), which waits again after a failed transfer; it warns when it can't tell. This has only run against a simulated companion, repeater and bootloader, not yet on a real board.
 
 ## First settings
 

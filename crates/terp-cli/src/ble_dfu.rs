@@ -1,6 +1,6 @@
 //! Nordic's legacy DFU over Bluetooth, which the OTAFIX bootloader of nRF
 //! boards takes after `ota start`. Ported from `nrf_ota` 0.6.0 (Apache-2.0,
-//! https://github.com/OpenDisplay-org/nrf-ota), which `tools/nearby_dfu.py` used.
+//! https://github.com/OpenDisplay-org/nrf-ota).
 
 use std::time::Duration;
 
