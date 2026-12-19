@@ -19,6 +19,9 @@ Commands:
   set <key> <value>     Change a setting, such as `set repeat off`
   run <command>         Any console command, such as `run neighbours`
   console               Type commands one by one; an empty line or Ctrl-D ends
+  update <file>         Install a -dfu-ota.zip on an nRF board, and check that
+                        its key and settings stayed. Works from the official
+                        firmware too
 
 Without --port, terp uses the only USB port there is.
 ";

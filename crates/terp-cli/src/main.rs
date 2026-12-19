@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use terp_cli::commands::{Outcome, USAGE, run};
 use terp_cli::console::Console;
+use terp_cli::{package, update};
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -43,6 +44,13 @@ fn main() -> ExitCode {
             }
         },
     };
+    if args[0] == "update" {
+        return match install(&port, &args[1..]) {
+            Ok(Outcome::Done) => ExitCode::SUCCESS,
+            Ok(Outcome::Refused) => ExitCode::from(1),
+            Err(e) => fail(&e),
+        };
+    }
     let serial = match serialport::new(&port, 115_200)
         .timeout(Duration::from_millis(100))
         .dtr_on_open(true)
@@ -64,6 +72,52 @@ fn main() -> ExitCode {
         Ok(Outcome::Refused) => ExitCode::from(1),
         Err(e) => fail(&e),
     }
+}
+
+fn open(port: &str) -> Result<Console<Box<dyn serialport::SerialPort>>, String> {
+    let serial = serialport::new(port, 115_200)
+        .timeout(Duration::from_millis(100))
+        .dtr_on_open(true)
+        .open()
+        .map_err(|e| format!("Can't open {port}: {e}"))?;
+    // The repeater may restart its console when the port opens.
+    std::thread::sleep(Duration::from_millis(1500));
+    Ok(Console::new(serial, Duration::from_secs(10)))
+}
+
+/// `terp update <file>`: read, restart into update mode, send, check.
+fn install(port: &str, args: &[String]) -> Result<Outcome, String> {
+    let [file] = args else {
+        return Err("Usage: terp update <file>-dfu-ota.zip".into());
+    };
+    let zip = std::fs::read(file).map_err(|e| format!("Can't read {file}: {e}"))?;
+    let package = package::read(&zip)?;
+    let before = update::snapshot(&mut open(port)?)?;
+    println!("Now:     {}", before.version);
+    println!("Restarting into update mode.");
+    update::touch(port);
+    let boot = update::wait_for_port(ports, Duration::from_secs(15))?;
+    print!("Sending {} bytes: ", package.bin.len());
+    update::send(&boot, &package, &mut std::io::stdout())?;
+    println!("Sent. Waiting for the repeater to start.");
+    let back = update::wait_for_port(ports, Duration::from_secs(30))?;
+    // Its console takes a moment longer than its port.
+    std::thread::sleep(Duration::from_secs(2));
+    let after = update::snapshot(&mut open(&back)?)
+        .map_err(|e| format!("{e} If the board is still in update mode, run the update again."))?;
+    println!("Now:     {}", after.version);
+    let changed = update::differences(&before, &after);
+    if changed.is_empty() {
+        println!(
+            "The key and all {} settings are as before.",
+            after.settings.len()
+        );
+        return Ok(Outcome::Done);
+    }
+    for line in changed {
+        println!("{line}");
+    }
+    Ok(Outcome::Refused)
 }
 
 fn fail(message: &str) -> ExitCode {
