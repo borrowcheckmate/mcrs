@@ -1,8 +1,8 @@
 # Configuration
 
-MCRS uses a different configuration format to the official MeshCore repeater firmware, therefore if you are converting an existing repeater to MCRS, the configuration will not be migrated. You will have to set up the repeater again as below.
+Terp uses a different configuration format to the official MeshCore repeater firmware, therefore if you are converting an existing repeater to Terp, the configuration will not be migrated. You will have to set up the repeater again as below.
 
-When MCRS is first installed, the repeater will have a default name `Repeater-XXXXXX`. It sends a zero-hop advert every four hours and a flood advert every 47 hours. To send a zero-hop advert, hold the `PRG` button until the display shows `Zero-hop advert sent`.
+When Terp is first installed, the repeater will have a default name `Repeater-XXXXXX`. It sends a zero-hop advert every four hours and a flood advert every 47 hours. To send a zero-hop advert, hold the `PRG` button until the display shows `Zero-hop advert sent`.
 
 To perform initial configuration, either:
 
@@ -127,7 +127,7 @@ region put another-region
 region denyf another-region
 ```
 
-Region capture is an MCRS-specific option that automatically scopes non-region traffic that is received directly by the repeater (not forwarded from another repeater) into the default scope before forwarding. This can help in situations where new users may not know about regions yet. However, this can result in messages being duplicated if the message is also heard by another repeater that does not also perform region capture and forwards it unscoped. Enable with:
+Region capture is a Terp-specific option that automatically scopes non-region traffic that is received directly by the repeater (not forwarded from another repeater) into the default scope before forwarding. This can help in situations where new users may not know about regions yet. However, this can result in messages being duplicated if the message is also heard by another repeater that does not also perform region capture and forwards it unscoped. Enable with:
 
 ```
 region capture true
@@ -140,7 +140,7 @@ region remove another-region
 
 ## Wi-Fi
 
-MCRS can connect to Wi-Fi for Telnet administration, automatic time sync and OTA updates.
+Terp can connect to Wi-Fi for Telnet administration, automatic time sync and OTA updates.
 
 Wi-Fi changes do not take effect until after a reboot, so issue a `reboot` command once done. For example:
 
@@ -174,20 +174,21 @@ Telnet has the same privilege level as the serial console and requires no additi
 | --- | --- | --- | --- |
 | `set sensor.interval <minutes>` | `10` | Whole minutes, `0` = never | How often it reads its sensors. |
 | `set usb.console <state>` | `on` | `on`, `off` | Commands over USB. Applies after a reboot. Before turning it off, make sure you can log in another way: USB is how you recover a forgotten password. |
-| `set firmware.ident <name>` | `official` | `official`, `mcrs` | What it calls itself to others. See below. |
+| `set firmware.ident <name>` | `official` | `official`, `terp` | What it calls itself to others. See below. |
 
 With `firmware.ident` set to `official`, what others can see names the official MeshCore 1.19.0
-firmware, not MCRS, because the name of a firmware few people run tells who runs it:
+firmware, not Terp, because the name of a firmware few people run tells who runs it:
 
 - `ver` from the MeshCore app and the owner info answer `v1.19.0-a292187 (Build: 03-Dec-2026)` and
   `v1.19.0-a292187`, as the official release does. Over USB or Telnet, `ver` adds the real version
-  after it, for example `(MCRS 0.3.2+1a2b3c4d underneath)`.
+  after it, for example `(Terp 0.3.2+1a2b3c4d underneath)`.
 - MQTT reports the `ver` answer as `firmware_version`, `meshcoretomqtt/1.3.0.0-preview-9b4e022`
   as `client_version`, and connects as `meshcore_` and the first 7 bytes of the public key, with
   `_1` or `_2` after it for the second or third server, as the meshcoretomqtt bridge does.
 
-With `mcrs` it reports `MCRS` and its own version everywhere, and MQTT connects as
-`mcrs-<key>-<n>` with `MCRS MQTT` as `client_version`.
+With `terp` it reports `Terp` and its own version everywhere, and MQTT connects as
+`terp-<key>-<n>` with `Terp MQTT` as `client_version`. The old value `mcrs` still works and
+becomes `terp`.
 
 The setting only changes these strings. What the repeater does can still give it away: when it
 sends and how long it waits, the larger memory of packets it has seen, the extra filters and limits

@@ -76,7 +76,7 @@ The second transmitter, the attacker, keeps to the duty cycle like a real radio.
   for. A repeater can't tell them from messages on a private channel, so both firmwares have
   to repeat them.
 - **Junk on the Public channel:** made-up contents sealed with the key of the Public channel,
-  which everyone has. MCRS opens them and drops what isn't text; the official firmware repeats them.
+  which everyone has. Terp opens them and drops what isn't text; the official firmware repeats them.
 - **Replayed messages:** real messages from earlier, sent again unchanged. A repeater can only
   tell by remembering them.
 - **Adverts of one node:** ever newer adverts of one made-up node, each validly signed. A
@@ -115,10 +115,10 @@ The cases of the chart in the README are measured again after every change:
 {{#include performance.md}}
 
 "From several places": the messages come from four places in the village instead of one phone.
-"Half official": in the MCRS column, half of the repeaters run the official firmware.
+"Half official": in the Terp column, half of the repeaters run the official firmware.
 "Flooded direct-message spam": the real messages are direct messages, flooded as to a contact
 without a route. "Junk on an unknown channel": the repeaters can't read it, as on a private channel.
-The official numbers are averages of 5 runs, those of MCRS of 20.
+The official numbers are averages of 5 runs, those of Terp of 20.
 
 More cases, updated by hand and measured before links differed in strength, so they can be
 older than the table above:

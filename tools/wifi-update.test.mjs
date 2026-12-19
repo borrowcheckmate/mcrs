@@ -65,6 +65,13 @@ test('the steps, in order, to the normalized address', async () => {
   ]);
 });
 
+test('a board with the new name is updated too', async () => {
+  const { fetch, asked } = web({ status: STATUS.replace('MCRS', 'Terp') });
+  const line = await updateOverWifi({ pause: 0, fetch, address: '192.168.4.1', file, onStep: () => {} });
+  assert.equal(line, 'Current firmware: Terp 0.3.2');
+  assert.equal(asked.length, 3);
+});
+
 test('private addresses are taken, with http://, a port and a slash', () => {
   assert.equal(boardAddress('192.168.4.1'), 'http://192.168.4.1');
   assert.equal(boardAddress('http://192.168.4.1'), 'http://192.168.4.1');
@@ -122,11 +129,11 @@ test('a public address never gets the file, and says why', async () => {
   assert.deepEqual(asked, []);
 });
 
-test('a server that is not an MCRS update page is refused, and nothing is sent', async () => {
+test('a server that is not a Terp update page is refused, and nothing is sent', async () => {
   const { fetch, asked } = web({ status: '<html><body>Some router</body></html>\n' });
   await assert.rejects(updateOverWifi({ pause: 0, fetch, address: '192.168.4.1', file }), (error) => {
     assert.equal(error.kind, 'not-mcrs');
-    assert.match(error.message, /not from an MCRS update page/);
+    assert.match(error.message, /not from a Terp update page/);
     assert.match(error.message, /Some router/);
     return true;
   });
@@ -168,7 +175,7 @@ test('a repeater that can not be reached says what works instead', async () => {
     assert.equal(error.message, MESSAGES['status-lost']);
     assert.match(error.message, /Chrome or Edge/);
     assert.match(error.message, /Allow/);
-    assert.match(error.message, /older MCRS/);
+    assert.match(error.message, /older version/);
     assert.match(error.message, /repeater's own page/);
     return true;
   });

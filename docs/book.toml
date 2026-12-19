@@ -1,5 +1,5 @@
 [book]
-title = "MCRS"
+title = "Terp · MeshCore repeater firmware"
 description = "A MeshCore repeater firmware in Rust"
 language = "en"
 

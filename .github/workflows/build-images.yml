@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       REF:
-        description: "MCRS tag, branch or commit SHA to build"
+        description: "Terp tag, branch or commit SHA to build"
         required: false
         type: string
         default: ""
@@ -127,19 +127,19 @@ jobs:
         board:
           - id: rak4631
             name: RAK4631
-            binary: mcrs-rak4631
+            binary: terp-rak4631
             uf2_base: "0x26000"
           - id: solar-p1
             name: Solar P1
-            binary: mcrs-solar-p1
+            binary: terp-solar-p1
             uf2_base: "0x27000"
           - id: xiao-nrf52840
             name: XIAO nRF52840
-            binary: mcrs-xiao-nrf52840
+            binary: terp-xiao-nrf52840
             uf2_base: "0x27000"
           - id: heltec-t096
             name: Heltec T096
-            binary: mcrs-heltec-t096
+            binary: terp-heltec-t096
             uf2_base: "0x26000"
 
     steps:
@@ -182,7 +182,7 @@ jobs:
       - name: Build firmware
         working-directory: crates/terp-nrf52840
         env:
-          MCRS_PROFILE: ${{ inputs.PROFILE || '' }}
+          TERP_PROFILE: ${{ inputs.PROFILE || '' }}
         run: cargo build --release --locked --bin ${{ matrix.board.binary }}
 
       - name: Collect image

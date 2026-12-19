@@ -42,8 +42,8 @@ jobs:
         working-directory: images
         run: |
           rm -f ./*.elf
-          version="$(basename mcrs-rak4631-*.uf2 .uf2)"
-          version="${version#mcrs-rak4631-}"
+          version="$(basename terp-rak4631-*.uf2 .uf2)"
+          version="${version#terp-rak4631-}"
           cat > ../notes.md <<EOF
           **In development, not ready to use.** This firmware has never run on a real board. Don't install it on a repeater that people depend on.
 
@@ -53,7 +53,7 @@ jobs:
           EOF
           gh release view "$TAG" > /dev/null ||
             gh release create "$TAG" --prerelease --target "$COMMIT" --title "Development build" --notes-file ../notes.md
-          gh release upload "$TAG" mcrs-* --clobber
+          gh release upload "$TAG" terp-* --clobber
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$COMMIT" -F force=true > /dev/null
           gh release edit "$TAG" --prerelease --title "Development build $version" --notes-file ../notes.md
           gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do

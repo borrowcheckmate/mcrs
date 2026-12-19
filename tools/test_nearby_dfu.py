@@ -22,11 +22,11 @@ from test_nearby_update import KEY_A, KEY_B, Run
 MAC = "D4:3A:2C:11:22:33"
 OTHER_MAC = "C1:00:00:00:00:01"
 FIRMWARE = bytes(range(256)) * 9
-NEW = "MCRS 0.3.3+1234abcd"
+NEW = "Terp 0.3.3+1234abcd"
 SETTINGS = {"name": "Tower", "tx": "22", "radio": "869.618,62.5,8,8"}
 
 
-def package(folder, name="mcrs-xiao-nrf52840-v0.3.3-1-g1234abcd-dfu-ota.zip",
+def package(folder, name="terp-xiao-nrf52840-v0.3.3-1-g1234abcd-dfu-ota.zip",
             firmware=FIRMWARE, crc=None):
     """A DFU package as `adafruit-nrfutil dfu genpkg` makes it."""
     crc = binascii.crc_hqx(firmware, 0xFFFF) if crc is None else crc
@@ -103,7 +103,7 @@ class NearbyDfu(unittest.TestCase):
         self.assertEqual((repeater.commands, board.mode), ([], "app"))
 
     def test_a_file_that_is_no_zip(self):
-        file = pathlib.Path(self.folder) / "mcrs-xiao-nrf52840-dfu-ota.zip"
+        file = pathlib.Path(self.folder) / "terp-xiao-nrf52840-dfu-ota.zip"
         file.write_bytes(b"PK\x03\x04 cut off")
         code, run = self.update([tower()], Bluetooth([]), file)
         self.assertEqual(code, 1)
@@ -111,7 +111,7 @@ class NearbyDfu(unittest.TestCase):
 
     def test_a_file_for_another_board(self):
         repeater = tower()
-        file = package(self.folder, name="mcrs-rak4631-v0.3.3-dfu-ota.zip")
+        file = package(self.folder, name="terp-rak4631-v0.3.3-dfu-ota.zip")
         code, run = self.update([repeater], Bluetooth([self.board(repeater)]), file)
         self.assertEqual(code, 1)
         self.assertIn("The file is for rak4631, and this repeater is a XIAO nRF52840", run.output)
@@ -119,7 +119,7 @@ class NearbyDfu(unittest.TestCase):
         self.assertEqual(len(run.files()), 1, "settings saved all the same")
 
     def test_a_file_for_a_heltec_board(self):
-        file = package(self.folder, name="mcrs-heltec-v3-v0.3.3-upgrade.bin")
+        file = package(self.folder, name="terp-heltec-v3-v0.3.3-upgrade.bin")
         code, run = self.update([tower()], Bluetooth([]), file)
         self.assertEqual(code, 1)
         self.assertIn("updates over Wi-Fi", run.output)

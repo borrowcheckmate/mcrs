@@ -96,7 +96,7 @@ fn rounded(value: f64) -> f64 {
 
 pub fn markdown(delivered: &Delivered) -> String {
     let mut text =
-        "| Real messages that arrive | Official | MCRS |\n| --- | --- | --- |\n".to_owned();
+        "| Real messages that arrive | Official | Terp |\n| --- | --- | --- |\n".to_owned();
     for (label, [official, ours]) in labels().zip(delivered) {
         writeln!(text, "| {label} | {official:.1}% | {ours:.1}% |").unwrap();
     }
@@ -120,8 +120,8 @@ pub fn parse(markdown: &str) -> Vec<(&str, [f64; 2])> {
 /// Both firmwares, and the change of ours from the numbers of the base branch.
 pub fn changes(base: Option<&str>, delivered: &Delivered) -> String {
     let base = parse(base.unwrap_or_default());
-    let mut text = "### MCRS against the official firmware\n\n\
-        | Real messages that arrive | Official | MCRS | MCRS, change |\n\
+    let mut text = "### Terp against the official firmware\n\n\
+        | Real messages that arrive | Official | Terp | Terp, change |\n\
         | --- | --- | --- | --- |\n"
         .to_owned();
     for (label, &[official, ours]) in labels().zip(delivered) {
@@ -145,7 +145,7 @@ pub fn changes(base: Option<&str>, delivered: &Delivered) -> String {
 /// The height of the chart.
 const HEIGHT: usize = 88 + 62 * CASES.len();
 
-const SVG_START: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 HEIGHT" role="img" aria-label="Real messages that arrive, official firmware and MCRS">
+const SVG_START: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 HEIGHT" role="img" aria-label="Real messages that arrive, official firmware and Terp">
 <style>
 :root{--bg:#fff;--ink:#191919;--soft:#666;--grid:#e7e7e7;--official:#f47230;--ours:#257de0}
 @media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--soft:#9c9c9c;--grid:#303030;--official:#e76624;--ours:#338ced}}
@@ -154,7 +154,7 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 <rect width="720" height="HEIGHT" rx="8" fill="var(--bg)"/>
 <text class="title" x="20" y="30">Real messages that arrive</text>
 <rect class="official" x="400" y="19" width="12" height="12" rx="2"/><text x="418" y="30">Official</text>
-<rect class="ours" x="500" y="19" width="12" height="12" rx="2"/><text x="518" y="30">MCRS</text>
+<rect class="ours" x="500" y="19" width="12" height="12" rx="2"/><text x="518" y="30">Terp</text>
 "#;
 
 /// A bar for each firmware and case, 4 pixels a percent.

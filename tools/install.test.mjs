@@ -247,8 +247,8 @@ test('the library is the one that was taken in', () => {
 });
 
 const published = [
-  ...Object.keys(BOARDS).flatMap((board) => KINDS.esp.map((kind) => `mcrs-${board}-1a2b${kind}`)),
-  ...Object.keys(NRF_BOARDS).flatMap((board) => KINDS.nrf.map((kind) => `mcrs-${board}-1a2b${kind}`)),
+  ...Object.keys(BOARDS).flatMap((board) => KINDS.esp.map((kind) => `terp-${board}-1a2b${kind}`)),
+  ...Object.keys(NRF_BOARDS).flatMap((board) => KINDS.nrf.map((kind) => `terp-${board}-1a2b${kind}`)),
 ];
 const answer = (body, ok = true) => async () => ({
   ok,
@@ -261,12 +261,12 @@ test('every board and kind has its file in the index', async () => {
   const index = await loadIndex(answer(JSON.stringify({ version: '1a2b', files: published })), 'index.json');
   assert.equal(index.version, '1a2b');
   for (const board of Object.keys(BOARDS)) {
-    assert.equal(releaseFile(index, board, KINDS.esp[0]), `mcrs-${board}-1a2b-merged.bin`);
-    assert.equal(releaseFile(index, board, KINDS.esp[1]), `mcrs-${board}-1a2b-upgrade.bin`);
+    assert.equal(releaseFile(index, board, KINDS.esp[0]), `terp-${board}-1a2b-merged.bin`);
+    assert.equal(releaseFile(index, board, KINDS.esp[1]), `terp-${board}-1a2b-upgrade.bin`);
   }
   for (const board of Object.keys(NRF_BOARDS)) {
-    assert.equal(releaseFile(index, board, KINDS.nrf[0]), `mcrs-${board}-1a2b-dfu-ota.zip`);
-    assert.equal(releaseFile(index, board, KINDS.nrf[1]), `mcrs-${board}-1a2b.uf2`);
+    assert.equal(releaseFile(index, board, KINDS.nrf[0]), `terp-${board}-1a2b-dfu-ota.zip`);
+    assert.equal(releaseFile(index, board, KINDS.nrf[1]), `terp-${board}-1a2b.uf2`);
   }
   assert.equal(releaseFile(index, 'heltec-v2', KINDS.esp[0]), null);
   assert.equal(releaseFile(null, 'heltec-v3', KINDS.esp[0]), null);
@@ -289,8 +289,8 @@ test('a failed download throws', async () => {
 });
 
 const INDEX_URL = 'https://example.test/firmware/index.json';
-const OLD = { version: '1a2b', files: ['mcrs-heltec-v3-1a2b-merged.bin'] };
-const OLD_NAME = 'mcrs-heltec-v3-1a2b-merged.bin';
+const OLD = { version: '1a2b', files: ['terp-heltec-v3-1a2b-merged.bin'] };
+const OLD_NAME = 'terp-heltec-v3-1a2b-merged.bin';
 
 /** A fetch that answers `files` by name and `index` for the index, and records the asks. */
 function web({ index, files = {} }) {
@@ -314,13 +314,13 @@ test('a file that is still there is downloaded without reading the index again',
 });
 
 test('a replaced file is downloaded from the new index, once', async () => {
-  const fresh = { version: '3c4d', files: ['mcrs-heltec-v3-3c4d-merged.bin'] };
-  const { fetch, asked } = web({ index: fresh, files: { 'mcrs-heltec-v3-3c4d-merged.bin': 'new' } });
+  const fresh = { version: '3c4d', files: ['terp-heltec-v3-3c4d-merged.bin'] };
+  const { fetch, asked } = web({ index: fresh, files: { 'terp-heltec-v3-3c4d-merged.bin': 'new' } });
   const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
   assert.equal(got.index.version, '3c4d');
-  assert.equal(got.file.name, 'mcrs-heltec-v3-3c4d-merged.bin');
+  assert.equal(got.file.name, 'terp-heltec-v3-3c4d-merged.bin');
   assert.deepEqual([...got.file.bytes], [...new TextEncoder().encode('new')]);
-  assert.deepEqual(asked, [OLD_NAME, 'index.json', 'mcrs-heltec-v3-3c4d-merged.bin']);
+  assert.deepEqual(asked, [OLD_NAME, 'index.json', 'terp-heltec-v3-3c4d-merged.bin']);
 });
 
 test('an index that did not change does not ask for the same file again', async () => {
@@ -342,10 +342,10 @@ test('an index that can not be read keeps the old one', async () => {
 });
 
 test('a second file that fails as well gives no file', async () => {
-  const fresh = { version: '3c4d', files: ['mcrs-heltec-v3-3c4d-merged.bin'] };
+  const fresh = { version: '3c4d', files: ['terp-heltec-v3-3c4d-merged.bin'] };
   const { fetch, asked } = web({ index: fresh });
   const got = await publishedFile(fetch, INDEX_URL, OLD, OLD_NAME, 'heltec-v3', KINDS.esp[0]);
   assert.equal(got.file, null);
   assert.equal(got.index.version, '3c4d');
-  assert.deepEqual(asked, [OLD_NAME, 'index.json', 'mcrs-heltec-v3-3c4d-merged.bin']);
+  assert.deepEqual(asked, [OLD_NAME, 'index.json', 'terp-heltec-v3-3c4d-merged.bin']);
 });

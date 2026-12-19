@@ -94,7 +94,7 @@ if [ "${1:-}" = chart ]; then
 fi
 run official::
 MESH_AFTER=$work/defaults run --ignored official_table
-MCRS_PROFILE=$shim/settings.conf MESH_AFTER=$work/settings run --ignored official_table
+TERP_PROFILE=$shim/settings.conf MESH_AFTER=$work/settings run --ignored official_table
 
 echo "| Mesh | Firmware | Delivered | Time to cross | Collisions | Airtime |"
 echo "| --- | --- | --- | --- | --- | --- |"

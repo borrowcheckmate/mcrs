@@ -1,4 +1,4 @@
-//! MCRS repeater for the SenseCAP Solar Node P1 with a USB CDC terminal.
+//! Terp repeater for the SenseCAP Solar Node P1 with a USB CDC terminal.
 #![no_std]
 #![no_main]
 
@@ -78,7 +78,7 @@ async fn main(_spawner: embassy_executor::Spawner) -> ! {
 
     let mut usb_config = embassy_usb::Config::new(0x2886, 0x0059);
     usb_config.manufacturer = Some("Seeed Studio");
-    usb_config.product = Some("MCRS SenseCAP Solar Node P1");
+    usb_config.product = Some("Terp SenseCAP Solar Node P1");
     let serial = alloc::format!(
         "{:08X}{:08X}",
         embassy_nrf::pac::FICR.deviceid(1).read(),

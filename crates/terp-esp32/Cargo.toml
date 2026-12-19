@@ -52,15 +52,15 @@ codegen-units = 1
 debug = 2
 
 [[bin]]
-name = "mcrs-heltec_v3"
+name = "terp-heltec_v3"
 path = "../../boards/heltec_v3.rs"
 
 [[bin]]
-name = "mcrs-heltec_v4"
+name = "terp-heltec_v4"
 path = "../../boards/heltec_v4.rs"
 
 [[bin]]
-name = "mcrs-heltec_wsl3"
+name = "terp-heltec_wsl3"
 path = "../../boards/heltec_wsl3.rs"
 
 [workspace]

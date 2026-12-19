@@ -22,15 +22,15 @@ Use only the file for your own board.
 With [espflash](https://github.com/esp-rs/espflash) installed and the board connected over USB:
 
 ```sh
-espflash write-bin 0x0 mcrs-heltec-v3-<version>-merged.bin
+espflash write-bin 0x0 terp-heltec-v3-<version>-merged.bin
 ```
 
-This image only writes the first part of the memory, where the firmware goes. **Settings stay**: those of MCRS, or those of the official firmware, which MCRS then [takes over](switch.md). To update an MCRS repeater without USB, use the `-upgrade.bin` image:
+This image only writes the first part of the memory, where the firmware goes. **Settings stay**: those of Terp, or those of the official firmware, which Terp then [takes over](switch.md). To update a Terp repeater without USB, use the `-upgrade.bin` image:
 
 1. Run `ota start`. The repeater serves a page on your Wi-Fi network, and answers with its address, such as `http://192.168.4.1/`. Without Wi-Fi settings it makes its own network, with address `192.168.4.1`.
 2. Send the `-upgrade.bin` file to that address. Either open the address in a browser and upload the file there, or let the [setup page](setup.md) send it: pick your device and the file for an update, and use "Update over Wi-Fi" below the finished file.
 
-Sending from the setup page works in Chrome or Edge on a computer, from version 142, after you choose "Allow" when the browser asks. It doesn't work in other browsers, or when the repeater runs an older MCRS: then use the repeater's own page. It has not been tried on a real board.
+Sending from the setup page works in Chrome or Edge on a computer, from version 142, after you choose "Allow" when the browser asks. It doesn't work in other browsers, or when the repeater runs an older Terp: then use the repeater's own page. It has not been tried on a real board.
 
 ### Erase everything
 
@@ -43,13 +43,13 @@ espflash erase-flash
 ## nRF boards
 
 1. Connect the board over USB and put it in its update mode:
-   - If it runs MCRS, run `ota start usb`.
+   - If it runs Terp, run `ota start usb`.
    - Otherwise, or when that doesn't work, press its reset button twice, quickly.
 2. It shows up as a USB drive. Copy the `.uf2` file to it. The board restarts by itself.
 
 To update over Bluetooth, run `ota start` and send the `.zip` file with the nRF Device Firmware Update app. This needs the [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX). The repeater stops working until the update is done, so have a way to reach the board in case it fails.
 
-Updating to a newer version of MCRS keeps the settings. An older version, or [upstream MCRS](https://github.com/neilalexander/mcrs), can't read them.
+Updating to a newer version of Terp keeps the settings. An older version, or [upstream Terp](https://github.com/neilalexander/mcrs), can't read them.
 
 ## A repeater out of reach
 
@@ -67,12 +67,12 @@ It asks the admin password and doesn't keep it. It shows the board, version, pub
 To update an nRF board, add the `-dfu-ota.zip` for that board, with the name it was downloaded with, and run it within Bluetooth reach of the repeater:
 
 ```sh
-python3 tools/nearby_update.py --ble "Tower" --firmware mcrs-rak4631-<version>-dfu-ota.zip
+python3 tools/nearby_update.py --ble "Tower" --firmware terp-rak4631-<version>-dfu-ota.zip
 ```
 
 After the settings are saved it sends `ota start`, or `start ota` on the official firmware, finds the board's bootloader over Bluetooth and sends the file. It tries a broken-off transfer up to three times. Then it logs in again and checks the version, the public key and the settings. Heltec boards are not updated this way: use [Wi-Fi](install.md#heltec-v3-v4-and-wsl3).
 
-It stops before `ota start` when the file is damaged or for another board, the battery is under 3.6 V, Bluetooth doesn't work, or another board nearby already waits for an update. It also stops when two boards wait and it can't tell which is the repeater: the official firmware gives its Bluetooth address, MCRS doesn't yet, and macOS doesn't show addresses at all. A board that stops in its bootloader waits for the file: send it with the nRF Device Firmware Update app, or over USB. The bootloader should be [OTAFIX](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX), which waits again after a failed transfer; it warns when it can't tell. This has only run against a simulated repeater and bootloader, not yet on a real board.
+It stops before `ota start` when the file is damaged or for another board, the battery is under 3.6 V, Bluetooth doesn't work, or another board nearby already waits for an update. It also stops when two boards wait and it can't tell which is the repeater: the official firmware gives its Bluetooth address, Terp doesn't yet, and macOS doesn't show addresses at all. A board that stops in its bootloader waits for the file: send it with the nRF Device Firmware Update app, or over USB. The bootloader should be [OTAFIX](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX), which waits again after a failed transfer; it warns when it can't tell. This has only run against a simulated repeater and bootloader, not yet on a real board.
 
 ## First settings
 

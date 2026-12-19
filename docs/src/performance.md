@@ -1,4 +1,4 @@
-| Real messages that arrive | Official | MCRS |
+| Real messages that arrive | Official | Terp |
 | --- | --- | --- |
 | Normal traffic, 10 messages a minute | 97.9% | 96.5% |
 | Busy traffic, 30 messages a minute | 72.9% | 73.2% |

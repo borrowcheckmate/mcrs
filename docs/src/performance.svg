@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 832" role="img" aria-label="Real messages that arrive, official firmware and MCRS">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 832" role="img" aria-label="Real messages that arrive, official firmware and Terp">
 <style>
 :root{--bg:#fff;--ink:#191919;--soft:#666;--grid:#e7e7e7;--official:#f47230;--ours:#257de0}
 @media(prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--soft:#9c9c9c;--grid:#303030;--official:#e76624;--ours:#338ced}}
@@ -7,7 +7,7 @@ text{font:14px system-ui,sans-serif;fill:var(--ink)}.soft{font-size:12px;fill:va
 <rect width="720" height="832" rx="8" fill="var(--bg)"/>
 <text class="title" x="20" y="30">Real messages that arrive</text>
 <rect class="official" x="400" y="19" width="12" height="12" rx="2"/><text x="418" y="30">Official</text>
-<rect class="ours" x="500" y="19" width="12" height="12" rx="2"/><text x="518" y="30">MCRS</text>
+<rect class="ours" x="500" y="19" width="12" height="12" rx="2"/><text x="518" y="30">Terp</text>
 <line x1="250" y1="52" x2="250" y2="806"/><text class="soft" x="250" y="822" text-anchor="middle">0%</text>
 <line x1="350" y1="52" x2="350" y2="806"/><text class="soft" x="350" y="822" text-anchor="middle">25%</text>
 <line x1="450" y1="52" x2="450" y2="806"/><text class="soft" x="450" y="822" text-anchor="middle">50%</text>

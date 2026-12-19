@@ -192,7 +192,7 @@ fn compare() {
 #[test]
 #[ignore = "run by tools/compare-official.sh"]
 fn official_table() {
-    let setups: &[(&str, &[Firmware])] = if cfg!(mcrs_profile) {
+    let setups: &[(&str, &[Firmware])] = if cfg!(terp_profile) {
         &[("This fork, official settings", &[Firmware::Ours])]
     } else {
         &[

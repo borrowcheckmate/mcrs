@@ -13,19 +13,19 @@ const OFFICIAL_BUILD_DATE: &str = "03-Dec-2026";
 /// What meshcoretomqtt sends as `client_version`, installed from its main branch.
 #[cfg(feature = "mqtt")]
 const OFFICIAL_MQTT_CLIENT: &str = "meshcoretomqtt/1.3.0.0-preview-9b4e022";
-const MCRS_VERSION: &str = concat!("MCRS ", env!("MESHCORE_FIRMWARE_VERSION"));
+const TERP_VERSION: &str = concat!("Terp ", env!("MESHCORE_FIRMWARE_VERSION"));
 
-/// Parses `official` or `mcrs` into whether to report as official firmware.
+/// Parses `official` or `terp` (or `mcrs`, its old name) into whether to report as official firmware.
 pub fn parse(input: &str) -> Option<bool> {
     match input {
         "official" => Some(true),
-        "mcrs" => Some(false),
+        "terp" | "mcrs" => Some(false),
         _ => None,
     }
 }
 
 pub fn text(official: bool) -> &'static str {
-    if official { "official" } else { "mcrs" }
+    if official { "official" } else { "terp" }
 }
 
 /// The version in the owner info answer, which only names the version.
@@ -33,17 +33,17 @@ pub fn version(official: bool) -> &'static str {
     if official {
         OFFICIAL_VERSION
     } else {
-        MCRS_VERSION
+        TERP_VERSION
     }
 }
 
 /// The answer to `ver`. Only a local console may see the truth after it.
 pub fn ver(official: bool, local: bool) -> String {
     match (official, local) {
-        (false, _) => String::from(MCRS_VERSION),
+        (false, _) => String::from(TERP_VERSION),
         (true, false) => format!("{OFFICIAL_VERSION} (Build: {OFFICIAL_BUILD_DATE})"),
         (true, true) => {
-            format!("{OFFICIAL_VERSION} (Build: {OFFICIAL_BUILD_DATE}) ({MCRS_VERSION} underneath)")
+            format!("{OFFICIAL_VERSION} (Build: {OFFICIAL_BUILD_DATE}) ({TERP_VERSION} underneath)")
         }
     }
 }
@@ -63,7 +63,7 @@ pub fn mqtt_client_version(official: bool) -> &'static str {
     if official {
         OFFICIAL_MQTT_CLIENT
     } else {
-        "MCRS MQTT"
+        "Terp MQTT"
     }
 }
 
@@ -73,7 +73,7 @@ pub fn mqtt_client_version(official: bool) -> &'static str {
 pub fn mqtt_client_id(official: bool, public_key: &[u8; 32], index: usize) -> String {
     if !official {
         return format!(
-            "mcrs-{:02x}{:02x}{:02x}-{}",
+            "terp-{:02x}{:02x}{:02x}-{}",
             public_key[0],
             public_key[1],
             public_key[2],
@@ -102,6 +102,7 @@ mod tests {
             assert_eq!(parse(text(official)), Some(official));
         }
         assert_eq!(parse("MCRS"), None);
+        assert_eq!(parse("mcrs"), Some(false));
     }
 
     #[test]
@@ -109,13 +110,13 @@ mod tests {
         assert_eq!(ver(true, false), "v1.19.0-a292187 (Build: 03-Dec-2026)");
         assert_eq!(
             ver(true, true),
-            format!("v1.19.0-a292187 (Build: 03-Dec-2026) (MCRS {VERSION} underneath)")
+            format!("v1.19.0-a292187 (Build: 03-Dec-2026) (Terp {VERSION} underneath)")
         );
         for local in [true, false] {
-            assert_eq!(ver(false, local), format!("MCRS {VERSION}"));
+            assert_eq!(ver(false, local), format!("Terp {VERSION}"));
         }
         assert_eq!(version(true), "v1.19.0-a292187");
-        assert_eq!(version(false), format!("MCRS {VERSION}"));
+        assert_eq!(version(false), format!("Terp {VERSION}"));
     }
 
     #[cfg(feature = "mqtt")]
@@ -130,7 +131,7 @@ mod tests {
             mqtt_client_version(true),
             "meshcoretomqtt/1.3.0.0-preview-9b4e022"
         );
-        assert_eq!(mqtt_client_version(false), "MCRS MQTT");
+        assert_eq!(mqtt_client_version(false), "Terp MQTT");
         let radio = crate::app::config::AppConfig::generated_defaults([1; 32]).radio();
         let json = crate::app::mqtt::status_json(
             &[0xab; 32],
@@ -146,12 +147,12 @@ mod tests {
         );
         assert!(json.contains("\"firmware_version\":\"v1.19.0-a292187 (Build: 03-Dec-2026)\""));
         assert!(json.contains("\"client_version\":\"meshcoretomqtt/1.3.0.0-preview-9b4e022\""));
-        assert!(!json.contains("MCRS"));
+        assert!(!json.contains("Terp"));
         let mut key = [0xcd; 32];
         key[..7].copy_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xef]);
         assert_eq!(mqtt_client_id(true, &key, 0), "meshcore_0123456789ABEF");
         assert_eq!(mqtt_client_id(true, &key, 1), "meshcore_0123456789ABEF_1");
-        assert_eq!(mqtt_client_id(false, &key, 0), "mcrs-012345-1");
-        assert_eq!(mqtt_client_id(false, &key, 1), "mcrs-012345-2");
+        assert_eq!(mqtt_client_id(false, &key, 0), "terp-012345-1");
+        assert_eq!(mqtt_client_id(false, &key, 1), "terp-012345-2");
     }
 }

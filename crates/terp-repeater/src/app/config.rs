@@ -30,7 +30,13 @@ const MIN_WIFI_PASSWORD_LEN: usize = 8;
 const MAX_WIFI_PASSWORD_LEN: usize = 63;
 const MAX_NODE_NAME_LEN: usize = 31;
 const MAX_OWNER_INFO_LEN: usize = 119;
-const UNPROVISIONED_CONFIG_TEXT: &[u8] = b"# MCRS app.conf\nversion=1\n";
+const UNPROVISIONED_CONFIG_TEXT: &[u8] = b"# Terp app.conf\nversion=1\n";
+/// What versions before the rename to Terp wrote after `erase config`.
+const OLD_UNPROVISIONED_CONFIG_TEXT: &[u8] = b"# MCRS app.conf\nversion=1\n";
+
+fn is_unprovisioned(data: &[u8]) -> bool {
+    data == UNPROVISIONED_CONFIG_TEXT || data == OLD_UNPROVISIONED_CONFIG_TEXT
+}
 /// Versions up to 0.1.4 did not save what had its default. These are the ones
 /// that had another default then. Later versions save every setting.
 const UNSAVED_DEFAULTS: &str = "radio.spreading_factor=8
@@ -340,7 +346,7 @@ impl AppConfig {
             .ok()
             .and_then(|len| buffer.get(..len));
         match saved {
-            Some(data) if data != UNPROVISIONED_CONFIG_TEXT => decode_config_text(data, defaults),
+            Some(data) if !is_unprovisioned(data) => decode_config_text(data, defaults),
             _ => defaults
                 .with_settings_block(&storage.settings_block())
                 .ok()
@@ -571,7 +577,7 @@ impl AppConfig {
     }
 
     pub fn reapply_profile(&mut self) -> Result<(), ConfigError> {
-        if !cfg!(mcrs_profile) {
+        if !cfg!(terp_profile) {
             return Err(ConfigError::NoProfile);
         }
         let current = StoredAppConfig::from_app_config(self);
@@ -1355,7 +1361,7 @@ where
     let data = buffer.get(..len)?;
 
     // `erase config` leaves no settings, so the image's block applies again.
-    let base = if data == UNPROVISIONED_CONFIG_TEXT {
+    let base = if is_unprovisioned(data) {
         defaults.with_settings_block(block).ok().flatten()
     } else {
         defaults.apply_profile_text(UNSAVED_DEFAULTS)
@@ -1637,7 +1643,7 @@ fn encode_config_text(config: &StoredAppConfig) -> Vec<u8> {
 
 fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> Vec<u8> {
     let mut out = String::new();
-    let _ = writeln!(&mut out, "# MCRS app.conf");
+    let _ = writeln!(&mut out, "# Terp app.conf");
     let _ = writeln!(&mut out, "version={}", APP_CONFIG_TEXT_VERSION);
 
     config.acl.write_overrides(&defaults.acl, &mut out);
@@ -1893,7 +1899,7 @@ fn encode_config_delta(config: &StoredAppConfig, defaults: &StoredAppConfig) -> 
 
 fn encode_full_config_text_redacted(config: &StoredAppConfig, redact_secrets: bool) -> Vec<u8> {
     let mut out = String::new();
-    let _ = writeln!(&mut out, "# MCRS app.conf");
+    let _ = writeln!(&mut out, "# Terp app.conf");
     let _ = writeln!(&mut out, "version={}", APP_CONFIG_TEXT_VERSION);
 
     let defaults = StoredAppConfig::default_with_private_key(config.private_key);
@@ -2723,7 +2729,7 @@ mod tests {
         }
     }
 
-    #[cfg(not(mcrs_profile))]
+    #[cfg(not(terp_profile))]
     #[test]
     fn only_a_new_repeater_gets_the_dutch_regions() {
         struct Disk(Option<Vec<u8>>);
@@ -2783,7 +2789,7 @@ mod tests {
         assert_eq!(existing.0, before);
     }
 
-    #[cfg(not(mcrs_profile))]
+    #[cfg(not(terp_profile))]
     #[test]
     fn reapply_profile_without_selected_profile_leaves_config_unchanged() {
         let mut config = AppConfig::generated_defaults([9; 32]);
@@ -2793,7 +2799,7 @@ mod tests {
         assert_eq!(config.export_config(false), before);
     }
 
-    #[cfg(mcrs_profile)]
+    #[cfg(terp_profile)]
     #[test]
     fn reapply_profile_preserves_identity_name_and_extra_entries() {
         let mut config = AppConfig::generated_defaults([9; 32]);
@@ -2920,9 +2926,9 @@ mod tests {
 
     #[test]
     fn embedded_defaults_and_selected_profile_are_valid() {
-        #[cfg(mcrs_profile)]
-        let profile = include_str!(env!("MCRS_PROFILE_PATH"));
-        #[cfg(not(mcrs_profile))]
+        #[cfg(terp_profile)]
+        let profile = include_str!(env!("TERP_PROFILE_PATH"));
+        #[cfg(not(terp_profile))]
         let profile = "";
         assert!(StoredAppConfig::with_defaults_text(PrivateKey::Seed([7; 32]), profile).is_some());
     }
@@ -3169,7 +3175,7 @@ mod tests {
         let unchanged = encode_config_delta(&image, &image);
         assert_eq!(
             core::str::from_utf8(&unchanged).unwrap(),
-            "# MCRS app.conf\nversion=1\n"
+            "# Terp app.conf\nversion=1\n"
         );
         let device = decode_config_text(
             b"node.name=My repeater\nflood.max.advert=3\nremote.password=device-secret\nwifi.pass=device-wifi\n",
@@ -3436,7 +3442,7 @@ mod tests {
         assert!(
             core::str::from_utf8(&encoded)
                 .unwrap()
-                .contains("firmware.ident=mcrs\n")
+                .contains("firmware.ident=terp\n")
         );
         let decoded = decode_config_text(&encoded, &defaults()).unwrap();
         assert!(!AppConfig::from_stored(decoded, "storage").official_ident());

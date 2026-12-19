@@ -73,7 +73,7 @@ async fn handle_connection<P: Platform, S: Storage>(
         .await
         .map_err(|_| ())?;
     socket
-        .write_all(b"MCRS privileged CLI\r\n> ")
+        .write_all(b"Terp privileged CLI\r\n> ")
         .await
         .map_err(|_| ())?;
 

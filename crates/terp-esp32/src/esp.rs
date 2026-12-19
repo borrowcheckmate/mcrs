@@ -891,6 +891,6 @@ fn init_heap() {
 }
 
 fn log_starting() {
-    println!("{CONSOLE_LOG_PREFIX}MCRS firmware {VERSION} starting on ESP");
+    println!("{CONSOLE_LOG_PREFIX}Terp firmware {VERSION} starting on ESP");
     esp_rom_sys::rom::ets_delay_us(10_000);
 }
