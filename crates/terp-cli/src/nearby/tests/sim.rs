@@ -1,0 +1,383 @@
+//! A companion and the repeaters it reaches, answering as the official
+//! firmware and Terp do: a wrong password gets no answer, an empty one a
+//! guest login, and a command whose timestamp is not newer than the last is
+//! ignored. Bluetooth is simulated too.
+
+use super::super::*;
+use crate::companion::REPEATER;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+pub(super) const KEY_A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+pub(super) const KEY_B: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+const ESTIMATE_MS: u32 = 400;
+
+#[derive(Clone)]
+pub(super) struct Repeater {
+    pub(super) name: String,
+    pub(super) key: [u8; 32],
+    pub(super) password: String,
+    pub(super) board: String,
+    pub(super) version: String,
+    pub(super) settings: BTreeMap<String, String>,
+    pub(super) battery_mv: u16,
+    pub(super) answers: bool,
+    /// The answer to `ota start` or `start ota`, which only then is known.
+    pub(super) ota: Option<String>,
+    /// The key it answers to `get public.key`, when not its own.
+    pub(super) claims: Option<String>,
+    pub(super) admin: bool,
+    pub(super) last_timestamp: u32,
+    pub(super) commands: Vec<String>,
+}
+
+fn key(hex: &str) -> [u8; 32] {
+    std::array::from_fn(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+}
+
+pub(super) fn repeater(name: &str, hex: &str) -> Repeater {
+    let settings = [("name", name), ("radio", "869.618,62.5,8,8"), ("tx", "22")];
+    Repeater {
+        name: name.into(),
+        key: key(hex),
+        password: "secret".into(),
+        board: "RAK4631".into(),
+        version: "v1.19.0 (Terp 0.3.2+1b6d5c0c underneath)".into(),
+        settings: settings
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        battery_mv: 4012,
+        answers: true,
+        ota: None,
+        claims: None,
+        admin: false,
+        last_timestamp: 0,
+        commands: Vec::new(),
+    }
+}
+
+impl Repeater {
+    fn cli(&self, command: &str) -> String {
+        let own = || {
+            self.key
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        };
+        match command {
+            "ver" => self.version.clone(),
+            "board" => self.board.clone(),
+            "get public.key" => format!("> {}", self.claims.clone().unwrap_or_else(own)),
+            "ota start" | "start ota" if self.ota.is_some() => self.ota.clone().unwrap(),
+            _ => {
+                let key = command.strip_prefix("get ").unwrap_or(command);
+                self.settings
+                    .get(key)
+                    .map_or_else(|| format!("Unknown config: {key}"), |v| format!("> {v}"))
+            }
+        }
+    }
+}
+
+pub(super) type Mesh = Rc<RefCell<Vec<Repeater>>>;
+
+/// The companion. `drop_after` loses the connection after that many frames.
+pub(super) struct Sim {
+    mesh: Mesh,
+    pub(super) clock_ahead: u32,
+    inbox: VecDeque<Vec<u8>>,
+    out: VecDeque<Vec<u8>>,
+    pub(super) drop_after: Option<usize>,
+    received: usize,
+}
+
+fn now() -> u32 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as u32
+}
+
+fn find(mesh: &[Repeater], prefix: &[u8]) -> Option<usize> {
+    mesh.iter().position(|r| r.key.starts_with(prefix))
+}
+
+impl Sim {
+    fn sent(&self, tag: [u8; 4]) -> Vec<u8> {
+        [vec![6, 1], tag.to_vec(), ESTIMATE_MS.to_le_bytes().to_vec()].concat()
+    }
+
+    /// The companion's own answers, and the pushes that come after them.
+    fn answer(&mut self, data: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+        let time = now() + self.clock_ahead;
+        let mut mesh = self.mesh.borrow_mut();
+        match data[0] {
+            22 => (vec![vec![13, 9]], vec![]),
+            1 => (vec![vec![5, 1]], vec![]),
+            5 => (
+                vec![[vec![9], time.to_le_bytes().to_vec()].concat()],
+                vec![],
+            ),
+            4 => {
+                let mut frames =
+                    vec![[vec![2], (mesh.len() as u32).to_le_bytes().to_vec()].concat()];
+                for r in mesh.iter() {
+                    let mut name = r.name.as_bytes().to_vec();
+                    name.resize(32, 0);
+                    frames.push(
+                        [
+                            vec![3],
+                            r.key.to_vec(),
+                            vec![REPEATER, 0, 0],
+                            vec![0; 64],
+                            name,
+                            vec![0; 16],
+                        ]
+                        .concat(),
+                    );
+                }
+                frames.push(vec![4, 0, 0, 0, 0]);
+                (frames, vec![])
+            }
+            26 => {
+                let password = String::from_utf8_lossy(&data[33..]).into_owned();
+                let mut pushes = vec![];
+                if let Some(r) = find(&mesh, &data[1..33]).map(|i| &mut mesh[i])
+                    && r.answers
+                    && (password.is_empty() || password == r.password)
+                {
+                    r.admin = password == r.password;
+                    r.last_timestamp = time;
+                    pushes.push(
+                        [
+                            vec![0x85, u8::from(r.admin)],
+                            r.key[..6].to_vec(),
+                            time.to_le_bytes().to_vec(),
+                            vec![3, 1],
+                        ]
+                        .concat(),
+                    );
+                }
+                (vec![self.sent([1, 2, 3, 4])], pushes)
+            }
+            2 => {
+                let timestamp = u32::from_le_bytes(data[3..7].try_into().unwrap());
+                let text = String::from_utf8_lossy(&data[13..]).into_owned();
+                let mut pushes = vec![];
+                if let Some(r) = find(&mesh, &data[7..13]).map(|i| &mut mesh[i])
+                    && r.answers
+                {
+                    r.commands.push(text.clone());
+                    if r.admin && timestamp > r.last_timestamp {
+                        r.last_timestamp = timestamp;
+                        let answer = r.cli(&text).into_bytes();
+                        self.inbox.push_back(
+                            [
+                                vec![16, 0, 0, 0],
+                                r.key[..6].to_vec(),
+                                vec![0, 1],
+                                timestamp.to_le_bytes().to_vec(),
+                                answer,
+                            ]
+                            .concat(),
+                        );
+                        pushes.push(vec![0x83]);
+                    }
+                }
+                (vec![self.sent([0; 4])], pushes)
+            }
+            10 => (vec![self.inbox.pop_front().unwrap_or(vec![10])], vec![]),
+            50 => {
+                let tag = [9, 8, 7, 6];
+                let mut pushes = vec![];
+                if let Some(r) = find(&mesh, &data[1..33]).map(|i| &mesh[i])
+                    && r.answers
+                    && r.admin
+                    && data[33] == 1
+                {
+                    pushes.push(
+                        [
+                            vec![0x8C, 0],
+                            tag.to_vec(),
+                            r.battery_mv.to_le_bytes().to_vec(),
+                            vec![0; 56],
+                        ]
+                        .concat(),
+                    );
+                }
+                (vec![self.sent(tag)], pushes)
+            }
+            29 => {
+                if let Some(i) = find(&mesh, &data[1..33]) {
+                    mesh[i].admin = false;
+                }
+                (vec![vec![0]], vec![])
+            }
+            _ => (vec![vec![1, 1]], vec![]),
+        }
+    }
+}
+
+impl Transport for Sim {
+    fn send(&mut self, frame: &[u8]) -> Result<(), String> {
+        self.received += 1;
+        if self.drop_after.is_some_and(|n| self.received > n) {
+            return Err("Lost the connection to the companion.".into());
+        }
+        // Answers over the mesh come after the companion's own.
+        let (answers, pushes) = self.answer(frame);
+        self.out.extend(answers);
+        self.out.extend(pushes);
+        Ok(())
+    }
+
+    fn recv(&mut self, _: Duration) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.out.pop_front())
+    }
+}
+
+/// Bluetooth, whose install puts `version` on the first repeater.
+#[derive(Default)]
+pub(super) struct Bluetooth {
+    mesh: Option<Mesh>,
+    pub(super) busy: bool,
+    pub(super) calls: Vec<String>,
+    /// After the update: the version, settings that changed, and a new key.
+    pub(super) version: String,
+    pub(super) changes: Vec<(&'static str, &'static str)>,
+    pub(super) new_key: bool,
+}
+
+impl Air for Bluetooth {
+    fn ready(&mut self) -> Result<(), String> {
+        self.calls.push("ready".into());
+        if self.busy {
+            Err("A board nearby already waits for an update over Bluetooth.".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn hand_over(&mut self, mac: Option<&str>) -> Result<(), String> {
+        self.calls.push(format!("hand over {mac:?}"));
+        Ok(())
+    }
+
+    fn install(
+        &mut self,
+        bin: &[u8],
+        _: &[u8],
+        mac: Option<&str>,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        self.calls.push(format!("install {} {mac:?}", bin.len()));
+        let mesh = self.mesh.as_ref().unwrap();
+        let r = &mut mesh.borrow_mut()[0];
+        r.version.clone_from(&self.version);
+        r.admin = false;
+        for (k, v) in &self.changes {
+            r.settings.insert((*k).into(), (*v).into());
+        }
+        if self.new_key {
+            r.key[0] ^= 1;
+        }
+        Ok(())
+    }
+
+    fn pause(&mut self, _: Duration) {}
+}
+
+/// One run of the tool, with what it said and asked.
+pub(super) struct Run {
+    pub(super) mesh: Mesh,
+    pub(super) out: PathBuf,
+    said: Vec<String>,
+    pub(super) prompts: Vec<String>,
+}
+
+fn folder() -> PathBuf {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("terp-nearby-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+impl Run {
+    pub(super) fn new(repeaters: Vec<Repeater>) -> Self {
+        Run {
+            mesh: Rc::new(RefCell::new(repeaters)),
+            out: folder(),
+            said: vec![],
+            prompts: vec![],
+        }
+    }
+
+    pub(super) fn tool(
+        &mut self,
+        wanted: &str,
+        password: &str,
+        firmware: Option<&str>,
+        air: &mut Bluetooth,
+        sim: impl FnOnce(&mut Sim),
+    ) -> Result<(), String> {
+        let mut link = Sim {
+            mesh: self.mesh.clone(),
+            clock_ahead: 100,
+            inbox: VecDeque::new(),
+            out: VecDeque::new(),
+            drop_after: None,
+            received: 0,
+        };
+        sim(&mut link);
+        air.mesh = Some(self.mesh.clone());
+        let mut companion = Companion::start(link)?;
+        let request = Request {
+            repeater: wanted,
+            out: &self.out,
+            firmware: firmware.map(|f| (f, vec![0; 1000], vec![0; 14])),
+        };
+        let (said, prompts) = (&mut self.said, &mut self.prompts);
+        let mut password = |p: &str| {
+            prompts.push(p.to_owned());
+            password.to_owned()
+        };
+        let result = run(
+            &mut companion,
+            &request,
+            &mut password,
+            &mut |t| said.push(t.to_owned()),
+            air,
+            &Stamp::at(1_766_000_000),
+        );
+        if let Err(e) = &result {
+            self.said.push(e.clone());
+        }
+        result
+    }
+
+    pub(super) fn files(&self) -> Vec<String> {
+        let mut names: Vec<PathBuf> = std::fs::read_dir(&self.out)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        names.sort();
+        names
+            .iter()
+            .map(|p| std::fs::read_to_string(p).unwrap())
+            .collect()
+    }
+
+    pub(super) fn output(&self) -> String {
+        self.said.join("\n")
+    }
+}
+
+pub(super) fn read_only(run: &mut Run, wanted: &str, password: &str) -> Result<(), String> {
+    run.tool(wanted, password, None, &mut Bluetooth::default(), |_| {})
+}

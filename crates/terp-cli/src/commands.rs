@@ -25,6 +25,12 @@ Commands:
   update --bluetooth <file>
                         The same over Bluetooth. Without a USB cable, first
                         send `ota start` from the MeshCore app
+  nearby <repeater> [--ble [name] | --serial <port> | --tcp <host:port>]
+         [--out <folder>] [--firmware <file>-dfu-ota.zip]
+                        Log in on a repeater over the mesh through a companion
+                        radio (over Bluetooth by default), and save its
+                        settings as `set` commands. With --firmware, then
+                        update an nRF repeater over Bluetooth and check it
 
 Without --port, terp uses the only USB port there is.
 ";

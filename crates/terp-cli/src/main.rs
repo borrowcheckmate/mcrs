@@ -29,6 +29,12 @@ fn main() -> ExitCode {
             }
             return ExitCode::SUCCESS;
         }
+        Some("nearby") => {
+            return match terp_cli::nearby::command::main(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail(&e),
+            };
+        }
         Some("update") if args.iter().any(|a| a == "--bluetooth") => {
             args.retain(|a| a != "--bluetooth");
             // Without a cable the board must wait already, after `ota start` from the app.
