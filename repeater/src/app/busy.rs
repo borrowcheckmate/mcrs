@@ -65,7 +65,7 @@ impl GateSettings {
 }
 
 /// Airtime in a rolling window of a minute. Its memory never grows.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Window {
     slots: [u32; SLOTS],
     current: usize,
@@ -104,7 +104,7 @@ impl Window {
 }
 
 /// The busy signal, with what it saw in the last minute.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Busy {
     sent: Window,
     shed: Window,

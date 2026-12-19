@@ -21,7 +21,8 @@ use mcrs_protocol::{
     TextMessagePlaintext, TextType,
 };
 
-const LINE_BUFFER_LEN: usize = 160;
+// Room for `test rx` with the largest packet in hex.
+const LINE_BUFFER_LEN: usize = 528;
 const REMOTE_CLI_REPLY_MAX_LEN: usize = 160;
 const REMOTE_CLI_PREFIX: &str = "cli ";
 const ANON_REQ_TYPE_REGIONS: u8 = 0x01;
@@ -826,6 +827,15 @@ async fn handle_command<P: Platform, S: Storage>(
         } else {
             denied_text()
         };
+        return Some(command_response(request, output));
+    }
+
+    let from = match request.origin {
+        CliOrigin::Serial => super::usb_test::From::Usb,
+        CliOrigin::Tcp => super::usb_test::From::Telnet,
+        CliOrigin::Remote => super::usb_test::From::Radio,
+    };
+    if let Some(output) = super::usb_test::handle(command, context, from).await {
         return Some(command_response(request, output));
     }
 
@@ -2915,6 +2925,41 @@ mod tests {
             "CLI: denied, command requires serial or telnet"
         );
         assert!(response.post_reply.is_none());
+    }
+
+    #[test]
+    fn usb_test_commands_over_the_radio_and_telnet() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let ask = |command, request| ready(super::handle_command(command, &context, request));
+        let admin = super::CliRequest::remote(super::CliPrivilege::PasswordedRemote, 0);
+        let guest = super::CliRequest::remote(super::CliPrivilege::AnonymousRemote, 0);
+        for command in ["trace on", "test rx 1100"] {
+            for request in [admin, super::CliRequest::tcp()] {
+                assert_eq!(
+                    ask(command, request).unwrap().text,
+                    "Error: only on the USB console",
+                    "{command}"
+                );
+            }
+        }
+        for command in ["selftest", "trace on", "test rx 1100"] {
+            assert_eq!(ask(command, guest).unwrap().text, super::denied_text());
+        }
+        let short = ask("selftest", admin).unwrap().text;
+        assert!(short.starts_with("WARN radio not started"), "{short}");
+        assert!(!short.contains('\n'), "{short}");
+        let full = ask("selftest", super::CliRequest::tcp()).unwrap().text;
+        assert_eq!(
+            full,
+            ask("selftest", super::CliRequest::serial()).unwrap().text
+        );
+        assert!(full.starts_with("radio: WARN not started"), "{full}");
+        assert_eq!(
+            ask("trace", super::CliRequest::serial()).unwrap().text,
+            "> off"
+        );
     }
 
     #[test]

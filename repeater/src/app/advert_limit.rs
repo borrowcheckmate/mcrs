@@ -109,6 +109,31 @@ impl AdvertLimiter {
         false
     }
 
+    /// What `allows` would answer, without changing or counting anything.
+    pub fn would_allow(
+        &self,
+        public_key: &[u8; PUB_KEY_SIZE],
+        timestamp: u32,
+        now_ms: u64,
+    ) -> bool {
+        let now_s = seconds(now_ms);
+        let key = short_key(public_key);
+        match self.nodes.iter().find(|node| node.key == key) {
+            Some(node) => {
+                let mut full_at_s = node.full_at_s;
+                let has_one = has_one(&mut full_at_s, now_s, NODE_BURST, NODE_INTERVAL_S);
+                has_one
+                    && !(timestamp <= node.timestamp && now_s < full_at_s.saturating_add(FORGET_S))
+            }
+            None => has_one(
+                &mut self.new_full_at_s.clone(),
+                now_s,
+                NEW_BURST,
+                NEW_INTERVAL_S,
+            ),
+        }
+    }
+
     pub fn refused(&self) -> Refused {
         self.refused
     }
@@ -151,7 +176,9 @@ mod tests {
     }
 
     fn advert(limiter: &mut AdvertLimiter, node: u32, timestamp: u32, now_ms: u64) -> bool {
+        let would = limiter.would_allow(&key(node), timestamp, now_ms);
         let allowed = limiter.allows(&key(node), timestamp, now_ms);
+        assert_eq!(would, allowed, "would_allow disagrees");
         if allowed {
             limiter.record(&key(node), timestamp, now_ms);
         }

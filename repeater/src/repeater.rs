@@ -151,7 +151,8 @@ where
     radio.set_console_log(crate::platform::log_fmt);
     let config = context.with_config(|config| config.radio()).await;
     let mut delay = context.platform.delay();
-    app::radio_recovery::start_radio(radio, config, &mut delay, health).await;
+    app::radio_recovery::start_radio(radio, config, &mut delay, health, &context.radio_health)
+        .await;
     join(
         app::radio_loop(radio, context, config, &mut delay, health),
         periodic::startup_advert(context),
