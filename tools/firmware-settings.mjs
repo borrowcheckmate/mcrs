@@ -1,5 +1,5 @@
 // Puts an owner's settings into a finished firmware image, in the browser or in
-// Node. The block it fills is described in repeater/src/app/settings_block.rs.
+// Node. The block it fills is described in crates/terp-repeater/src/app/settings_block.rs.
 //
 // Every format is opened as `{ data, save }`: the bytes the settings block is
 // searched in, and a function that writes the changed block back and corrects

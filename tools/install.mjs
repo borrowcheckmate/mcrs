@@ -14,7 +14,7 @@ import { readPackage } from './firmware-settings.mjs';
 // Meshtastic's LoRaFEMInterface.cpp has 11 (V4.2) and 13 (V4.3) for the V4 and
 // 14 for the T096. Never measured here.
 //
-// `rxSwitch`: has `radio.fem.rxgain`, as board/heltec_v4.rs, on the V4.3 only.
+// `rxSwitch`: has `radio.fem.rxgain`, as boards/heltec_v4.rs, on the V4.3 only.
 export const BOARDS = {
   'heltec-v3': { name: 'Heltec V3', picture: 'heltec_v3', flashMB: 8 },
   'heltec-v4': { name: 'Heltec V4', picture: 'heltec_v4', flashMB: 16, amplifierDb: 12, rxSwitch: true },
@@ -102,7 +102,7 @@ export async function publishedFile(fetch, indexUrl, index, name, device, kind) 
 }
 
 // The boards that may be behind a USB vendor and product ID, by the board files
-// of board/, of the bootloaders and of the official firmware. A RAK4631 and the
+// of boards/, of the bootloaders and of the official firmware. A RAK4631 and the
 // official firmware of the T096 use the same, as do the Seeed boards.
 const RAK_OR_T096 = ['rak4631', 'heltec-t096'];
 const SEEED = ['solar-p1', 'xiao-nrf52840'];
@@ -120,11 +120,11 @@ const USB_BOARDS = {
   '2886:8045': SEEED,
 };
 
-// Where the settings of an nRF52840 board start (platform/nrf52840/memory.x),
+// Where the settings of an nRF52840 board start (crates/terp-nrf52840/memory.x),
 // less the lowest address an application starts at.
 export const NRF_IMAGE_MAX = 0xed000 - 0x26000;
 
-// Where `meshcore` in platform/esp32/partitions.csv starts. The settings and
+// Where `meshcore` in crates/terp-esp32/partitions.csv starts. The settings and
 // the official firmware's files lie behind it, and a write must stay in front.
 export const IMAGE_END = 0x620000;
 

@@ -8,7 +8,7 @@
 # highest rate at which 90% and 75% of the messages still arrive.
 set -eu
 cd "$(dirname "$0")/.."
-shim=$PWD/repeater/tests/mesh/official
+shim=$PWD/crates/terp-repeater/tests/mesh/official
 work=$PWD/target/official-source
 mkdir -p "$work/include" "$work/ed25519" "$work/objects" "$work/spiffs-objects"
 
@@ -72,7 +72,7 @@ export CARGO_TARGET_DIR=$PWD/target/official
 run() {
     # Cargo doesn't notice a new library.
     rm -f "$CARGO_TARGET_DIR"/release/deps/mesh-*
-    cargo test --quiet --release --locked -p mcrs-repeater --test mesh -- "$@" >&2
+    cargo test --quiet --release --locked -p terp-repeater --test mesh -- "$@" >&2
 }
 if [ "${1:-}" = play ]; then
     run --ignored write_viewer

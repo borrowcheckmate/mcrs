@@ -15,7 +15,7 @@ body:
       description: Start with the relevant ARCHITECTURE.md section, then the modules or files involved.
       placeholder: |
         - ARCHITECTURE.md → <section>
-        - repeater/src/app/<module>.rs
+        - crates/terp-repeater/src/app/<module>.rs
     validations:
       required: true
   - type: textarea

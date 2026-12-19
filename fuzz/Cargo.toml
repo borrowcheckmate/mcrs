@@ -1,7 +1,9 @@
 [package]
-name = "mcrs-fuzz"
+name = "terp-fuzz"
 version = "0.0.0"
-edition = "2024"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
 publish = false
 
 [package.metadata]
@@ -9,7 +11,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-mcrs-protocol = { path = "../protocol" }
+terp-protocol = { path = "../crates/terp-protocol" }
 
 [[bin]]
 name = "protocol_packet"

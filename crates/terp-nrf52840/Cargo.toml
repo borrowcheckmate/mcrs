@@ -1,0 +1,72 @@
+[package]
+name = "terp-nrf52840"
+version = "0.3.2"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+terp-repeater = { path = "../terp-repeater" }
+terp-sx1262 = { path = "../terp-sx1262" }
+terp-i2c-sensors = { path = "../terp-i2c-sensors" }
+
+embassy-executor = { version = "0.10.0", features = [
+    "platform-cortex-m",
+    "executor-thread",
+    "executor-interrupt",
+    "defmt",
+] }
+embassy-time = { version = "0.5.1", features = [
+    "defmt",
+    "defmt-timestamp-uptime",
+] }
+embassy-nrf = { version = "0.11.0", features = [
+    "defmt",
+    "nrf52840",
+    "time-driver-rtc1",
+    "gpiote",
+    "unstable-pac",
+    "time",
+    "nfc-pins-as-gpio",
+] }
+
+defmt = "1.0.1"
+defmt-rtt = "1.0.0"
+
+cortex-m = { version = "0.7.6", features = [
+    "inline-asm",
+    "critical-section-single-core",
+] }
+cortex-m-rt = "0.7.0"
+panic-probe = { version = "1.0.0", features = ["print-defmt"] }
+
+embedded-hal-bus = { version = "0.3.0", features = ["async", "defmt-03"] }
+embedded-alloc = "0.7.0"
+embedded-storage = "0.3.1"
+embassy-usb = { version = "0.6.0", features = ["defmt"] }
+embassy-futures = "0.1.1"
+embedded-io-async = "0.7.0"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = 2
+
+[[bin]]
+name = "mcrs-rak4631"
+path = "../../boards/rak4631.rs"
+
+[[bin]]
+name = "mcrs-xiao-nrf52840"
+path = "../../boards/xiao-nrf52840.rs"
+
+[[bin]]
+name = "mcrs-solar-p1"
+path = "../../boards/solar-p1.rs"
+
+[[bin]]
+name = "mcrs-heltec-t096"
+path = "../../boards/heltec-t096.rs"
+
+[workspace]
+resolver = "3"

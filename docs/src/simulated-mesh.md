@@ -104,7 +104,7 @@ which follows MeshCore's field tests rather than a published figure (`MESH_PREAM
 switches that off). The coding rate doesn't count: at 4/5 and 4/6 it only detects errors, and
 we found no published gain in dB for 4/7 and 4/8. A packet that is too weak still collides with
 others, and channel checks still notice every linked radio. All of this is in
-`repeater/tests/mesh/sim/link.rs`.
+`crates/terp-repeater/tests/mesh/sim/link.rs`.
 
 So the published figures alone show no cost for `radio.preamble short`: its shorter packets
 only gain, 4 points at 25 messages a minute. With the assumed 1.5 dB, 10 messages a minute

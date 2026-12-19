@@ -1,12 +1,12 @@
 // What the setup page does with the owner's answers, without any DOM code. The
-// settings text has the format of repeater/src/app/settings_block.rs.
+// settings text has the format of crates/terp-repeater/src/app/settings_block.rs.
 
 import { boardOf, BOARDS, NRF_BOARDS } from './install.mjs';
 import { chipPower, DEFAULT_ANTENNA_DBI, DEFAULT_OUTPUT_DBM, outputRange } from './power.mjs';
 
 export const DEVICES = { ...BOARDS, ...NRF_BOARDS };
 
-/** Lengths in bytes of UTF-8, as repeater/src/app/config.rs and regions.rs have them. */
+/** Lengths in bytes of UTF-8, as crates/terp-repeater/src/app/config.rs and regions.rs have them. */
 export const LIMITS = {
   name: 31,
   ownerInfo: 119,

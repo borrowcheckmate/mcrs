@@ -29,7 +29,7 @@ Building firmware also needs:
 | --- | --- |
 | `cargo test --locked` | All tests |
 | `cargo test --locked --features mqtt` | All tests, with MQTT reporting |
-| `cargo test --locked -p mcrs-repeater --test mesh` | Simulated mesh only |
+| `cargo test --locked -p terp-repeater --test mesh` | Simulated mesh only |
 | `cargo clippy --locked --all-targets` | Lint; add no new warnings |
 | `rustfmt --edition 2024 <files>` | Format the files you changed |
 | `make solar-p1-uf2` | Firmware for an nRF52840 board in `dist`; also `rak4631`, `xiao-nrf52840` and `heltec-t096` |
@@ -37,10 +37,10 @@ Building firmware also needs:
 
 ## Simulated mesh
 
-`repeater/tests/mesh/` runs complete repeaters on a simulated radio channel and clock. To watch the runs, write `target/mesh.html` and open it in a browser:
+`crates/terp-repeater/tests/mesh/` runs complete repeaters on a simulated radio channel and clock. To watch the runs, write `target/mesh.html` and open it in a browser:
 
 ```sh
-cargo test -p mcrs-repeater --test mesh -- --ignored write_viewer
+cargo test -p terp-repeater --test mesh -- --ignored write_viewer
 ```
 
 `tools/compare-official.sh play` writes the page with the official firmware next to ours, and needs git and a C++ compiler. It also writes `tools/mesh-runs.json`, which the same page plays on the website; the workflow that updates the performance chart commits it, so don't commit it by hand. Every pull request that touches the Rust tests links that page in a comment; the results below it appear only when the firmware, protocol or simulator changed.
@@ -110,11 +110,10 @@ cargo +nightly fuzz run protocol_payloads
 
 ## Upstream
 
-`main` mirrors [neilalexander/mcrs](https://github.com/neilalexander/mcrs). Never commit to it.
+Terp started as a fork of [neilalexander/mcrs](https://github.com/neilalexander/mcrs) and is its own project now, with its own layout and names. `main` mirrors upstream. Never commit to it.
 
-- Merge upstream with a merge commit, not a squash: `git merge main` on a branch from `develop`.
+- Take in upstream changes with a merge commit, not a squash: `git merge main` on a branch from `develop`. Git follows the moved folders; check the result with the tests and the simulated mesh.
 - Offer small, general fixes upstream, on a branch from `main`.
-- Don't reformat, rename or move upstream's code without a need. It makes every later merge harder.
 
 ## Commits
 

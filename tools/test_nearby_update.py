@@ -91,7 +91,7 @@ class NearbyUpdate(unittest.TestCase):
 
     def test_every_setting_of_the_firmware_is_known(self):
         # Fails when cli.rs gains a `get` key that is neither copied nor left out on purpose.
-        source = (pathlib.Path(__file__).parent.parent / "repeater/src/app/cli.rs").read_text()
+        source = (pathlib.Path(__file__).parent.parent / "crates/terp-repeater/src/app/cli.rs").read_text()
         body = source.split("async fn handle_get_command")[1].split("async fn handle_set_command")[0]
         keys = set(re.findall(r'^        "([a-z.]+)"(?: if [^=]*)? =>', body, re.M))
         keys |= {"wifi." + k for k in re.findall(r'^                "([a-z]+)" => format!', body, re.M)}
