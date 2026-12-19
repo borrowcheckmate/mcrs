@@ -1,0 +1,49 @@
+name: Desktop App
+
+on:
+  push:
+    branches: [develop]
+    paths: ["crates/terp-desktop/**", ".github/workflows/desktop.yml"]
+  pull_request:
+    paths: ["crates/terp-desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Desktop app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/terp-desktop
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo
+            crates/terp-desktop/target
+          key: cargo-${{ runner.os }}-desktop-${{ hashFiles('crates/terp-desktop/Cargo.lock') }}
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
