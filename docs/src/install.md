@@ -47,9 +47,9 @@ espflash erase-flash
    - Otherwise, or when that doesn't work, press its reset button twice, quickly.
 2. It shows up as a USB drive. Copy the `.uf2` file to it. The board restarts by itself.
 
-To update over Bluetooth, run `ota start` and send the `.zip` file with the nRF Device Firmware Update app. This needs the [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX). The repeater stops working until the update is done, so have a way to reach the board in case it fails.
+To update over Bluetooth, run `ota start` and send the `.zip` file with [`terp update --bluetooth`](commands.md#from-the-command-line) or the nRF Device Firmware Update app. This needs the [OTAFIX bootloader](https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX). The repeater stops working until the update is done, so have a way to reach the board in case it fails.
 
-Updating to a newer version of Terp keeps the settings. An older version, or [upstream Terp](https://github.com/neilalexander/mcrs), can't read them.
+Updating to a newer version of Terp keeps the settings. An older version, or [MCRS](https://github.com/neilalexander/mcrs) where Terp started, can't read them.
 
 ## A repeater out of reach
 

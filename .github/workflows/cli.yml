@@ -42,6 +42,10 @@ jobs:
             crates/terp-cli/target
           key: cargo-${{ runner.os }}-cli-${{ hashFiles('crates/terp-cli/Cargo.lock') }}
 
+      # Bluetooth on Linux goes through BlueZ over D-Bus.
+      - name: Install D-Bus headers
+        run: sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+
       - name: Test
         run: cargo test --locked
 
