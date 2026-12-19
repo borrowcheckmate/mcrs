@@ -25,4 +25,4 @@ Run `clock sync` from the app, or `time <seconds since 1970>` over USB. With Wi-
 
 ## Something else
 
-Search the [issues](https://github.com/borrowcheckmate/mcrs/issues) or open a new one. Remove keys, passwords and your location from what you post.
+Search the [issues](https://github.com/borrowcheckmate/terp/issues) or open a new one. Remove keys, passwords and your location from what you post.

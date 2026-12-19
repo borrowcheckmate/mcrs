@@ -6,13 +6,13 @@
   <img src="docs/src/mesh.svg" width="640" alt="Animation of one message spreading through twelve simulated repeaters">
 </p>
 <p align="center"><em>One message crossing twelve repeaters, recorded from the real firmware code.</em></p>
-<p align="center"><a href="https://borrowcheckmate.github.io/mcrs/tools/mesh-viewer.html"><strong>▶ Watch the simulated mesh</strong></a>: spam, replays and advert floods against this firmware and the official one, side by side. Simulated, not measured on radios.</p>
+<p align="center"><a href="https://borrowcheckmate.github.io/terp/tools/mesh-viewer.html"><strong>▶ Watch the simulated mesh</strong></a>: spam, replays and advert floods against this firmware and the official one, side by side. Simulated, not measured on radios.</p>
 
 A repeater is a radio that passes messages on, so that they reach further. Terp replaces the
 official firmware on one, and works together with the official MeshCore firmware and apps.
 
 **[Get started](docs/src/start.md)** · [Switch from the official firmware](docs/src/switch.md) ·
-[Setup page](https://borrowcheckmate.github.io/mcrs/setup.html) · [Settings](CONFIG.md) ·
+[Setup page](https://borrowcheckmate.github.io/terp/setup.html) · [Settings](CONFIG.md) ·
 [Problems](docs/src/problems.md)
 
 > [!WARNING]
@@ -56,8 +56,8 @@ signals weaken with distance, how much they fade and what a short preamble costs
 
 * **Normal and busy traffic:** about level. At 10 messages a minute Terp delivers 1.4 points
   less, as its forwards collide more where repeaters have many neighbours
-  ([issue 100](https://github.com/borrowcheckmate/mcrs/issues/100)). At 45 messages a minute Terp
-  delivers a little more, and much sooner. [Issue 47](https://github.com/borrowcheckmate/mcrs/issues/47) has the details.
+  ([issue 100](https://github.com/borrowcheckmate/terp/issues/100)). At 45 messages a minute Terp
+  delivers a little more, and much sooner. [Issue 47](https://github.com/borrowcheckmate/terp/issues/47) has the details.
 * **Highest message rate:** level. From one phone, 90% of the messages arrive up to 22 a minute
   with both: 85 and 86% of the theoretical limit of 26 a minute, which is the same for both.
   This was measured before links differed in strength.
@@ -67,10 +67,10 @@ signals weaken with distance, how much they fade and what a short preamble costs
 * **Junk on the Public channel:** Terp drops it and keeps 96%, the official firmware 48%.
 * **Flooded direct-message spam:** Terp limits it and keeps 66% of the real direct messages, the
   official firmware 47%. When the spammer reaches several repeaters, each passes its own share
-  ([issue 99](https://github.com/borrowcheckmate/mcrs/issues/99)).
+  ([issue 99](https://github.com/borrowcheckmate/terp/issues/99)).
 * **Junk on a channel the repeater can't read is not solved.** Both keep about 48%. To a
   repeater it looks like real messages. The work on this is in
-  [issue 11](https://github.com/borrowcheckmate/mcrs/issues/11).
+  [issue 11](https://github.com/borrowcheckmate/terp/issues/11).
 * **Spam in another region:** both keep about 48% by default. Before links differed in
   strength, `set dc.gate on` raised Terp to 99%. It is off, as it can cut off real messages of
   other regions.

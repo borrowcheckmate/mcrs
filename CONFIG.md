@@ -92,7 +92,7 @@ unset acl D2AA1D73C8741626E74BA70C48E4CE38AA4186FCB356A7866A08AB30C3D6C7A1
 
 ## Another country or mesh
 
-New repeaters start with the settings of the Dutch mesh. To use another preset, build the firmware with one of the files in [`profiles/`](https://github.com/borrowcheckmate/mcrs/tree/develop/profiles), such as `PROFILE=uk.conf`, or enter it as the profile when you run the Build Images workflow. On a repeater that already runs, use commands. This gives the same as the UK preset:
+New repeaters start with the settings of the Dutch mesh. To use another preset, build the firmware with one of the files in [`profiles/`](https://github.com/borrowcheckmate/terp/tree/develop/profiles), such as `PROFILE=uk.conf`, or enter it as the profile when you run the Build Images workflow. On a repeater that already runs, use commands. This gives the same as the UK preset:
 
 ```
 set radio 869.618,62.5,8,8

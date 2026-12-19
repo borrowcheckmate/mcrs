@@ -68,7 +68,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          repository: borrowcheckmate/mcrs
+          repository: borrowcheckmate/terp
           ref: ${{ inputs.REF || '' }}
           fetch-depth: 0
 
@@ -146,7 +146,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          repository: borrowcheckmate/mcrs
+          repository: borrowcheckmate/terp
           ref: ${{ inputs.REF || '' }}
           fetch-depth: 0
 

@@ -4,7 +4,7 @@
 
 Testing a mesh normally takes a lot of radios and patience. Here, complete repeaters run
 together on a simulated radio channel: minutes of traffic take milliseconds, and every run
-can be repeated exactly and [played back in a browser](https://github.com/borrowcheckmate/mcrs/blob/develop/CONTRIBUTING.md#simulated-mesh). Each
+can be repeated exactly and [played back in a browser](https://github.com/borrowcheckmate/terp/blob/develop/CONTRIBUTING.md#simulated-mesh). Each
 pull request shows what it does to the mesh, before and after.
 
 It also runs the official MeshCore repeater, built from its own unmodified code. These are
@@ -86,7 +86,7 @@ The second transmitter, the attacker, keeps to the duty cycle like a real radio.
   contact without a route. A repeater can't read them, so it can only limit their rate.
 - **Messages in another region:** group messages with the transport code of `eu` instead of `nl`.
 
-The [playback page](https://borrowcheckmate.github.io/mcrs/tools/mesh-viewer.html) shows the
+The [playback page](https://borrowcheckmate.github.io/terp/tools/mesh-viewer.html) shows the
 first four: 24 packets in 36 seconds, 40 a minute, while the phone sends 3 real messages. Each
 firmware shows its typical run out of 100, the one nearest the median of real messages delivered.
 
@@ -178,7 +178,7 @@ older than the table above:
   where other regions are the problem.
 * **In busy traffic both keep 95% up to 19 messages a minute.** Above that this fork delivers
   about as much, and at 45 a minute much sooner: it drops a forwarded flood that waited 10
-  seconds, the official firmware keeps it. See [issue 47](https://github.com/borrowcheckmate/mcrs/issues/47).
+  seconds, the official firmware keeps it. See [issue 47](https://github.com/borrowcheckmate/terp/issues/47).
 * Collisions lose messages before the duty cycle does, which in theory allows 26 a minute on both.
 
 `tools/compare-official.sh load` prints every rate, with delays, airtime and how the limit is
