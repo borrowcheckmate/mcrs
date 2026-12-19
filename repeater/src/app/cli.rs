@@ -39,6 +39,8 @@ pub struct Cli {
     line: [u8; LINE_BUFFER_LEN],
     len: usize,
     last_was_carriage_return: bool,
+    // Set when a byte did not fit, so the whole line is refused at its end.
+    overflowed: bool,
 }
 
 pub enum SerialEcho {
@@ -73,6 +75,7 @@ impl Cli {
             line: [0; LINE_BUFFER_LEN],
             len: 0,
             last_was_carriage_return: false,
+            overflowed: false,
         }
     }
 
@@ -118,8 +121,10 @@ impl Cli {
                 self.len += 1;
             }
             _ => {
-                warn!("CLI: line too long");
-                self.len = 0;
+                if !self.overflowed {
+                    warn!("CLI: line too long");
+                }
+                self.overflowed = true;
             }
         }
         None
@@ -129,6 +134,13 @@ impl Cli {
         &mut self,
         context: &AppContext<P, S>,
     ) -> Option<CliResponse> {
+        if core::mem::take(&mut self.overflowed) {
+            self.len = 0;
+            return Some(CliResponse {
+                text: String::from("Error: line too long"),
+                post_reply: None,
+            });
+        }
         if self.len == 0 {
             return None;
         }
@@ -3212,6 +3224,27 @@ mod tests {
         ] {
             assert!(config.lines().any(|found| found == line), "{config}");
         }
+    }
+
+    #[test]
+    fn an_over_long_line_runs_nothing() {
+        use super::super::crypto::tests::{TestPlatform, ready};
+        let config = super::super::config::AppConfig::generated_defaults([1; 32]);
+        let context = super::AppContext::new(TestPlatform, config, crate::platform::NoStorage);
+        let mut cli = super::Cli::new();
+        let line = alloc::format!("{}reboot\r", "x".repeat(super::LINE_BUFFER_LEN));
+        let replies: alloc::vec::Vec<_> = line
+            .bytes()
+            .filter_map(|byte| ready(cli.accept_byte(byte, &context)))
+            .collect();
+        assert_eq!(replies.len(), 1);
+        assert_eq!(replies[0].text, "Error: line too long");
+        assert_eq!(replies[0].post_reply, None);
+        let reply = b"ver\r"
+            .iter()
+            .find_map(|byte| ready(cli.accept_byte(*byte, &context)))
+            .unwrap();
+        assert!(!reply.text.starts_with("Error"), "{}", reply.text);
     }
 
     #[test]

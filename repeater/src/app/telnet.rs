@@ -79,6 +79,7 @@ async fn handle_connection<P: Platform, S: Storage>(
 
     let mut line = [0u8; LINE_BUFFER_LEN];
     let mut line_len = 0;
+    let mut overflowed = false;
     let mut input = [0u8; 64];
     let mut telnet_bytes_left = 0u8;
     let mut last_was_cr = false;
@@ -111,6 +112,13 @@ async fn handle_connection<P: Platform, S: Storage>(
                     socket.write_all(b"\r\n").await.map_err(|_| ())?;
                     let command = core::str::from_utf8(&line[..line_len]).unwrap_or("").trim();
                     line_len = 0;
+                    if core::mem::take(&mut overflowed) {
+                        socket
+                            .write_all(b"Error: line too long\r\n> ")
+                            .await
+                            .map_err(|_| ())?;
+                        continue;
+                    }
                     if let Some(response) =
                         super::cli::handle_privileged_tcp_command(command, context).await
                     {
@@ -139,6 +147,10 @@ async fn handle_connection<P: Platform, S: Storage>(
                     line[line_len] = byte;
                     line_len += 1;
                     socket.write_all(&[byte]).await.map_err(|_| ())?;
+                }
+                byte if !byte.is_ascii_control() => {
+                    last_was_cr = false;
+                    overflowed = true;
                 }
                 _ => last_was_cr = false,
             }
