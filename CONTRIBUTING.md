@@ -12,7 +12,7 @@ Find your noreply address under GitHub → Settings → Emails. Use only that ad
 
 Building firmware also needs:
 
-- nRF52840 boards: nothing extra, rustup installs the target. `arm-none-eabi-objcopy` and Python for UF2 files.
+- nRF52840 boards: nothing extra, rustup installs the target. `cargo xtask build` makes the `.uf2` and `-dfu-ota.zip` itself.
 - Heltec ESP32-S3 boards: the Xtensa toolchain from [espup](https://github.com/esp-rs/espup) and `espflash`. CI pins their versions in `.github/workflows/build-images.yml`.
 
 ## Workflow
@@ -36,6 +36,8 @@ Building firmware also needs:
 | `cargo xtask build heltec-v3` | Firmware for a Heltec board in `dist`; also `heltec-v4` and `heltec-wsl3`. Needs the `esp` toolchain and `espflash` |
 | `cargo xtask build <board> --profile uk.conf` | The same with a profile from `profiles/` |
 | `cargo xtask` | Every other task |
+| `node --test tools/*.test.mjs` | Tests of the web pages; they make their images with `cargo xtask`, and need `unzip` |
+| `cd crates/terp-cli && cargo test --locked` | Tests of `terp`, which has its own workspace |
 
 ## Simulated mesh
 

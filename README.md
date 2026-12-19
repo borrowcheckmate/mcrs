@@ -13,6 +13,7 @@ official firmware on one, and works together with the official MeshCore firmware
 
 **[Get started](docs/src/start.md)** · [Switch from the official firmware](docs/src/switch.md) ·
 [Setup page](https://borrowcheckmate.github.io/terp/setup.html) · [Settings](CONFIG.md) ·
+[Command line](docs/src/commands.md#from-the-command-line) ·
 [Problems](docs/src/problems.md)
 
 > [!WARNING]
