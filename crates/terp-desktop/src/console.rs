@@ -70,7 +70,7 @@ pub fn answer(received: &str, command: &str) -> Option<String> {
         }
         let out: Vec<&str> = complete[..i]
             .iter()
-            .filter(|l| l.trim() != command)
+            .filter(|l| l.trim() != command.trim())
             .map(|l| {
                 l.trim_start()
                     .strip_prefix("->")
@@ -263,6 +263,12 @@ mod tests {
                 Some("NL-TEST-01")
             );
         }
+    }
+
+    #[test]
+    fn the_echo_of_a_command_with_a_trailing_space_is_left_out() {
+        let received = "set owner.info \r\nOK\r\nget public.key\r\n> 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\r\n";
+        assert_eq!(answer(received, "set owner.info ").as_deref(), Some("OK"));
     }
 
     #[test]

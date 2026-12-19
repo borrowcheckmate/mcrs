@@ -127,9 +127,6 @@ pub fn checks(answer: &str) -> Vec<Check> {
 /// The `set` command for a new value, or why it can't be sent.
 pub fn set_command(field: &Field, value: &str) -> Result<String, &'static str> {
     let value = value.trim();
-    if value.is_empty() {
-        return Err("Empty");
-    }
     if let Kind::Choice(choices) = field.kind
         && !choices.contains(&value)
     {
@@ -167,7 +164,9 @@ mod tests {
         assert_eq!(set_command(repeat, " off ").unwrap(), "set repeat off");
         assert!(set_command(repeat, "maybe").is_err());
         let name = &FIELDS[0];
-        assert!(set_command(name, "").is_err());
+        // Clearing a text, such as the owner info, is the firmware's to allow.
+        assert_eq!(set_command(name, " ").unwrap(), "set name ");
+        assert!(set_command(repeat, "").is_err());
         assert!(set_command(name, &"x".repeat(200)).is_err());
     }
 
